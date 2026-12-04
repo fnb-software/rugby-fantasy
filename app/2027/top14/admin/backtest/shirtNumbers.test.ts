@@ -43,9 +43,9 @@ describe("getShirtNumberStats", () => {
     assert.deepEqual([eight.starts, eight.per80], [2, 30]);
   });
 
-  it("compares a number with the same player's own average", () => {
+  it("compares a number with the same player's other numbers", () => {
     const eight = stats().rows.find((r) => r.number === 8)!;
-    assert.deepEqual([eight.versusOwn, eight.versusOwnStarts], [5, 1]);
+    assert.deepEqual([eight.versusOwn, eight.versusOwnStarts], [10, 1]);
   });
 
   it("counts starts it cannot find in the lineup", () => {

@@ -8,7 +8,8 @@ const slot = (id: number, place: string, numplace: number, overrides = {}) => ({
   numplace,
   capitaine: false,
   supersub: 0,
-  points: 1,
+  points: 10,
+  tituremp: "1.0",
   ...overrides,
 });
 
@@ -16,11 +17,14 @@ const makeBody = () => ({
   feuille: {
     postes: [
       ...Array.from({ length: 15 }, (_, i) =>
-        slot(i + 1, "terrain", i + 1, { capitaine: i === 7 }),
+        slot(i + 1, "terrain", i + 1, {
+          capitaine: i === 7,
+          tituremp: i === 7 ? "2.0" : "1.0",
+        }),
       ),
-      slot(16, "banc", 1),
-      slot(17, "banc", 2, { supersub: 1 }),
-      slot(18, "banc", 3),
+      slot(16, "banc", 1, { tituremp: "0.5" }),
+      slot(17, "banc", 2, { supersub: 1, tituremp: "3.0" }),
+      slot(18, "banc", 3, { tituremp: "0.5" }),
     ],
   },
 });
@@ -33,6 +37,11 @@ describe("getMyTeam", () => {
 
   it("finds the captain", () => {
     assert.equal(getMyTeam(makeBody()).captainId, 8);
+  });
+
+  it("weighs each slot's raw points by the game's multiplier", () => {
+    // 14 starters at 10, captain 20, supersub 30, two subs at 5
+    assert.equal(getMyTeam(makeBody()).gamePoints, 200);
   });
 
   it("keeps an empty slot as player 0", () => {

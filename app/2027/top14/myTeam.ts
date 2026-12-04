@@ -3,7 +3,7 @@
 export type MyTeam = {
   teamIds: number[];
   captainId: number;
-  // sum of the points the game shows for each slot
+  // the team's score by the game's own points and multipliers
   gamePoints: number;
 };
 
@@ -47,9 +47,14 @@ export const getMyTeam = (body: any): MyTeam => {
     // an empty slot has no id
     teamIds: [...starters, supersub, ...subs].map((p) => Number(p.id) || 0),
     captainId: Number(captain.id),
+    // each slot's points are raw; tituremp is its multiplier (1, 2, 3 or 0.5)
     gamePoints:
       Math.round(
-        postes.reduce((sum, p) => sum + (Number(p.points) || 0), 0) * 10,
-      ) / 10,
+        postes.reduce(
+          (sum, p) =>
+            sum + (Number(p.points) || 0) * (Number(p.tituremp) || 0),
+          0,
+        ) * 100,
+      ) / 100,
   };
 };

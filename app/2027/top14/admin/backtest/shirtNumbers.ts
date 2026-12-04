@@ -12,8 +12,8 @@ export type ShirtRow = {
   players: number;
   // individual points per 80 minutes
   per80: number;
-  // per 80 at this number minus the same players' own average, over players
-  // who started under more than one number; null when there are none
+  // per 80 at this number minus the same players' per 80 under other numbers,
+  // over players who started under more than one; null when there are none
   versusOwn: number | null;
   versusOwnStarts: number;
 };
@@ -32,15 +32,13 @@ export const getShirtNumberStats = (
 ): { rows: ShirtRow[]; unmatched: number } => {
   const { starts, unmatched } = getStarts(players, lineups);
   const byPlayer = groupBy(starts, (s) => String(s.playerId));
-  const own = new Map(
-    byPlayer
-      .filter((list) => new Set(list.map((s) => s.number)).size > 1)
-      .map((list) => [list[0]!.playerId, per80(list)]),
-  );
+  const startsById = new Map(byPlayer.map((list) => [list[0]!.playerId, list]));
+  const elsewhere = (s: Start) =>
+    startsById.get(s.playerId)!.filter((o) => o.number !== s.number);
 
   const rows = groupBy(starts, (s) => `${s.position}:${s.number}`).map(
     (group): ShirtRow => {
-      const movers = group.filter((s) => own.has(s.playerId));
+      const movers = group.filter((s) => elsewhere(s).length > 0);
       const moverMinutes = movers.reduce((sum, s) => sum + s.minutes, 0);
       return {
         position: group[0]!.position,
@@ -51,7 +49,7 @@ export const getShirtNumberStats = (
         versusOwn: moverMinutes
           ? movers.reduce(
               (sum, s) =>
-                sum + (s.points * 80 - own.get(s.playerId)! * s.minutes),
+                sum + (s.points * 80 - per80(elsewhere(s)) * s.minutes),
               0,
             ) / moverMinutes
           : null,

@@ -220,8 +220,8 @@ export const ShirtNumberSection = ({
           <p className="max-w-2xl text-gray-600">
             Individual points per 80 minutes by registered position and shirt
             worn, with {MIN_STARTS}+ starts. &quot;Same players&quot; compares
-            with those players&apos; own average, so it isn&apos;t just better
-            players wearing a number. {unmatched} starts could not be matched to
+            with what those players did under other numbers, so it isn&apos;t
+            just better players wearing a number. {unmatched} starts could not be matched to
             a lineup.
           </p>
           <table className="text-right">
