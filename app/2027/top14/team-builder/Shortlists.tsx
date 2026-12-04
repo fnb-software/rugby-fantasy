@@ -56,19 +56,23 @@ const Shortlists = ({
         ? baseline.subMinutes
         : baseline.starterMinutes,
     );
+    // bench players have none
+    const shirt: number = isSub ? 0 : p.shirtModifier;
     const estimate = (m: number) =>
       estimatePoints({
         pointsPerMinute: form.pointsPerMinute,
         teamPoints: p.expectedTeamPoints,
         minutes: m,
-      });
+      }) + shirt;
     const blended =
       blendAverage({
         average: isSub ? p.subPlayerAverage : p.starterPlayerAverage,
         count,
         typical: typical[`${p.position}:${role}`] ?? 0,
         weight: BLEND_WEIGHT,
-      }) + (isSub ? p.expectedSubTeamPoints : p.expectedStarterTeamPoints);
+      }) +
+      (isSub ? p.expectedSubTeamPoints : p.expectedStarterTeamPoints) +
+      shirt;
     return {
       player: p,
       form,
@@ -76,7 +80,7 @@ const Shortlists = ({
       defaultMinutes,
       current: isSub
         ? p.subPlayerAverage + p.expectedSubTeamPoints
-        : p.starterPlayerAverage + p.expectedStarterTeamPoints,
+        : p.starterPlayerAverage + p.expectedStarterTeamPoints + shirt,
       blended,
       defaultEstimate: estimate(defaultMinutes),
       estimate: estimate(minutes[`${role}:${p.id}`] ?? defaultMinutes),
@@ -186,6 +190,14 @@ const Shortlist = ({
                   {player.shirtNumber ? `#${player.shirtNumber} ` : ''}
                   {player.nom} ({player.trgclub})
                   {player.isTeamsheetUncertain ? ' ❓' : ''}
+                  {role === 'starter' &&
+                    Math.abs(player.shirtModifier) >= 1 && (
+                      <span className="ml-1 text-xs text-green-700">
+                        usually #{player.usualShirtNumber}:{' '}
+                        {player.shirtModifier > 0 ? '+' : ''}
+                        {player.shirtModifier.toFixed(1)}
+                      </span>
+                    )}
                 </td>
                 <td className="pl-3 text-left">
                   {POSITION_LABELS[player.position] ?? player.position}

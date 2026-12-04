@@ -8,6 +8,7 @@ import {
   getTypicalScores,
   type Margins,
   type Match,
+  type Prediction,
 } from './backtest';
 import {
   comparePicks,
@@ -23,6 +24,7 @@ const BLEND_WEIGHT = 3;
 const COLUMNS: { key: keyof PickResult; label: string }[] = [
   { key: 'current', label: 'Current' },
   { key: 'blended', label: 'Blended' },
+  { key: 'shirt', label: '+ shirt' },
   { key: 'rate', label: 'By rate' },
   { key: 'you', label: 'You' },
   { key: 'best', label: 'Best' },
@@ -34,12 +36,15 @@ export const PicksSections = ({
   fixtures,
   savedMargins,
   myTeams,
+  shirtPredictions,
 }: {
   players: any[];
   rounds: number[];
   fixtures: Record<number, Match[]>;
   savedMargins: Record<string, Margins>;
   myTeams: MyTeams;
+  // by round, with your saved margins
+  shirtPredictions: Record<number, Prediction[] | null>;
 }) => {
   const names = useMemo(
     () => new Map<number, string>(players.map((p) => [p.id, p.nom])),
@@ -64,11 +69,12 @@ export const PicksSections = ({
                 weight: BLEND_WEIGHT,
               },
             }),
+            shirt: shirtPredictions[round] ?? predictRound(args),
             rate: getRateEstimates(args),
           },
         ];
       }),
-    [players, rounds, fixtures, savedMargins, myTeams],
+    [players, rounds, fixtures, savedMargins, myTeams, shirtPredictions],
   );
 
   const table = (role: PickRole, fromSquad: boolean) => {

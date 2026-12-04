@@ -28,6 +28,7 @@ const compare = (overrides: any = {}) => {
     role: "supersub",
     current,
     blended: current,
+    shirt: current,
     rate: new Map([[2, 50]]),
     ...overrides,
   });

@@ -22,11 +22,15 @@ import {
 } from './backtest';
 import { formatReport } from './formatReport';
 import { PicksSections, ShirtNumberSection } from './PicksSections';
-import type { Lineups } from './shirtNumbers';
+import { getShirtStarts, type Lineups } from './shirtNumbers';
+import {
+  getShirtModel,
+  getShirtModifier,
+} from '../../team-builder/shirtModifier';
 import type { MyTeams } from '../../myTeam';
 
 type Mode = 'none' | 'saved' | 'actual';
-type Method = 'current' | 'blended';
+type Method = 'current' | 'blended' | 'shirt';
 
 const MODES: { mode: Mode; label: string }[] = [
   { mode: 'none', label: 'No margins' },
@@ -36,6 +40,7 @@ const MODES: { mode: Mode; label: string }[] = [
 const METHODS: { method: Method; label: string }[] = [
   { method: 'current', label: 'Current' },
   { method: 'blended', label: 'Blended' },
+  { method: 'shirt', label: 'Current + shirt' },
 ];
 // per round
 const TOP = { starters: 30, subs: 10 };
@@ -71,6 +76,10 @@ const BacktestRunner = ({
 
   // For each round, the predictions of each method under each source of
   // margins (null when that source has nothing for the round)
+  const shirtStarts = useMemo(
+    () => getShirtStarts(players, lineups).starts,
+    [players, lineups],
+  );
   const tested = useMemo(
     () =>
       getTestableRounds(players).map((round) => {
@@ -81,6 +90,23 @@ const BacktestRunner = ({
           actual: matches.length ? getActualMargins(matches) : null,
         };
         const typical = getTypicalScores(players, round);
+        // fitted on earlier rounds, applied to the numbers worn in this one
+        const model = getShirtModel(
+          shirtStarts.filter((s) => s.round < round),
+        );
+        const numbers = new Map(
+          shirtStarts
+            .filter((s) => s.round === round)
+            .map((s) => [s.playerId, s.number]),
+        );
+        const shirtAdjustment = (p: any, minutes: number) =>
+          getShirtModifier({
+            model,
+            playerId: p.id,
+            position: p.position,
+            number: numbers.get(p.id),
+            minutes,
+          })?.delta ?? 0;
         const predict = (method: Method) =>
           Object.fromEntries(
             MODES.map(({ mode }) => {
@@ -97,6 +123,8 @@ const BacktestRunner = ({
                       method === 'blended'
                         ? { typical, weight: blendWeight }
                         : undefined,
+                    starterAdjustment:
+                      method === 'shirt' ? shirtAdjustment : undefined,
                   }),
               ];
             }),
@@ -105,9 +133,10 @@ const BacktestRunner = ({
           round,
           current: predict('current'),
           blended: predict('blended'),
+          shirt: predict('shirt'),
         };
       }),
-    [players, fixtures, savedMargins, blendWeight],
+    [players, fixtures, savedMargins, blendWeight, shirtStarts],
   );
 
   // a round needs at least as much history as the minimum asks for
@@ -293,6 +322,9 @@ const BacktestRunner = ({
         fixtures={fixtures}
         savedMargins={savedMargins}
         myTeams={myTeams}
+        shirtPredictions={Object.fromEntries(
+          tested.map((t) => [t.round, t.shirt.saved]),
+        )}
       />
 
       <ShirtNumberSection players={players} lineups={lineups} />
@@ -321,7 +353,7 @@ const BacktestRunner = ({
         </label>
         <p className="text-gray-600">
           To compare two settings, start both from the same round. Each round
-          needs up to 7 solves, so this takes a while.
+          needs up to 10 solves, so this takes a while.
         </p>
         <button
           onClick={run}

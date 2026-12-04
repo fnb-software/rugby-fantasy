@@ -106,6 +106,7 @@ export const predictRound = ({
   round,
   margins,
   blend,
+  starterAdjustment,
 }: {
   players: any[];
   matches: Match[];
@@ -113,6 +114,8 @@ export const predictRound = ({
   margins: Margins;
   // omit to predict as the team builder does
   blend?: { typical: TypicalScores; weight: number };
+  // added to the starter score of players who started, e.g. for their shirt
+  starterAdjustment?: (player: any, minutes: number) => number;
 }): Prediction[] =>
   players.flatMap((p) => {
     const played = p.stats?.detail?.find((r: any) => r.numero === round);
@@ -159,7 +162,11 @@ export const predictRound = ({
         hasTeamsheet: true as const,
         startCount: projection.startCount,
         subCount: projection.subCount,
-        expectedStarterPoints: expected('starter'),
+        expectedStarterPoints:
+          expected('starter') +
+          (played.titulaire
+            ? starterAdjustment?.(p, projection.starterMinutes) ?? 0
+            : 0),
         expectedSubPoints: expected('sub'),
         actual,
       },

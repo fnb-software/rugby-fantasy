@@ -3,7 +3,10 @@ import { auth } from '@/auth';
 import { getPlayers } from '@/app/lib/players';
 import { getAdminData } from '@/app/lib/adminData';
 import { getExpectedResults } from '@/app/lib/expectedResults';
+import lineups from '@/2027/top14/data/lineups';
 import NoPlayers from '../NoPlayers';
+import { getShirtStarts } from '../admin/backtest/shirtNumbers';
+import { getShirtModel } from './shirtModifier';
 import TeamBuilder from './TeamBuilder';
 
 const Fantasy = async () => {
@@ -17,12 +20,18 @@ const Fantasy = async () => {
   const expected = await getExpectedResults(session.user.id);
   const initialResultsForRound = expected[String(currentRound)] ?? null;
   const teamsheets = admin.teamsheets[String(currentRound)] ?? {};
+  const shirtModel = getShirtModel(
+    getShirtStarts(players, lineups as any).starts.filter(
+      (s) => s.round < currentRound,
+    ),
+  );
   return (
     <TeamBuilder
       players={players}
       currentRound={currentRound}
       initialResultsForRound={initialResultsForRound}
       teamsheets={teamsheets}
+      shirtModel={shirtModel}
     />
   );
 };

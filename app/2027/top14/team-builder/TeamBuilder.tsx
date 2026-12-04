@@ -24,6 +24,7 @@ import { getEffectiveStarterPoints } from './getEffectiveStarterPoints';
 import { getSolverPool } from './getSolverPool';
 import { projectPlayer } from './projectPlayer';
 import Shortlists from './Shortlists';
+import { getShirtModifier, type ShirtModel } from './shirtModifier';
 import { filterByOwner } from './filterByOwner';
 import {
   entryName,
@@ -75,11 +76,13 @@ const TeamBuilder = ({
   currentRound,
   initialResultsForRound,
   teamsheets,
+  shirtModel,
 }: {
   players: any[];
   currentRound: number;
   initialResultsForRound: Record<string, number> | null;
   teamsheets: Record<string, Teamsheet>;
+  shirtModel: ShirtModel;
 }) => {
   const allClubs = useMemo(() => CLUBS, [players]);
   const allPositions = useMemo(
@@ -142,6 +145,7 @@ const TeamBuilder = ({
   }>({ visible: false, position: null });
   const [searchQuery, setSearchQuery] = useState('');
   const [filterByTeamsheet, setFilterByTeamsheet] = useState(true);
+  const [useShirtModifier, setUseShirtModifier] = useState(true);
   const [teamResultsExpected, setTeamResultsExpected] = useState<
     Record<string, number>
   >(initialResultsForRound ?? {});
@@ -297,6 +301,18 @@ const TeamBuilder = ({
       (!!starterEntry && entryUncertain(starterEntry)) ||
       (!!subEntry && entryUncertain(subEntry));
     const hasTeamsheet = hasEntries(teamsheet);
+    // starters only, and only for the coming round
+    const shirt =
+      useShirtModifier && isTeamsheetStarter && !maxRound
+        ? getShirtModifier({
+            model: shirtModel,
+            playerId: p.id,
+            position: p.position,
+            number: shirtNumber,
+            minutes: projection.starterMinutes,
+          })
+        : null;
+    const shirtModifier = shirt?.delta ?? 0;
 
     const totalMinutes = p.stats.detail.reduce(
       (sum: number, r: any) => sum + (r.minutes ?? 0),
@@ -324,6 +340,10 @@ const TeamBuilder = ({
       isTeamsheetStarter,
       isTeamsheetSub,
       shirtNumber,
+      shirtModifier,
+      usualShirtNumber: shirt?.usualNumber,
+      // only official lineups come with numbers
+      isProbableSheet: !!entry && !shirtNumber,
       isTeamsheetUncertain,
       hasTeamsheet,
       ...projection,
@@ -332,7 +352,8 @@ const TeamBuilder = ({
         hasTeamsheet,
         isTeamsheetStarter,
         isTeamsheetSub,
-        expectedStarterPoints: projection.expectedStarterPoints,
+        expectedStarterPoints:
+          projection.expectedStarterPoints + shirtModifier,
         expectedSubPoints: projection.expectedSubPoints,
       }),
       actualTeamPoints,
@@ -489,6 +510,17 @@ const TeamBuilder = ({
             onChange={(e) => setFilterByTeamsheet(e.target.checked)}
           />
           Filter by teamsheet
+        </label>
+        <label
+          className="flex items-center gap-1"
+          title="Adjusts starters whose shirt number today differs from their usual one"
+        >
+          <input
+            type="checkbox"
+            checked={useShirtModifier}
+            onChange={(e) => setUseShirtModifier(e.target.checked)}
+          />
+          Shirt number modifier
         </label>
         <div className={`flex gap-4`}>
           <span>
@@ -648,6 +680,12 @@ const TeamBuilder = ({
                     ),
                     borderWidth: 1,
                     backgroundColor: 'purple',
+                  },
+                  {
+                    label: 'Shirt number modifier',
+                    data: sortedStarterPoints.map((p) => p.shirtModifier),
+                    borderWidth: 1,
+                    backgroundColor: 'green',
                   },
                 ],
           }}

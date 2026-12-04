@@ -18,9 +18,10 @@ export type ShirtRow = {
   versusOwnStarts: number;
 };
 
-type Start = {
+export type ShirtStart = {
   playerId: number;
   position: string;
+  round: number;
   number: number;
   points: number;
   minutes: number;
@@ -30,10 +31,10 @@ export const getShirtNumberStats = (
   players: any[],
   lineups: Lineups,
 ): { rows: ShirtRow[]; unmatched: number } => {
-  const { starts, unmatched } = getStarts(players, lineups);
+  const { starts, unmatched } = getShirtStarts(players, lineups);
   const byPlayer = groupBy(starts, (s) => String(s.playerId));
   const startsById = new Map(byPlayer.map((list) => [list[0]!.playerId, list]));
-  const elsewhere = (s: Start) =>
+  const elsewhere = (s: ShirtStart) =>
     startsById.get(s.playerId)!.filter((o) => o.number !== s.number);
 
   const rows = groupBy(starts, (s) => `${s.position}:${s.number}`).map(
@@ -65,8 +66,9 @@ export const getShirtNumberStats = (
 
 // --- helpers ---
 
-const getStarts = (players: any[], lineups: Lineups) => {
-  const starts: Start[] = [];
+// Every start whose shirt number is known from the lineups
+export const getShirtStarts = (players: any[], lineups: Lineups) => {
+  const starts: ShirtStart[] = [];
   let unmatched = 0;
   for (const p of players) {
     const getPoints = getRoundPlayerOnlyPoints(p);
@@ -84,6 +86,7 @@ const getStarts = (players: any[], lineups: Lineups) => {
       starts.push({
         playerId: p.id,
         position: p.position,
+        round: r.numero,
         number,
         points: getPoints(r),
         minutes: r.minutes,
@@ -93,7 +96,7 @@ const getStarts = (players: any[], lineups: Lineups) => {
   return { starts, unmatched };
 };
 
-const per80 = (starts: Start[]) =>
+const per80 = (starts: ShirtStart[]) =>
   (starts.reduce((sum, s) => sum + s.points, 0) /
     starts.reduce((sum, s) => sum + s.minutes, 0)) *
   80;
