@@ -1,0 +1,33 @@
+import { redirect } from 'next/navigation';
+import { auth } from '@/auth';
+import { getPlayers } from '@/app/lib/players';
+import { getExpectedResults } from '@/app/lib/expectedResults';
+import rounds from '@/2027/top14/data/rounds';
+import NoPlayers from '../../NoPlayers';
+import BacktestRunner from './BacktestRunner';
+
+const BacktestPage = async () => {
+  const session = await auth();
+  if (!session?.user?.id) {
+    redirect('/signin?callbackUrl=/2027/top14/admin/backtest');
+  }
+  if (session.user.role !== 'admin') {
+    return <div className="p-6">403 — admin only.</div>;
+  }
+  const players = (await getPlayers(session.user.id)) as any[];
+  if (players.length === 0) return <NoPlayers />;
+  const savedMargins = await getExpectedResults(session.user.id);
+  const fixtures = Object.fromEntries(
+    rounds.map((r) => [parseInt(r.journee.numero), r.journee.matchs]),
+  );
+
+  return (
+    <BacktestRunner
+      players={players}
+      fixtures={fixtures}
+      savedMargins={savedMargins}
+    />
+  );
+};
+
+export default BacktestPage;

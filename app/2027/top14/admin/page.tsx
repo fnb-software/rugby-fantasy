@@ -44,6 +44,12 @@ const AdminPage = async () => {
         </a>{' '}
         page after solving a round.
       </p>
+      <p className="text-sm text-gray-600">
+        <a className="underline" href="/2027/top14/admin/backtest">
+          Backtest
+        </a>{' '}
+        the player projection against past rounds.
+      </p>
       <BudgetSolverLink />
       <TeamsheetsEditor
         round={currentRound}
