@@ -4,6 +4,7 @@ import cliProgress from 'cli-progress';
 import { get, put } from '@vercel/blob';
 import { matchesName } from '../../../app/2027/top14/statsUtil';
 import { buildTeamsheetIndex } from '../../../extension/shared/teamsheetsIndex';
+import { TEAMSHEETS } from '../../../app/2027/top14/teamsheets';
 
 const token = process.env.TOP14_TOKEN;
 if (!token) throw new Error('TOP14_TOKEN is not set');
@@ -49,7 +50,7 @@ const main = async () => {
   );
   console.log(`  ${chalk.dim(`blob key: ${BLOB_KEY}`)}`);
 
-  const teamsheetIndex = skipTeamsheets ? null : buildTeamsheetIndex();
+  const teamsheetIndex = skipTeamsheets ? null : buildTeamsheetIndex(TEAMSHEETS);
   const existing = await loadExistingPlayers();
 
   let players: any[];

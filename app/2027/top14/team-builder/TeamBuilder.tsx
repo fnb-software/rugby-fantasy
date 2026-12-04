@@ -21,8 +21,15 @@ import fantasyModel from '../../../../2027/top14/minizinc/fantasy_total.mzn';
 import WantedPlayers from '../WantedPlayers';
 import { assignPlayerToSlot } from '../slots';
 import { getEffectiveStarterPoints } from './getEffectiveStarterPoints';
-import { getSolverPlayer } from './getSolverPlayer';
-import { entryName, entryUncertain, type Teamsheet } from '../teamsheets';
+import { getSolverPool } from './getSolverPool';
+import { filterByOwner } from './filterByOwner';
+import {
+  entryName,
+  entryUncertain,
+  getClubsWithoutTeamsheet,
+  hasEntries,
+  type Teamsheet,
+} from '../teamsheets';
 import {
   getRoundPlayerOnlyPoints,
   getTeamPoints,
@@ -344,9 +351,7 @@ const TeamBuilder = ({
     const isTeamsheetUncertain =
       (!!starterEntry && entryUncertain(starterEntry)) ||
       (!!subEntry && entryUncertain(subEntry));
-    const hasTeamsheet =
-      (teamsheet?.starters.length ?? 0) > 0 ||
-      (teamsheet?.subs.length ?? 0) > 0;
+    const hasTeamsheet = hasEntries(teamsheet);
 
     const totalMinutes = p.stats.detail.reduce(
       (sum: number, r: any) => sum + (r.minutes ?? 0),
@@ -406,18 +411,11 @@ const TeamBuilder = ({
     };
   });
 
-  const actualOwner = owner.startsWith('free__')
-    ? owner.slice('free__'.length)
-    : owner;
-  const filteredOwner = owner
-    ? owner === '__free__'
-      ? allPlayersWithPoints.filter((p) => p.proprietaire.id === '')
-      : owner === actualOwner
-      ? allPlayersWithPoints.filter((p) => p.proprietaire.nom === owner)
-      : allPlayersWithPoints.filter(
-          (p) => p.proprietaire.id === '' || p.proprietaire.nom === actualOwner,
-        )
-    : allPlayersWithPoints;
+  const clubsWithoutTeamsheet = getClubsWithoutTeamsheet(
+    roundInfo.journee.matchs,
+    teamsheets,
+  );
+  const filteredOwner = filterByOwner(allPlayersWithPoints, owner);
   const filteredClubPlayers = club
     ? filteredOwner.filter((p) => p.trgclub === club)
     : filteredOwner;
@@ -578,6 +576,15 @@ const TeamBuilder = ({
           </span>
         </div>
       </div>
+      {filterByTeamsheet && clubsWithoutTeamsheet.length > 0 && (
+        <div
+          role="alert"
+          className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          <strong>No teamsheet for {clubsWithoutTeamsheet.join(', ')}.</strong>{' '}
+          Their players are left out of the charts and the solver unless locked.
+        </div>
+      )}
       <div>{playersWithPointsAndTeamsheet.length} players</div>
       <div>
         <label>
@@ -874,7 +881,6 @@ const TeamBuilder = ({
             const reservePlayers = selectedPlayers
               .slice(18, 21)
               .filter((p): p is NonNullable<typeof p> => !!p);
-            const reserveIds = new Set(reservePlayers.map((p) => p.id));
             const teamLockedPlayers = lockedPlayers.filter(
               ({ index }) => index < 18,
             );
@@ -887,21 +893,15 @@ const TeamBuilder = ({
               fantasyModel,
               dznString: getDznFromStats({
                 maxCost: adjustedBudget,
-                players: playersWithPointsAndTeamsheet
-                  .filter((p) => !reserveIds.has(p.id))
-                  .map((p) => {
-                    const teamsheet = teamsheets[p.club];
-                    const hasTeamsheet =
-                      (teamsheet?.starters.length ?? 0) > 0 ||
-                      (teamsheet?.subs.length ?? 0) > 0;
-                    return getSolverPlayer({
-                      player: p,
-                      hasTeamsheet,
-                      filterByTeamsheet,
-                      excludedAsStarter: excludedStarterPlayers.includes(p.id),
-                      excludedAsSub: excludedSubPlayers.includes(p.id),
-                    });
-                  }),
+                players: getSolverPool({
+                  players: allPlayersWithPoints,
+                  owner,
+                  filterByTeamsheet,
+                  lockedIds: teamLockedPlayers.map(({ player }) => player.id),
+                  reserveIds: reservePlayers.map((p) => p.id),
+                  excludedStarterIds: excludedStarterPlayers,
+                  excludedSubIds: excludedSubPlayers,
+                }),
                 lockedPlayers: teamLockedPlayers,
                 reservePlayers,
               }),

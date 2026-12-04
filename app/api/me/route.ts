@@ -8,12 +8,13 @@ export async function GET() {
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
   }
-  const { currentRound } = await getAdminData();
+  const { currentRound, teamsheets } = await getAdminData();
   return NextResponse.json({
     userId: session.user.id,
     email: session.user.email,
     name: session.user.name,
     playersBlobKey: blobKey(session.user.id),
     currentRound,
+    teamsheets: teamsheets[String(currentRound)] ?? {},
   });
 }

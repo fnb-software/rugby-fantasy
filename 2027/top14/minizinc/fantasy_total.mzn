@@ -22,7 +22,7 @@ array[int] of int: squadIds;
 array[int] of int: ubound; 
 array[int] of int: lbound; 
 
-% Optional budget constraint
+% Optional budget constraint, -1 means no limit (0 is a real limit)
 int: budget; 
 
 % Position identifiers
@@ -43,8 +43,8 @@ var Players: sub2 = team[18];
 % Connect team and team_position
 constraint forall (i in 1..15) (position[team[i]] = team_position[i]);
 
-% Maximum cost (only applied if budget > 0)
-constraint if budget > 0 then sum (p in team) (cost[p]) <= budget else true endif;
+% Maximum cost (only applied if budget >= 0)
+constraint if budget >= 0 then sum (p in team) (cost[p]) <= budget else true endif;
 
 % Don't pick the same player more than once
 constraint alldifferent (team);

@@ -37,6 +37,7 @@ const SelectedPlayers = ({
   const [lockedPlayerIds, setLockedPlayerIds] = useState<string[]>([]);
   const [lockedCaptainId, setLockedCaptainId] = useState<string | number | null>(null);
   const [budget, setBudget] = useState<number | undefined>(undefined);
+  const [solveError, setSolveError] = useState<string | null>(null);
   const [hoveredOwner, setHoveredOwner] = useState<string | null>(null);
   const [hoveredTeam, setHoveredTeam] = useState<string | null>(null);
   if (!players) {
@@ -92,6 +93,7 @@ const SelectedPlayers = ({
         <button
           onClick={async () => {
             setStatus("solving");
+            setSolveError(null);
             try {
               const result = await onSolveTeam({
                 budget,
@@ -111,6 +113,9 @@ const SelectedPlayers = ({
             } catch (e) {
               console.log("Something went wrong");
               console.error(e);
+              setSolveError(
+                "No team found. Check the budget and the locked players.",
+              );
             }
             setStatus(undefined);
           }}
@@ -125,6 +130,11 @@ const SelectedPlayers = ({
           )}
           {!status && <>Solve team</>}
         </button>
+        {solveError && (
+          <span role="alert" className="text-red-700 text-sm">
+            {solveError}
+          </span>
+        )}
       </div>
 
       <table>

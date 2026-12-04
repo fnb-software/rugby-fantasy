@@ -130,3 +130,24 @@ describe("getDznFromStats filler", () => {
     assert.ok(!ids.includes("700"), "reserve player leaked into pool");
   });
 });
+
+describe("getDznFromStats budget", () => {
+  const budgetFor = (maxCost?: number) =>
+    getDznFromStats({
+      players: minimalStarters(),
+      lockedPlayers: [],
+      maxCost,
+    }).match(/budget = (-?\d+);/)![1];
+
+  it("sends -1 when there is no limit", () => {
+    assert.equal(budgetFor(undefined), "-1");
+  });
+
+  it("keeps a zero budget as a limit", () => {
+    assert.equal(budgetFor(0), "0");
+  });
+
+  it("does not turn an overspent budget into no limit", () => {
+    assert.equal(budgetFor(-0.1), "0");
+  });
+});

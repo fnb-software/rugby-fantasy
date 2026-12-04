@@ -16,6 +16,17 @@ export const entryName = (e: TeamsheetEntry): string =>
 export const entryUncertain = (e: TeamsheetEntry): boolean =>
   typeof e === "string" ? false : !!e.uncertain;
 
+export const hasEntries = (teamsheet?: Teamsheet): boolean =>
+  (teamsheet?.starters.length ?? 0) > 0 || (teamsheet?.subs.length ?? 0) > 0;
+
+export const getClubsWithoutTeamsheet = (
+  matches: { clubdom: string; clubext: string }[],
+  teamsheets: Record<string, Teamsheet>,
+): string[] =>
+  matches
+    .flatMap((m) => [m.clubdom, m.clubext])
+    .filter((club) => !hasEntries(teamsheets[club]));
+
 const u = (name: string): TeamsheetEntry => ({ name, uncertain: true });
 
 export const TEAMSHEETS: Record<string, Teamsheet> = {

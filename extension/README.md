@@ -161,9 +161,10 @@ The manifest already declares Android compatibility via
    - **app** — green when you're signed into the app.
      Both must be green to enable the **Refresh players** button.
 4. Pick the round and the mode:
-   - **Teamsheets only** — fast. Refreshes only the players in
-     [`app/2027/top14/teamsheets.ts`](../app/2027/top14/teamsheets.ts) for
-     the upcoming round, reusing your last cached snapshot for the rest.
+   - **Teamsheets only** — fast. Refreshes only the players on the
+     teamsheets saved in the app admin for the current round, reusing your
+     last cached snapshot for the rest (including clubs with no teamsheet
+     yet). With no teamsheets saved, it fetches the full roster.
    - **All players** — slow. Pages through the full roster.
 5. Click **Refresh players**. The progress bar ticks; on completion the
    extension uploads the snapshot to `${APP_URL}/api/players`. Reload your
@@ -210,8 +211,9 @@ build` regenerates the manifest from `wxt.config.ts`).
   bodies, shared between this extension and the
   [CLI script](../2027/top14/minizinc/updatePlayers.ts).
 - [extension/shared/teamsheetsIndex.ts](shared/teamsheetsIndex.ts) —
-  builds the teamsheet → club → names map; same source of truth as the
-  CLI's teamsheet-filter optimization.
+  builds the club → names map from the teamsheets it is given. The
+  extension passes the admin teamsheets; the CLI still passes the static
+  round-1 `TEAMSHEETS`.
 
 The extension never sees the app's `BLOB_READ_WRITE_TOKEN`; only the
 server-side route handler does. The extension only proves who the user

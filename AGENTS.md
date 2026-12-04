@@ -1,0 +1,101 @@
+# AGENTS.md
+
+## What this is
+
+A personal tool for playing **La Grande Mêlée** (LGM), the Midi Olympique fantasy Top 14 game. For each round:
+
+1. Player stats are pulled from the LGM API. Each player's **individual** points are computed from raw match stats, separately from the **team** points the game awards for the match result.
+2. The user predicts the margin of every fixture.
+3. Expected score = average individual points + predicted team points × (average minutes / 80). Starter and substitute appearances are averaged separately.
+4. MiniZinc picks the best squad. That squad is the one entered in LGM.
+
+A wrong number here costs real game points and usually looks plausible on screen. Check solver inputs and outputs, not just that the page renders.
+
+## Where things are
+
+| Path | Contents |
+| --- | --- |
+| `app/2027/top14/` | **Current season (26/27)** UI. Folders are named for the year the season ends. Route docs are in its `CLAUDE.md`. |
+| `2027/top14/minizinc/` | Models, DZN builders, result parsing, CLI scripts |
+| `2027/top14/data/rounds.js` | Generated fixtures and results (26 rounds). Committed; do not hand-edit. |
+| `app/lib/`, `app/api/`, `auth.ts` | Vercel Blob storage, API routes, Google sign-in, teamsheet extraction by LLM |
+| `extension/` | Browser extension (WXT) that refreshes the user's player snapshot |
+| `2023/`, `2026/`, `app/2023/`, `app/2026/` | Past competitions. Leave alone unless asked. |
+
+The flow for the weekly pick is [TeamBuilder.tsx](app/2027/top14/team-builder/TeamBuilder.tsx) → [getDznFromStats.js](2027/top14/minizinc/getDznFromStats.js) → [fantasy_total.mzn](2027/top14/minizinc/fantasy_total.mzn).
+
+## Commands
+
+```bash
+npm install                      # also copies the MiniZinc wasm into public/
+npm run dev                      # http://localhost:3000
+npm run build
+npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts"
+npx tsc --noEmit                 # leaves tsconfig.tsbuildinfo behind; delete it
+cd 2027/top14 && npm run update:rounds    # regenerate data/rounds.js
+cd extension && npm run build:firefox     # or build:chrome
+```
+
+- There is no `npm test`. The root `mz:*` scripts are left over from 2023.
+- `next build` ignores type errors (`next.config.js`), so a green build proves nothing about types.
+- As of 2026-12-04, three tests in `getDzn.test.ts` fail: they expect `getDzn` to add empty players, but `solver/page.tsx` does that now. `tsc` also reports errors, including in current-season app code, `app/lib`, `auth.ts` and both `getDznFromStats.test.ts` files; compare before and after your change.
+- A native `minizinc` with HiGHS can check a model against a generated `.dzn` without the browser.
+
+## Domain rules
+
+**Squad indices** (everywhere): 0–14 starters, 15 supersub, 16–17 subs, 18–20 reserves (UI only, never sent to the solver).
+
+**Weights** in `fantasy_total.mzn`: starter 1×, captain 2× (never the supersub or a sub), supersub `max(3 × sub score, 0.5 × starter score)`, subs 0.5×.
+
+**Limits:** 4 players per club, per-position caps over the 18 picked, optional budget.
+
+**Position ids:** 5 fullback, 6 wing, 7 centre, 8 fly-half, 9 scrum-half, 10 back row, 11 lock, 12 prop, 13 hooker. Stats code uses the string keys (`lib_arriere`, …) in `position`; the solver uses the numeric `id_position`.
+
+**Two models, two slot orders.** `fantasy_total.mzn` (team builder, tournament) starts at fullback. `fantasy.mzn` (round solver) starts at the props. `parseResult.js` assumes the `fantasy.mzn` order.
+
+**Solver pool** ([getSolverPool.ts](app/2027/top14/team-builder/getSolverPool.ts)): club and position filters are chart-only. The owner filter, teamsheet filter, reserves and exclusions limit the solver. Locked players are always included. With the teamsheet filter on, clubs without a teamsheet are left out and the UI warns.
+
+**Budget** in `fantasy_total.mzn`: `-1` means no limit, `0` is a real limit. `fantasy.mzn` applies it only when above 0.
+
+**Extension "Teamsheets only"** refreshes the players on the current round's admin teamsheets, served by `/api/me`.
+
+**Rounds** are 1-based in storage, UI and API, and 0-based inside `getDzn`, `parseResult` and `params.ts`.
+
+**Score scale:** `params.ts` multiplies API points by 20. Divide by 20 for totals, 40 for weighted per-slot lines.
+
+**The same constants are repeated** in the `.mzn` files, `getDzn*.js` and `slots.ts` (formation, position caps, club limit). Change them together.
+
+## Data
+
+- Everything lives in one **public** Vercel Blob store: per-user player snapshot, per-user expected results, one global admin file (current round, teamsheets, best teams).
+- Local development must set `BLOB_PREFIX=dev/`. The admin file key ignores the prefix, so **local admin saves overwrite production**.
+- `setAdminData` and expected-results saves are read-modify-write over a CDN-cached blob. `getAdminData` falls back to seed data when the read returns nothing, and a save would then persist that seed. Be careful touching this.
+- `teamsheets.ts` only seeds round 1. Later teamsheets are in the admin blob.
+- Never print or commit `.env*` contents or LGM tokens.
+
+## Known traps (unfixed as of 2026-12-04)
+
+Remove an entry when you fix it.
+
+- The solver does not apply the min/max teamsheet counts shown on the chart, so it can pick players with very few appearances.
+- The captain lock is not sent to the solver and is overwritten by its choice.
+- A fixture with no predicted margin counts as a draw.
+- The tournament solver page shows a scrambled order and round-1 points instead of season totals.
+- "Count stats until" has no options because `bestTeams.ts` is empty.
+- Rounds above 26 have no fixture data and the team builder throws.
+- `updatePlayers.ts` (CLI) has drifted: round-1 teamsheets only, `ROUND = '0'`, private-access read of a public store, no `allowOverwrite`.
+- `readme.md` and `2027/top14/minizinc/readme.md` describe the 2023 World Cup tool. `docs/local-dev.md` is partly stale.
+
+## Code style
+
+- Top-down layout: entry point at the top, helpers at the bottom. Move helpers to a sibling `*Util.ts` / `utils.ts` once they grow or are reused.
+- Search for an existing helper before writing one. Player-name matching goes through `matchesName` in [statsUtil.ts](app/2027/top14/statsUtil.ts).
+- Keep `app/2027/top14/CLAUDE.md` up to date when you change routes, components or APIs there.
+
+## Tests
+
+- `node:test` + `node:assert/strict`, next to the source as `*.test.ts`.
+- Test invariants a later edit could silently break: solver pool shape, scoring and branching tables, name matching. Skip trivial getters, React rendering and wrappers.
+- Prefer extracting a pure function from a component over mocking the component (see `getSolverPlayer.ts`).
+- `describe` / `it`, one assertion focus per `it`, a `makeX(overrides)` factory instead of repeated fixtures, test names that describe behaviour.
+- Import `.js` modules with the `.js` extension in the specifier.

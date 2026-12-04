@@ -185,7 +185,7 @@ const getDznFromStats = ({
     Math.max(0, MAX_PER_TEAM - (reserveCountByClub[id] || 0)),
   )}];
   max_per_position = array1d(5..13, [${adjustedMaxPerPosition}]);
-  budget = ${maxCost != null ? Math.round(maxCost * 10) : 0};
+  budget = ${maxCost != null ? Math.max(0, Math.round(maxCost * 10)) : -1};
   skip_increasing_for_positions = array1d(5..13, [${POSITION_IDS.map((pos) =>
     lockedPositions.has(pos) ? 1 : 0,
   )}]);

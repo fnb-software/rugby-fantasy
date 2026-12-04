@@ -1,14 +1,12 @@
-import { TEAMSHEETS, entryName } from '../../app/2027/top14/teamsheets';
+import { entryName, type Teamsheet } from '../../app/2027/top14/teamsheets';
 
-export const buildTeamsheetIndex = (): Map<string, string[]> | null => {
-  const total = Object.values(TEAMSHEETS).reduce(
-    (s, ts) => s + ts.starters.length + ts.subs.length,
-    0,
-  );
-  if (total === 0) return null;
+export const buildTeamsheetIndex = (
+  teamsheets: Record<string, Teamsheet>,
+): Map<string, string[]> | null => {
   const byClub = new Map<string, string[]>();
-  for (const [club, ts] of Object.entries(TEAMSHEETS)) {
-    byClub.set(club, [...ts.starters, ...ts.subs].map(entryName));
+  for (const [club, ts] of Object.entries(teamsheets)) {
+    const names = [...ts.starters, ...ts.subs].map(entryName);
+    if (names.length > 0) byClub.set(club, names);
   }
-  return byClub;
+  return byClub.size > 0 ? byClub : null;
 };

@@ -5,6 +5,7 @@ import {
   type Player,
 } from '../../shared/api';
 import { buildTeamsheetIndex } from '../../shared/teamsheetsIndex';
+import type { Teamsheet } from '../../../app/2027/top14/teamsheets';
 import { matchesName } from '../../../app/2027/top14/statsUtil';
 
 declare const __APP_URL__: string;
@@ -36,6 +37,8 @@ const LAST_REFRESH_KEY = 'last_refresh_at';
 let lgAuthOk = false;
 let appAuthOk = false;
 let currentRound: number | null = null;
+// Teamsheets saved in the app admin for the current round.
+let currentTeamsheets: Record<string, Teamsheet> = {};
 
 const updateRunGate = () => {
   els.run.disabled = !(lgAuthOk && appAuthOk && currentRound != null);
@@ -131,12 +134,20 @@ const fetchAllPlayers = async (
 const checkAppAuth = async (): Promise<{
   ok: boolean;
   currentRound?: number;
+  teamsheets?: Record<string, Teamsheet>;
 }> => {
   try {
     const res = await fetch(`${APP_URL}/api/me`, { credentials: 'include' });
     if (!res.ok) return { ok: false };
-    const body = (await res.json()) as { currentRound?: number };
-    return { ok: true, currentRound: body.currentRound };
+    const body = (await res.json()) as {
+      currentRound?: number;
+      teamsheets?: Record<string, Teamsheet>;
+    };
+    return {
+      ok: true,
+      currentRound: body.currentRound,
+      teamsheets: body.teamsheets,
+    };
   } catch {
     return { ok: false };
   }
@@ -181,7 +192,8 @@ const run = async () => {
       throw new Error('No auth token. Open lagrandemelee and log in.');
     const existing = (stored[SNAPSHOT_KEY] as Player[] | undefined) ?? [];
 
-    const teamsheetIndex = mode === 'all' ? null : buildTeamsheetIndex();
+    const teamsheetIndex =
+      mode === 'all' ? null : buildTeamsheetIndex(currentTeamsheets);
     let players: Player[];
     let toUpdate: Player[];
 
@@ -195,7 +207,12 @@ const run = async () => {
         `Reusing ${existing.length} cached, refreshing ${toUpdate.length} from teamsheets…`,
       );
     } else {
-      const reason = mode === 'all' ? 'All-players mode' : 'No cached snapshot';
+      const reason =
+        mode === 'all'
+          ? 'All-players mode'
+          : !teamsheetIndex
+          ? `No teamsheets saved for round ${round}`
+          : 'No cached snapshot';
       setStatus(`${reason} — fetching full roster…`);
       players = await fetchAllPlayers(token, round, existing.length || 700);
       toUpdate = players;
@@ -247,6 +264,7 @@ const init = async () => {
   setLgAuth(!!stored[TOKEN_KEY]);
   const appAuth = await checkAppAuth();
   setAppAuth(appAuth.ok);
+  currentTeamsheets = appAuth.teamsheets ?? {};
   setCurrentRound(appAuth.currentRound ?? null);
 
   if (stored[LAST_REFRESH_KEY]) {
