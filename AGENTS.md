@@ -33,7 +33,7 @@ npm run build
 npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts"
 npx tsc --noEmit                 # leaves tsconfig.tsbuildinfo behind; delete it
 cd 2027/top14 && npm run update:rounds    # regenerate data/rounds.js; stops on an API error
-cd 2027/top14 && npm run update:lineups   # data/lineups.js: past lineups with shirt numbers (allrugby)
+cd 2027/top14 && npm run update:lineups   # data/lineups.js: only to backfill; saved admin teamsheets with numbers are used too
 cd extension && npm run build:firefox     # or build:chrome
 ```
 

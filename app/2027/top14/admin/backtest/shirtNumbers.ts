@@ -5,6 +5,21 @@ import { entryName, entryNumber, type Teamsheet } from '../../teamsheets';
 // round -> club -> lineup
 export type Lineups = Record<string, Record<string, Teamsheet>>;
 
+// Teamsheets saved in the app, added to the downloaded history for the clubs and
+// rounds it lacks. History wins: it was read after the match.
+export const mergeLineups = (history: Lineups, saved: Lineups): Lineups => {
+  const merged: Lineups = { ...history };
+  for (const [round, clubs] of Object.entries(saved)) {
+    for (const [club, sheet] of Object.entries(clubs)) {
+      // probable sheets have no numbers, so say nothing about shirts
+      if (!sheet.starters.some((e) => entryNumber(e))) continue;
+      if (merged[round]?.[club]) continue;
+      merged[round] = { ...merged[round], [club]: sheet };
+    }
+  }
+  return merged;
+};
+
 export type ShirtRow = {
   position: string;
   number: number;

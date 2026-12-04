@@ -3,10 +3,12 @@ import { auth } from '@/auth';
 import { getPlayers } from '@/app/lib/players';
 import { getExpectedResults } from '@/app/lib/expectedResults';
 import { getMyTeams } from '@/app/lib/myTeams';
+import { getAdminData } from '@/app/lib/adminData';
 import rounds from '@/2027/top14/data/rounds';
 import lineups from '@/2027/top14/data/lineups';
 import NoPlayers from '../../NoPlayers';
 import BacktestRunner from './BacktestRunner';
+import { mergeLineups } from './shirtNumbers';
 
 const BacktestPage = async () => {
   const session = await auth();
@@ -20,6 +22,7 @@ const BacktestPage = async () => {
   if (players.length === 0) return <NoPlayers />;
   const savedMargins = await getExpectedResults(session.user.id);
   const myTeams = await getMyTeams(session.user.id);
+  const { teamsheets } = await getAdminData();
   const fixtures = Object.fromEntries(
     rounds.map((r) => [parseInt(String(r.journee.numero)), r.journee.matchs]),
   );
@@ -29,7 +32,7 @@ const BacktestPage = async () => {
       players={players}
       fixtures={fixtures}
       savedMargins={savedMargins}
-      lineups={lineups as any}
+      lineups={mergeLineups(lineups as any, teamsheets)}
       myTeams={myTeams}
     />
   );

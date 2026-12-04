@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { getShirtNumberStats } from "./shirtNumbers";
+import { getShirtNumberStats, mergeLineups } from "./shirtNumbers";
 
 const game = (numero: number, tackles: number) => ({
   numero,
@@ -51,5 +51,24 @@ describe("getShirtNumberStats", () => {
   it("counts starts it cannot find in the lineup", () => {
     const r = getShirtNumberStats([makePlayer(3, "Missing", [game(1, 1)])], lineups);
     assert.equal(r.unmatched, 1);
+  });
+});
+
+describe("mergeLineups", () => {
+  const history = { "1": sheet(["A", 6]) };
+
+  it("adds saved teamsheets for rounds the history lacks", () => {
+    const merged = mergeLineups(history, { "2": sheet(["B", 7]) });
+    assert.deepEqual(merged["2"], sheet(["B", 7]));
+  });
+
+  it("keeps the history over a saved sheet of the same round", () => {
+    const merged = mergeLineups(history, { "1": sheet(["B", 7]) });
+    assert.deepEqual(merged["1"], history["1"]);
+  });
+
+  it("ignores saved sheets without shirt numbers", () => {
+    const probable = { Pau: { starters: ["B"], subs: [] } };
+    assert.equal(mergeLineups(history, { "2": probable })["2"], undefined);
   });
 });

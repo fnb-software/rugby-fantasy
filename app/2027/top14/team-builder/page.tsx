@@ -5,7 +5,10 @@ import { getAdminData } from '@/app/lib/adminData';
 import { getExpectedResults } from '@/app/lib/expectedResults';
 import lineups from '@/2027/top14/data/lineups';
 import NoPlayers from '../NoPlayers';
-import { getShirtStarts } from '../admin/backtest/shirtNumbers';
+import {
+  getShirtStarts,
+  mergeLineups,
+} from '../admin/backtest/shirtNumbers';
 import { getShirtModel } from './shirtModifier';
 import TeamBuilder from './TeamBuilder';
 
@@ -21,7 +24,10 @@ const Fantasy = async () => {
   const initialResultsForRound = expected[String(currentRound)] ?? null;
   const teamsheets = admin.teamsheets[String(currentRound)] ?? {};
   const shirtModel = getShirtModel(
-    getShirtStarts(players, lineups as any).starts.filter(
+    getShirtStarts(
+      players,
+      mergeLineups(lineups as any, admin.teamsheets),
+    ).starts.filter(
       (s) => s.round < currentRound,
     ),
   );
