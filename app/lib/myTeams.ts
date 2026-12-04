@@ -1,7 +1,11 @@
 // Each user's real fantasy teams, one blob per user, written by the extension.
 import 'server-only';
 import { get, put } from '@vercel/blob';
-import type { MyTeams } from '../2027/top14/myTeam';
+import {
+  readMyTeams,
+  type MyTeams,
+  type TeamSheets,
+} from '../2027/top14/myTeam';
 
 const PREFIX = process.env.BLOB_PREFIX ?? '';
 
@@ -12,16 +16,16 @@ export const getMyTeams = async (userId: string): Promise<MyTeams> => {
   const result = await get(myTeamsBlobKey(userId), { access: 'public' });
   if (!result || result.statusCode !== 200) return {};
   const text = await new Response(result.stream).text();
-  return JSON.parse(text) as MyTeams;
+  return readMyTeams(JSON.parse(text) as TeamSheets).teams;
 };
 
 // Replaces everything: the game is the source of truth and the extension sends
 // all rounds each time, so there is nothing to read back and merge.
-export const saveMyTeams = async (
+export const saveTeamSheets = async (
   userId: string,
-  teams: MyTeams,
+  sheets: TeamSheets,
 ): Promise<void> => {
-  await put(myTeamsBlobKey(userId), JSON.stringify(teams), {
+  await put(myTeamsBlobKey(userId), JSON.stringify(sheets), {
     access: 'public',
     contentType: 'application/json',
     addRandomSuffix: false,

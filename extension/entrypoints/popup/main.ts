@@ -10,7 +10,6 @@ import {
 import { buildTeamsheetIndex } from '../../shared/teamsheetsIndex';
 import type { Teamsheet } from '../../../app/2027/top14/teamsheets';
 import { matchesName } from '../../../app/2027/top14/statsUtil';
-import { getMyTeam, type MyTeams } from '../../../app/2027/top14/myTeam';
 
 declare const __APP_URL__: string;
 const APP_URL = __APP_URL__;
@@ -281,32 +280,36 @@ const savePicks = async () => {
     if (!token)
       throw new Error('No auth token. Open lagrandemelee and log in.');
 
-    const teams: MyTeams = {};
+    // sent as the game returns them: the app does the reading
+    const sheets: Record<string, unknown[]> = {};
     const skipped: number[] = [];
     for (let round = 1; round <= currentRound; round++) {
       setProgress(round, currentRound, 'rounds');
       const { status, body } = await fetchTeamSheet(token, round, idjg);
       if (status === 401 || status === 403)
         throw new Error('lagrandemelee refused the token. Log in again.');
-      try {
-        teams[round] = getMyTeam(body);
-      } catch {
-        skipped.push(round);
-      }
+      const slots = (body as any)?.feuille?.postes;
+      if (Array.isArray(slots) && slots.length) sheets[round] = slots;
+      else skipped.push(round);
     }
-    if (!Object.keys(teams).length)
+    if (!Object.keys(sheets).length)
       throw new Error('No team found for any round.');
 
     const res = await fetch(`${APP_URL}/api/my-teams`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(teams),
+      body: JSON.stringify(sheets),
     });
     if (!res.ok) throw new Error(`Save failed (HTTP ${res.status})`);
 
+    const { count, unreadable } = (await res.json()) as {
+      count: number;
+      unreadable: number[];
+    };
+    skipped.push(...unreadable);
     setStatus(
-      `✓ Saved ${Object.keys(teams).length} rounds` +
+      `✓ Saved ${count} rounds` +
         (skipped.length ? `, no team for ${skipped.join(', ')}` : ''),
       'success',
     );
