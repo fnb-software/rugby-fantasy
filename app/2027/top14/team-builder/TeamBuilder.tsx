@@ -22,6 +22,7 @@ import WantedPlayers from '../WantedPlayers';
 import { assignPlayerToSlot } from '../slots';
 import { getEffectiveStarterPoints } from './getEffectiveStarterPoints';
 import { getSolverPool } from './getSolverPool';
+import { projectPlayer } from './projectPlayer';
 import { filterByOwner } from './filterByOwner';
 import {
   entryName,
@@ -32,7 +33,6 @@ import {
 } from '../teamsheets';
 import {
   getRoundPlayerOnlyPoints,
-  getTeamPoints,
   matchesName,
   POSITION_LABELS,
 } from '../statsUtil';
@@ -268,78 +268,19 @@ const TeamBuilder = ({
     const nextRoundPoints = nextRound && getRoundOnlyPoints(nextRound);
     const starterNextRoundPoints = nextRound?.titulaire ? nextRoundPoints : 0;
     const subNextRoundPoints = nextRound?.remplacant ? nextRoundPoints : 0;
-    const starterPoints = p.stats.detail.reduce(
-      ({ points, startCount, playerPoints, minutes }, round) => {
-        if (round.titulaire && (!maxRound || round.numero <= maxRound)) {
-          return {
-            points: points + parseFloat(round.points) * 10,
-            playerPoints: playerPoints + getRoundOnlyPoints(round),
-            startCount: startCount + 1,
-            minutes: minutes + round.minutes,
-          };
-        }
-        return { points, startCount, playerPoints, minutes };
-      },
-      {
-        points: 0,
-        startCount: 0,
-        playerPoints: 0,
-        minutes: 0,
-      },
-    );
-    const starterAverage = starterPoints.startCount
-      ? starterPoints.points / starterPoints.startCount / 10
-      : 0;
-    const starterPlayerAverage = starterPoints.startCount
-      ? starterPoints.playerPoints / starterPoints.startCount
-      : 0;
-    const starterMinutes = starterPoints.minutes
-      ? starterPoints.minutes / starterPoints.startCount
-      : 60; // Fake minutes to show expected team points
-    const subPoints = p.stats.detail.reduce(
-      ({ points, subCount, playerPoints, minutes }, round) => {
-        if (round.remplacant && (!maxRound || round.numero <= maxRound)) {
-          return {
-            points: points + parseFloat(round.points) * 10,
-            playerPoints: playerPoints + getRoundOnlyPoints(round),
-            subCount: subCount + 1,
-            minutes: minutes + round.minutes,
-          };
-        }
-        return { points, playerPoints, subCount, minutes };
-      },
-      {
-        points: 0,
-        subCount: 0,
-        playerPoints: 0,
-        minutes: 0,
-      },
-    );
-    const subAverage = subPoints.subCount
-      ? subPoints.points / subPoints.subCount / 10
-      : 0;
-    const subPlayerAverage = subPoints.subCount
-      ? subPoints.playerPoints / subPoints.subCount
-      : 0;
-    const subMinutes = subPoints.minutes
-      ? subPoints.minutes / subPoints.subCount
-      : 20; // Fake minutes to show expected team points
-
-    const expectedTeamPoints = getTeamPoints({
+    const projection = projectPlayer({
+      player: p,
       isMatchHome,
-      result: maxRound
+      // when looking at a past round, use its actual result
+      margin: maxRound
         ? parseInt(isMatchHome ? match.but_dom : match.but_ext) -
           parseInt(!isMatchHome ? match.but_dom : match.but_ext)
         : teamResultsExpected[p.club] ?? 0,
+      maxRound: maxRound || undefined,
     });
     const nextRoundMinutes = nextRound?.minutes;
-    const expectedStarterTeamPoints =
-      (expectedTeamPoints * starterMinutes) / 80;
-    const expectedStarterPoints =
-      starterPlayerAverage + expectedStarterTeamPoints;
-    const expectedSubTeamPoints = (expectedTeamPoints * subMinutes) / 80;
-    const expectedSubPoints = subPlayerAverage + expectedSubTeamPoints;
-    const actualTeamPoints = (expectedTeamPoints * nextRoundMinutes) / 80;
+    const actualTeamPoints =
+      (projection.expectedTeamPoints * nextRoundMinutes) / 80;
 
     const teamsheet = teamsheets[p.club];
     const starterEntry = teamsheet?.starters.find((e) =>
@@ -380,26 +321,15 @@ const TeamBuilder = ({
       isTeamsheetSub,
       isTeamsheetUncertain,
       hasTeamsheet,
-      starterAverage,
-      starterMinutes,
-      subAverage,
-      subMinutes,
-      startCount: starterPoints.startCount,
-      subCount: subPoints.subCount,
-      subPlayerAverage,
-      starterPlayerAverage,
-      expectedTeamPoints,
-      expectedStarterTeamPoints,
+      ...projection,
       expectedStarterPoints: getEffectiveStarterPoints({
         filterByTeamsheet,
         hasTeamsheet,
         isTeamsheetStarter,
         isTeamsheetSub,
-        expectedStarterPoints,
-        expectedSubPoints,
+        expectedStarterPoints: projection.expectedStarterPoints,
+        expectedSubPoints: projection.expectedSubPoints,
       }),
-      expectedSubTeamPoints,
-      expectedSubPoints,
       actualTeamPoints,
       starterNextRoundPoints,
       nextRoundMinutes,

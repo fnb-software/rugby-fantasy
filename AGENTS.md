@@ -43,6 +43,8 @@ cd extension && npm run build:firefox     # or build:chrome
 
 ## Domain rules
 
+**Projection formula** lives in [projectPlayer.ts](app/2027/top14/team-builder/projectPlayer.ts). `maxRound` limits the history used (`undefined` = all, `0` = none).
+
 **Squad indices** (everywhere): 0–14 starters, 15 supersub, 16–17 subs, 18–20 reserves (UI only, never sent to the solver).
 
 **Weights** in `fantasy_total.mzn`: starter 1×, captain 2× (never the supersub or a sub), supersub `max(3 × sub score, 0.5 × starter score)`, subs 0.5×.
