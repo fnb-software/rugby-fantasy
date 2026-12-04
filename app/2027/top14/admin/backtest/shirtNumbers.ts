@@ -1,0 +1,107 @@
+import { matchesLineupName } from '../../../../lib/allrugby';
+import { getRoundPlayerOnlyPoints } from '../../statsUtil';
+import { entryName, entryNumber, type Teamsheet } from '../../teamsheets';
+
+// round -> club -> lineup
+export type Lineups = Record<string, Record<string, Teamsheet>>;
+
+export type ShirtRow = {
+  position: string;
+  number: number;
+  starts: number;
+  players: number;
+  // individual points per 80 minutes
+  per80: number;
+  // per 80 at this number minus the same players' own average, over players
+  // who started under more than one number; null when there are none
+  versusOwn: number | null;
+  versusOwnStarts: number;
+};
+
+type Start = {
+  playerId: number;
+  position: string;
+  number: number;
+  points: number;
+  minutes: number;
+};
+
+export const getShirtNumberStats = (
+  players: any[],
+  lineups: Lineups,
+): { rows: ShirtRow[]; unmatched: number } => {
+  const { starts, unmatched } = getStarts(players, lineups);
+  const byPlayer = groupBy(starts, (s) => String(s.playerId));
+  const own = new Map(
+    byPlayer
+      .filter((list) => new Set(list.map((s) => s.number)).size > 1)
+      .map((list) => [list[0]!.playerId, per80(list)]),
+  );
+
+  const rows = groupBy(starts, (s) => `${s.position}:${s.number}`).map(
+    (group): ShirtRow => {
+      const movers = group.filter((s) => own.has(s.playerId));
+      const moverMinutes = movers.reduce((sum, s) => sum + s.minutes, 0);
+      return {
+        position: group[0]!.position,
+        number: group[0]!.number,
+        starts: group.length,
+        players: new Set(group.map((s) => s.playerId)).size,
+        per80: per80(group),
+        versusOwn: moverMinutes
+          ? movers.reduce(
+              (sum, s) =>
+                sum + (s.points * 80 - own.get(s.playerId)! * s.minutes),
+              0,
+            ) / moverMinutes
+          : null,
+        versusOwnStarts: movers.length,
+      };
+    },
+  );
+  rows.sort(
+    (a, b) => a.position.localeCompare(b.position) || a.number - b.number,
+  );
+  return { rows, unmatched };
+};
+
+// --- helpers ---
+
+const getStarts = (players: any[], lineups: Lineups) => {
+  const starts: Start[] = [];
+  let unmatched = 0;
+  for (const p of players) {
+    const getPoints = getRoundPlayerOnlyPoints(p);
+    for (const r of p.stats?.detail ?? []) {
+      const lineup = lineups[String(r.numero)]?.[p.club];
+      if (!lineup || !r.titulaire || !r.minutes) continue;
+      const entry = lineup.starters.find((e) =>
+        matchesLineupName(p, entryName(e)),
+      );
+      const number = entry && entryNumber(entry);
+      if (!number) {
+        unmatched += 1;
+        continue;
+      }
+      starts.push({
+        playerId: p.id,
+        position: p.position,
+        number,
+        points: getPoints(r),
+        minutes: r.minutes,
+      });
+    }
+  }
+  return { starts, unmatched };
+};
+
+const per80 = (starts: Start[]) =>
+  (starts.reduce((sum, s) => sum + s.points, 0) /
+    starts.reduce((sum, s) => sum + s.minutes, 0)) *
+  80;
+
+const groupBy = <T>(items: T[], key: (item: T) => string): T[][] => {
+  const groups: Record<string, T[]> = {};
+  for (const item of items) (groups[key(item)] ??= []).push(item);
+  return Object.values(groups);
+};

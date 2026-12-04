@@ -13,7 +13,10 @@ const normalizeEntry = (e: unknown): TeamsheetEntry | null => {
     const name = String((e as { name: unknown }).name ?? '').trim();
     if (!name) return null;
     const uncertain = !!(e as { uncertain?: unknown }).uncertain;
-    return { name, uncertain };
+    const number = (e as { number?: unknown }).number;
+    return typeof number === 'number' && Number.isInteger(number)
+      ? { name, uncertain, number }
+      : { name, uncertain };
   }
   return null;
 };

@@ -52,6 +52,31 @@ export const searchPlayersPage = async (
   return data.joueurs ?? [];
 };
 
+// The round the game is on, and the token's own fantasy team id
+export type Journee = { round: number; idjg: number | null };
+
+export const fetchJournee = async (token: string): Promise<Journee> => {
+  const res = await fetch(`${BASE}/journee?lg=fr`, {
+    headers: headers(token),
+  });
+  if (!res.ok) throw new Error(`journee: HTTP ${res.status}`);
+  const data = await res.json();
+  const round = Number(data?.journee?.numero);
+  if (!round) throw new Error("journee: no round number");
+  return { round, idjg: data.idjg ?? null };
+};
+
+export const fetchTeamSheet = async (
+  token: string,
+  round: number,
+  idjg: number,
+): Promise<{ status: number; body: unknown }> => {
+  const res = await fetch(`${BASE}/feuillematch/${round}/${idjg}?lg=fr`, {
+    headers: headers(token),
+  });
+  return { status: res.status, body: await res.json().catch(() => null) };
+};
+
 export const fetchPlayerStats = async (
   token: string,
   round: string,

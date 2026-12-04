@@ -160,9 +160,9 @@ The manifest already declares Android compatibility via
    - **lg-melee** — green when the lagrandemelee token is captured.
    - **app** — green when you're signed into the app.
      Both must be green to enable the **Refresh players** button.
-4. Pick the round and the mode:
+4. The popup shows the round the game is on. Pick the mode:
    - **Teamsheets only** — fast. Refreshes only the players on the
-     teamsheets saved in the app admin for the current round, reusing your
+     teamsheets saved in the app admin for that round, reusing your
      last cached snapshot for the rest (including clubs with no teamsheet
      yet). With no teamsheets saved, it fetches the full roster.
    - **All players** — slow. Pages through the full roster.
@@ -171,6 +171,12 @@ The manifest already declares Android compatibility via
    app pages and you'll see your fresh data.
 
 The popup must stay open during a refresh; closing it cancels the run.
+
+### Save my picks
+
+Click **Save my picks**. The extension asks the game which team is yours,
+reads it for every round up to the current one and saves them in the app under your account, replacing what was there. The backtest compares
+them with the solver's picks.
 
 ---
 

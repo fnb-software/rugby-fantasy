@@ -21,6 +21,9 @@ import {
   type Prediction,
 } from './backtest';
 import { formatReport } from './formatReport';
+import { PicksSections, ShirtNumberSection } from './PicksSections';
+import type { Lineups } from './shirtNumbers';
+import type { MyTeams } from '../../myTeam';
 
 type Mode = 'none' | 'saved' | 'actual';
 type Method = 'current' | 'blended';
@@ -48,10 +51,14 @@ const BacktestRunner = ({
   players,
   fixtures,
   savedMargins,
+  lineups = {},
+  myTeams = {},
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
   savedMargins: Record<string, Margins>;
+  lineups?: Lineups;
+  myTeams?: MyTeams;
 }) => {
   const [minAppearances, setMinAppearances] = useState(0);
   const [blendWeight, setBlendWeight] = useState(3);
@@ -204,7 +211,7 @@ const BacktestRunner = ({
         s.teams[key] !== undefined && s.best ? [s.teams[key]! / s.best] : [],
       ),
     );
-    return share === null ? '-' : `${(share * 100).toFixed(0)}%`;
+    return percent(share);
   };
 
   return (
@@ -280,6 +287,16 @@ const BacktestRunner = ({
         select={(predictions) => getTopPredictions(predictions, TOP)}
       />
 
+      <PicksSections
+        players={players}
+        rounds={tested.map((t) => t.round)}
+        fixtures={fixtures}
+        savedMargins={savedMargins}
+        myTeams={myTeams}
+      />
+
+      <ShirtNumberSection players={players} lineups={lineups} />
+
       <section className="flex flex-col gap-2 items-start">
         <h2 className="font-bold">Solver team score</h2>
         <label>
@@ -326,6 +343,7 @@ const BacktestRunner = ({
                   </th>
                 ))}
                 <th></th>
+                <th></th>
               </tr>
               <tr>
                 <th className="text-left">Round</th>
@@ -337,6 +355,7 @@ const BacktestRunner = ({
                   )),
                 )}
                 <th className="pl-4">Best possible</th>
+                <th className="pl-4">Your team</th>
               </tr>
             </thead>
             <tbody>
@@ -353,6 +372,7 @@ const BacktestRunner = ({
                     )),
                   )}
                   <td>{format(s.best)}</td>
+                  <td>{format(myTeams[String(s.round)]?.gamePoints)}</td>
                 </tr>
               ))}
               <tr className="font-bold">
@@ -365,6 +385,18 @@ const BacktestRunner = ({
                   )),
                 )}
                 <td></td>
+                <td>
+                  {percent(
+                    mean(
+                      scores.flatMap((s) => {
+                        const mine = myTeams[String(s.round)];
+                        return mine && s.best
+                          ? [mine.gamePoints / s.best]
+                          : [];
+                      }),
+                    ),
+                  )}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -447,6 +479,9 @@ const ErrorTable = ({
     </table>
   </section>
 );
+
+const percent = (share: number | null) =>
+  share === null ? '-' : `${(share * 100).toFixed(0)}%`;
 
 const format = (value: number | null | undefined) =>
   value === null || value === undefined ? '-' : value.toFixed(1);

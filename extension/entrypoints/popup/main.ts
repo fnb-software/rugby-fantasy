@@ -2,11 +2,15 @@ import { put } from '@vercel/blob/client';
 import {
   searchPlayersPage,
   fetchPlayerStats,
+  fetchJournee,
+  fetchTeamSheet,
+  type Journee,
   type Player,
 } from '../../shared/api';
 import { buildTeamsheetIndex } from '../../shared/teamsheetsIndex';
 import type { Teamsheet } from '../../../app/2027/top14/teamsheets';
 import { matchesName } from '../../../app/2027/top14/statsUtil';
+import { getMyTeam, type MyTeams } from '../../../app/2027/top14/myTeam';
 
 declare const __APP_URL__: string;
 const APP_URL = __APP_URL__;
@@ -23,6 +27,7 @@ const els = {
   round: $<HTMLSpanElement>('round'),
   mode: $<HTMLSelectElement>('mode'),
   run: $<HTMLButtonElement>('run'),
+  savePicks: $<HTMLButtonElement>('save-picks'),
   statusText: $<HTMLParagraphElement>('status-text'),
   barRow: $<HTMLDivElement>('bar-row'),
   bar: $<HTMLProgressElement>('bar'),
@@ -36,17 +41,20 @@ const LAST_REFRESH_KEY = 'last_refresh_at';
 
 let lgAuthOk = false;
 let appAuthOk = false;
-let currentRound: number | null = null;
+// From the game, null until it answers
+let journee: Journee | null = null;
 // Teamsheets saved in the app admin for the current round.
 let currentTeamsheets: Record<string, Teamsheet> = {};
 
 const updateRunGate = () => {
-  els.run.disabled = !(lgAuthOk && appAuthOk && currentRound != null);
+  const ready = lgAuthOk && appAuthOk && journee != null;
+  els.run.disabled = !ready;
+  els.savePicks.disabled = !ready;
 };
 
-const setCurrentRound = (round: number | null) => {
-  currentRound = round;
-  els.round.textContent = round != null ? String(round) : '—';
+const setJournee = (value: Journee | null) => {
+  journee = value;
+  els.round.textContent = value ? String(value.round) : '—';
   updateRunGate();
 };
 
@@ -131,23 +139,22 @@ const fetchAllPlayers = async (
   return players;
 };
 
-const checkAppAuth = async (): Promise<{
+const checkAppAuth = async (
+  round: number | undefined,
+): Promise<{
   ok: boolean;
-  currentRound?: number;
   teamsheets?: Record<string, Teamsheet>;
 }> => {
   try {
-    const res = await fetch(`${APP_URL}/api/me`, { credentials: 'include' });
+    const query = round ? `?round=${round}` : '';
+    const res = await fetch(`${APP_URL}/api/me${query}`, {
+      credentials: 'include',
+    });
     if (!res.ok) return { ok: false };
     const body = (await res.json()) as {
-      currentRound?: number;
       teamsheets?: Record<string, Teamsheet>;
     };
-    return {
-      ok: true,
-      currentRound: body.currentRound,
-      teamsheets: body.teamsheets,
-    };
+    return { ok: true, teamsheets: body.teamsheets };
   } catch {
     return { ok: false };
   }
@@ -183,8 +190,8 @@ const run = async () => {
   hideProgress();
 
   try {
-    if (currentRound == null) throw new Error('Current round not loaded.');
-    const round = String(currentRound);
+    if (!journee) throw new Error('Current round not loaded.');
+    const round = String(journee.round);
     const mode = els.mode.value as 'teamsheets' | 'all';
     const stored = await browser.storage.local.get([TOKEN_KEY, SNAPSHOT_KEY]);
     const token = stored[TOKEN_KEY] as string | undefined;
@@ -259,21 +266,72 @@ const run = async () => {
   }
 };
 
-const init = async () => {
-  const stored = await browser.storage.local.get([TOKEN_KEY, LAST_REFRESH_KEY]);
-  setLgAuth(!!stored[TOKEN_KEY]);
-  const appAuth = await checkAppAuth();
+// Reads your team of every round so far from the game and saves them in the
+// app under your account.
+const savePicks = async () => {
+  els.savePicks.disabled = true;
+  hideProgress();
+
+  try {
+    if (!journee) throw new Error('Current round not loaded.');
+    const { round: currentRound, idjg } = journee;
+    if (!idjg) throw new Error('No fantasy team on this account.');
+    const stored = await browser.storage.local.get(TOKEN_KEY);
+    const token = stored[TOKEN_KEY] as string | undefined;
+    if (!token)
+      throw new Error('No auth token. Open lagrandemelee and log in.');
+
+    const teams: MyTeams = {};
+    const skipped: number[] = [];
+    for (let round = 1; round <= currentRound; round++) {
+      setProgress(round, currentRound, 'rounds');
+      const { status, body } = await fetchTeamSheet(token, round, idjg);
+      if (status === 401 || status === 403)
+        throw new Error('lagrandemelee refused the token. Log in again.');
+      try {
+        teams[round] = getMyTeam(body);
+      } catch {
+        skipped.push(round);
+      }
+    }
+    if (!Object.keys(teams).length)
+      throw new Error('No team found for any round.');
+
+    const res = await fetch(`${APP_URL}/api/my-teams`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(teams),
+    });
+    if (!res.ok) throw new Error(`Save failed (HTTP ${res.status})`);
+
+    setStatus(
+      `✓ Saved ${Object.keys(teams).length} rounds` +
+        (skipped.length ? `, no team for ${skipped.join(', ')}` : ''),
+      'success',
+    );
+  } catch (err) {
+    setStatus(`✗ ${(err as Error).message}`, 'error');
+  } finally {
+    hideProgress();
+    updateRunGate();
+  }
+};
+
+// Checks both sign-ins and asks the game which round it is
+const connect = async () => {
+  const stored = await browser.storage.local.get(TOKEN_KEY);
+  const token = stored[TOKEN_KEY] as string | undefined;
+  // a token the game refuses counts as signed out
+  const value = token ? await fetchJournee(token).catch(() => null) : null;
+  setLgAuth(!!value);
+  setJournee(value);
+  const appAuth = await checkAppAuth(value?.round);
   setAppAuth(appAuth.ok);
   currentTeamsheets = appAuth.teamsheets ?? {};
-  setCurrentRound(appAuth.currentRound ?? null);
 
-  if (stored[LAST_REFRESH_KEY]) {
-    els.lastRefresh.textContent = `Last refresh: ${formatTime(
-      stored[LAST_REFRESH_KEY] as number,
-    )}`;
-  }
   if (lgAuthOk && appAuthOk) {
-    setStatus('Ready. Pick a round and click Refresh.', 'muted');
+    setStatus('Ready. Click Refresh players.', 'muted');
   } else if (!lgAuthOk && !appAuthOk) {
     setStatus('Sign in to lagrandemelee and the app, then come back.', 'muted');
   } else if (!lgAuthOk) {
@@ -281,12 +339,20 @@ const init = async () => {
   } else {
     setStatus('Sign in to the app, then come back.', 'muted');
   }
+};
+
+const init = async () => {
+  const stored = await browser.storage.local.get(LAST_REFRESH_KEY);
+  if (stored[LAST_REFRESH_KEY]) {
+    els.lastRefresh.textContent = `Last refresh: ${formatTime(
+      stored[LAST_REFRESH_KEY] as number,
+    )}`;
+  }
+  await connect();
 
   browser.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local') return;
-    if (TOKEN_KEY in changes) {
-      setLgAuth(!!changes[TOKEN_KEY].newValue);
-    }
+    if (TOKEN_KEY in changes) connect();
   });
 
   els.signInLg.addEventListener('click', () => {
@@ -298,6 +364,7 @@ const init = async () => {
   });
 
   els.run.addEventListener('click', run);
+  els.savePicks.addEventListener('click', savePicks);
 };
 
 init();

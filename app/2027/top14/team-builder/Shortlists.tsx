@@ -183,6 +183,7 @@ const Shortlist = ({
             return (
               <tr key={player.id}>
                 <td className="text-left">
+                  {player.shirtNumber ? `#${player.shirtNumber} ` : ''}
                   {player.nom} ({player.trgclub})
                   {player.isTeamsheetUncertain ? ' ❓' : ''}
                 </td>

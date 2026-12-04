@@ -3,12 +3,13 @@ import { useMemo, useState } from "react";
 import { matchesName } from "../statsUtil";
 import {
   entryName,
+  entryNumber,
   entryUncertain,
   type Teamsheet,
   type TeamsheetEntry,
 } from "../teamsheets";
 
-type EditableEntry = { name: string; uncertain: boolean };
+type EditableEntry = { name: string; uncertain: boolean; number?: number };
 type ClubTeamsheet = { starters: EditableEntry[]; subs: EditableEntry[] };
 type Editable = Record<string, ClubTeamsheet>;
 
@@ -16,10 +17,12 @@ const toEditable = (ts: Teamsheet): ClubTeamsheet => ({
   starters: ts.starters.map((e) => ({
     name: entryName(e),
     uncertain: entryUncertain(e),
+    number: entryNumber(e),
   })),
   subs: ts.subs.map((e) => ({
     name: entryName(e),
     uncertain: entryUncertain(e),
+    number: entryNumber(e),
   })),
 });
 
@@ -249,27 +252,45 @@ const TeamsheetsEditor = ({
     }
   };
 
+  const [importStatus, setImportStatus] = useState("");
+
+  const onImport = async () => {
+    setImportStatus("Importing…");
+    try {
+      const res = await fetch("/api/admin/teamsheets/allrugby", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ round }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+      setData((prev) => ({ ...prev, ...body.teamsheets }));
+      setSaveStatus("idle");
+      setImportStatus(
+        body.missing.length
+          ? `No lineup for: ${body.missing.join(", ")}`
+          : "Imported. Check, then save.",
+      );
+    } catch (e) {
+      setImportStatus(e instanceof Error ? e.message : "import_failed");
+    }
+  };
+
   const onSave = async () => {
     setSaveStatus("saving");
     setSaveError(null);
     const payload: Record<string, Teamsheet> = {};
     for (const [club, ts] of Object.entries(data)) {
-      const starters = ts.starters
-        .filter((e) => e.name.trim())
-        .map(
-          (e): TeamsheetEntry =>
-            e.uncertain
-              ? { name: e.name.trim(), uncertain: true }
-              : e.name.trim(),
-        );
-      const subs = ts.subs
-        .filter((e) => e.name.trim())
-        .map(
-          (e): TeamsheetEntry =>
-            e.uncertain
-              ? { name: e.name.trim(), uncertain: true }
-              : e.name.trim(),
-        );
+      const toEntries = (entries: EditableEntry[]) =>
+        entries
+          .filter((e) => e.name.trim())
+          .map((e): TeamsheetEntry => {
+            const name = e.name.trim();
+            if (!e.uncertain && e.number === undefined) return name;
+            return { name, uncertain: e.uncertain, number: e.number };
+          });
+      const starters = toEntries(ts.starters);
+      const subs = toEntries(ts.subs);
       if (starters.length === 0 && subs.length === 0) continue;
       payload[club] = { starters, subs };
     }
@@ -293,6 +314,19 @@ const TeamsheetsEditor = ({
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-lg font-bold">Teamsheets — round {round}</h2>
+
+      <div className="flex items-center gap-2">
+        <button
+          onClick={onImport}
+          disabled={importStatus === "Importing…"}
+          className="rounded px-3 py-1 bg-indigo-500 text-white disabled:opacity-50"
+        >
+          Import from allrugby
+        </button>
+        <span role="status" className="text-sm">
+          {importStatus}
+        </span>
+      </div>
 
       <div className="flex flex-col gap-2 border rounded p-3 bg-slate-50">
         <label className="text-sm font-semibold">
@@ -465,6 +499,9 @@ const Section = ({
       const empty = !e.name.trim();
       return (
         <div key={i} className="flex items-center gap-1">
+          <span className="w-6 text-right text-xs text-slate-500">
+            {e.number}
+          </span>
           <input
             type="text"
             value={e.name}

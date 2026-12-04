@@ -33,6 +33,7 @@ npm run build
 npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts"
 npx tsc --noEmit                 # leaves tsconfig.tsbuildinfo behind; delete it
 cd 2027/top14 && npm run update:rounds    # regenerate data/rounds.js; stops on an API error
+cd 2027/top14 && npm run update:lineups   # data/lineups.js: past lineups with shirt numbers (allrugby)
 cd extension && npm run build:firefox     # or build:chrome
 ```
 
@@ -61,7 +62,7 @@ cd extension && npm run build:firefox     # or build:chrome
 
 **Budget** in `fantasy_total.mzn`: `-1` means no limit, `0` is a real limit. `fantasy.mzn` applies it only when above 0.
 
-**Extension "Teamsheets only"** refreshes the players on the current round's admin teamsheets, served by `/api/me`.
+**Extension "Teamsheets only"** refreshes the players on the admin teamsheets of the game's open round, served by `/api/me?round=N`. The extension reads the round and the user's team id from the game's `journee` endpoint, not from the app's admin setting.
 
 **Rounds** are 1-based in storage, UI and API, and 0-based inside `getDzn`, `parseResult` and `params.ts`.
 
@@ -72,10 +73,12 @@ cd extension && npm run build:firefox     # or build:chrome
 ## Data
 
 - Everything lives in one **public** Vercel Blob store: per-user player snapshot, per-user expected results, one global admin file (current round, teamsheets, best teams).
+- A user's real fantasy teams are saved there too (`app/lib/myTeams.ts`), by the extension's "Save my picks". Personal data never goes in the repository.
 - Local development must set `BLOB_PREFIX=dev/`. The admin file key ignores the prefix, so **local admin saves overwrite production**.
 - `setAdminData` and expected-results saves are read-modify-write over a CDN-cached blob. `getAdminData` falls back to seed data when the read returns nothing, and a save would then persist that seed. Be careful touching this.
 - `teamsheets.ts` only seeds round 1. Later teamsheets are in the admin blob.
 - Never print or commit `.env*` contents or LGM tokens.
+- The GitHub repository is public.
 
 ## Known traps (unfixed as of 2026-12-04)
 
@@ -89,6 +92,10 @@ Remove an entry when you fix it.
 - Rounds above 26 have no fixture data and the team builder throws.
 - `updatePlayers.ts` (CLI) has drifted: round-1 teamsheets only, `ROUND = '0'`, private-access read of a public store, no `allowOverwrite`.
 - `readme.md` and `2027/top14/minizinc/readme.md` describe the 2023 World Cup tool. `docs/local-dev.md` is partly stale.
+
+## allrugby.com
+
+Its `robots.txt` blocks AI crawlers. Agents must not fetch the site. The importer and `update:lineups` are for the user to run, with their own user agent and one request at a time.
 
 ## Code style
 

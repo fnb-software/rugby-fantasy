@@ -27,6 +27,7 @@ import Shortlists from './Shortlists';
 import { filterByOwner } from './filterByOwner';
 import {
   entryName,
+  entryNumber,
   entryUncertain,
   getClubsWithoutTeamsheet,
   hasEntries,
@@ -290,6 +291,8 @@ const TeamBuilder = ({
     const subEntry = teamsheet?.subs.find((e) => matchesName(p, entryName(e)));
     const isTeamsheetStarter = !!starterEntry;
     const isTeamsheetSub = !!subEntry;
+    const entry = starterEntry ?? subEntry;
+    const shirtNumber = entry ? entryNumber(entry) : undefined;
     const isTeamsheetUncertain =
       (!!starterEntry && entryUncertain(starterEntry)) ||
       (!!subEntry && entryUncertain(subEntry));
@@ -320,6 +323,7 @@ const TeamBuilder = ({
       proprietaire,
       isTeamsheetStarter,
       isTeamsheetSub,
+      shirtNumber,
       isTeamsheetUncertain,
       hasTeamsheet,
       ...projection,

@@ -2,7 +2,9 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { getPlayers } from '@/app/lib/players';
 import { getExpectedResults } from '@/app/lib/expectedResults';
+import { getMyTeams } from '@/app/lib/myTeams';
 import rounds from '@/2027/top14/data/rounds';
+import lineups from '@/2027/top14/data/lineups';
 import NoPlayers from '../../NoPlayers';
 import BacktestRunner from './BacktestRunner';
 
@@ -17,6 +19,7 @@ const BacktestPage = async () => {
   const players = (await getPlayers(session.user.id)) as any[];
   if (players.length === 0) return <NoPlayers />;
   const savedMargins = await getExpectedResults(session.user.id);
+  const myTeams = await getMyTeams(session.user.id);
   const fixtures = Object.fromEntries(
     rounds.map((r) => [parseInt(String(r.journee.numero)), r.journee.matchs]),
   );
@@ -26,6 +29,8 @@ const BacktestPage = async () => {
       players={players}
       fixtures={fixtures}
       savedMargins={savedMargins}
+      lineups={lineups as any}
+      myTeams={myTeams}
     />
   );
 };

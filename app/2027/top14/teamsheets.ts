@@ -3,7 +3,10 @@
 // "ou" alternatives are listed as separate entries so either player gets credit,
 // and each such entry is marked `uncertain: true` so the UI can flag them.
 
-export type TeamsheetEntry = string | { name: string; uncertain?: boolean };
+export type TeamsheetEntry =
+  | string
+  // number is the shirt number, when the source gives it
+  | { name: string; uncertain?: boolean; number?: number };
 
 export type Teamsheet = {
   starters: TeamsheetEntry[];
@@ -15,6 +18,9 @@ export const entryName = (e: TeamsheetEntry): string =>
 
 export const entryUncertain = (e: TeamsheetEntry): boolean =>
   typeof e === "string" ? false : !!e.uncertain;
+
+export const entryNumber = (e: TeamsheetEntry): number | undefined =>
+  typeof e === "string" ? undefined : e.number;
 
 export const hasEntries = (teamsheet?: Teamsheet): boolean =>
   (teamsheet?.starters.length ?? 0) > 0 || (teamsheet?.subs.length ?? 0) > 0;
