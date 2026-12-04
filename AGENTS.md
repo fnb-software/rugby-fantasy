@@ -46,7 +46,7 @@ cd extension && npm run build:firefox     # or build:chrome
 
 **Projection formula** lives in [projectPlayer.ts](app/2027/top14/team-builder/projectPlayer.ts). `maxRound` limits the history used (`undefined` = all, `0` = none).
 
-**Backtest** at `/2027/top14/admin/backtest` is how to judge a change to the projection. The "blended" formula applies in the team builder only to players with 0 or 1 appearance (`team-builder/thinRecord.ts`); blending everyone stays in the backtest. The shirt-number modifier (`team-builder/shirtModifier.ts`) is on in the team builder, on weak evidence: check its "Current + shirt" column as rounds are added. The same applies to the home and margin modifier (`team-builder/venueModifier.ts`, columns "Current + home" and "Team builder"). It needs an up-to-date player snapshot, and actual results in `rounds.js`.
+**Backtest** at `/2027/top14/admin/backtest` is how to judge a change to the projection. The "blended" formula applies in the team builder only to players with 0 or 1 appearance (`team-builder/thinRecord.ts`); blending everyone stays in the backtest. The shirt-number modifier (`team-builder/shirtModifier.ts`) is off by default, having not picked better teams: check its "Current + shirt" column as rounds are added. The same applies to the home and margin modifier (`team-builder/venueModifier.ts`, columns "Current + home" and "Team builder"). It needs an up-to-date player snapshot, and actual results in `rounds.js`.
 
 **Squad indices** (everywhere): 0–14 starters, 15 supersub, 16–17 subs, 18–20 reserves (UI only, never sent to the solver).
 

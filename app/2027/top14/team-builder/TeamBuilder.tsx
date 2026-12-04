@@ -150,7 +150,8 @@ const TeamBuilder = ({
   }>({ visible: false, position: null });
   const [searchQuery, setSearchQuery] = useState('');
   const [filterByTeamsheet, setFilterByTeamsheet] = useState(true);
-  const [useShirtModifier, setUseShirtModifier] = useState(true);
+  // off: it has not picked better teams in the backtest
+  const [useShirtModifier, setUseShirtModifier] = useState(false);
   const [useVenueModifier, setUseVenueModifier] = useState(true);
   const [useThinModifier, setUseThinModifier] = useState(true);
   const typicalScores = useMemo(
@@ -312,9 +313,10 @@ const TeamBuilder = ({
       (!!starterEntry && entryUncertain(starterEntry)) ||
       (!!subEntry && entryUncertain(subEntry));
     const hasTeamsheet = hasEntries(teamsheet);
-    // starters only, and only for the coming round
+    // starters only, and only for the coming round. Worked out even when not
+    // applied, to show as a hint.
     const shirt =
-      useShirtModifier && isTeamsheetStarter && !maxRound
+      isTeamsheetStarter && !maxRound
         ? getShirtModifier({
             model: shirtModel,
             playerId: p.id,
@@ -323,7 +325,8 @@ const TeamBuilder = ({
             minutes: projection.starterMinutes,
           })
         : null;
-    const shirtModifier = shirt?.delta ?? 0;
+    const shirtHint = shirt?.delta ?? 0;
+    const shirtModifier = useShirtModifier ? shirtHint : 0;
     const venueModifier =
       useVenueModifier && isTeamsheetStarter && !maxRound
         ? getVenueModifier({
@@ -389,6 +392,7 @@ const TeamBuilder = ({
       isTeamsheetSub,
       shirtNumber,
       shirtModifier,
+      shirtHint,
       venueModifier,
       thinModifier,
       thinCount,

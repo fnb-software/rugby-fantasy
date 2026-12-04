@@ -196,11 +196,12 @@ const Shortlist = ({
                   {player.nom} ({player.trgclub})
                   {player.isTeamsheetUncertain ? ' ❓' : ''}
                   {role === 'starter' &&
-                    Math.abs(player.shirtModifier) >= 1 && (
+                    Math.abs(player.shirtHint) >= 1 && (
                       <span className="ml-1 text-xs text-green-700">
                         usually #{player.usualShirtNumber}:{' '}
-                        {player.shirtModifier > 0 ? '+' : ''}
-                        {player.shirtModifier.toFixed(1)}
+                        {player.shirtHint > 0 ? '+' : ''}
+                        {player.shirtHint.toFixed(1)}
+                        {!player.shirtModifier && ' (hint)'}
                       </span>
                     )}
                 </td>

@@ -276,11 +276,15 @@ const Player = ({
   <tr className={`${isLocked ? "font-bold" : ""} ${isHighlighted ? "bg-yellow-100" : ""}`}>
     <td className="">{getSlotPosition({ slotIndex })}</td>
     <td className="pl-2">{isCaptain && player ? "(c) " : ""}{player?.nom}{player?.hasTeamsheet && !player?.isTeamsheetStarter && !player?.isTeamsheetSub ? " ⚠️" : ""}{player?.isTeamsheetUncertain ? " ❓" : ""}
-      {player && Math.abs(player.shirtModifier) >= 1 && (
-        <span className="ml-1 text-xs text-green-700" title="Included in the score">
+      {player && Math.abs(player.shirtHint) >= 1 && (
+        <span
+          className="ml-1 text-xs text-green-700"
+          title={player.shirtModifier ? "Included in the score" : "Not included in the score"}
+        >
           #{player.shirtNumber}, usually #{player.usualShirtNumber}:{" "}
-          {player.shirtModifier > 0 ? "+" : ""}
-          {player.shirtModifier.toFixed(1)}
+          {player.shirtHint > 0 ? "+" : ""}
+          {player.shirtHint.toFixed(1)}
+          {!player.shirtModifier && " (hint)"}
         </span>
       )}
       {player && Math.abs(player.venueModifier) >= 1 && (

@@ -48,7 +48,7 @@ const METHODS: { method: Method; label: string }[] = [
   { method: 'shirt', label: 'Current + shirt' },
   { method: 'venue', label: 'Current + home' },
   { method: 'thin', label: 'Current + thin' },
-  // what the team builder does with every box ticked
+  // what the team builder does by default: home and thin, no shirt
   { method: 'all', label: 'Team builder' },
 ];
 // per round
@@ -129,8 +129,7 @@ const BacktestRunner = ({
           shirt: shirtAdjustment,
           venue: venueAdjustment,
           thin: undefined,
-          all: (...args: Parameters<typeof venueAdjustment>) =>
-            shirtAdjustment(args[0], args[1]) + venueAdjustment(...args),
+          all: venueAdjustment,
         };
         const predict = (method: Method) =>
           Object.fromEntries(
