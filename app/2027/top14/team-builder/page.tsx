@@ -4,12 +4,14 @@ import { getPlayers } from '@/app/lib/players';
 import { getAdminData } from '@/app/lib/adminData';
 import { getExpectedResults } from '@/app/lib/expectedResults';
 import lineups from '@/2027/top14/data/lineups';
+import rounds from '@/2027/top14/data/rounds';
 import NoPlayers from '../NoPlayers';
 import {
   getShirtStarts,
   mergeLineups,
 } from '../admin/backtest/shirtNumbers';
 import { getShirtModel } from './shirtModifier';
+import { getVenueModel } from './venueModifier';
 import TeamBuilder from './TeamBuilder';
 
 const Fantasy = async () => {
@@ -31,6 +33,13 @@ const Fantasy = async () => {
       (s) => s.round < currentRound,
     ),
   );
+  const venueModel = getVenueModel(
+    players,
+    Object.fromEntries(
+      rounds.map((r) => [parseInt(String(r.journee.numero)), r.journee.matchs]),
+    ),
+    currentRound,
+  );
   return (
     <TeamBuilder
       players={players}
@@ -38,6 +47,7 @@ const Fantasy = async () => {
       initialResultsForRound={initialResultsForRound}
       teamsheets={teamsheets}
       shirtModel={shirtModel}
+      venueModel={venueModel}
     />
   );
 };

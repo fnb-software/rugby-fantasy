@@ -25,6 +25,8 @@ const COLUMNS: { key: keyof PickResult; label: string }[] = [
   { key: 'current', label: 'Current' },
   { key: 'blended', label: 'Blended' },
   { key: 'shirt', label: '+ shirt' },
+  { key: 'venue', label: '+ home' },
+  { key: 'both', label: '+ both' },
   { key: 'rate', label: 'By rate' },
   { key: 'you', label: 'You' },
   { key: 'best', label: 'Best' },
@@ -36,15 +38,18 @@ export const PicksSections = ({
   fixtures,
   savedMargins,
   myTeams,
-  shirtPredictions,
+  adjusted,
 }: {
   players: any[];
   rounds: number[];
   fixtures: Record<number, Match[]>;
   savedMargins: Record<string, Margins>;
   myTeams: MyTeams;
-  // by round, with your saved margins
-  shirtPredictions: Record<number, Prediction[] | null>;
+  // predictions with modifiers, by round, with your saved margins
+  adjusted: Record<
+    number,
+    Record<'shirt' | 'venue' | 'both', Prediction[] | null>
+  >;
 }) => {
   const names = useMemo(
     () => new Map<number, string>(players.map((p) => [p.id, p.nom])),
@@ -69,12 +74,14 @@ export const PicksSections = ({
                 weight: BLEND_WEIGHT,
               },
             }),
-            shirt: shirtPredictions[round] ?? predictRound(args),
+            shirt: adjusted[round]?.shirt ?? predictRound(args),
+            venue: adjusted[round]?.venue ?? predictRound(args),
+            both: adjusted[round]?.both ?? predictRound(args),
             rate: getRateEstimates(args),
           },
         ];
       }),
-    [players, rounds, fixtures, savedMargins, myTeams, shirtPredictions],
+    [players, rounds, fixtures, savedMargins, myTeams, adjusted],
   );
 
   const table = (role: PickRole, fromSquad: boolean) => {

@@ -14,6 +14,8 @@ export type PickResult = {
   current: Pick | null;
   blended: Pick | null;
   shirt: Pick | null;
+  venue: Pick | null;
+  both: Pick | null;
   rate: Pick | null;
   you: Pick | null;
   best: Pick | null;
@@ -88,6 +90,8 @@ export const comparePicks = ({
   current,
   blended,
   shirt,
+  venue,
+  both,
   rate,
   yourId,
   squad,
@@ -96,6 +100,8 @@ export const comparePicks = ({
   current: Prediction[];
   blended: Prediction[];
   shirt: Prediction[];
+  venue: Prediction[];
+  both: Prediction[];
   rate: Map<number, number>;
   yourId?: number;
   squad?: number[];
@@ -119,6 +125,8 @@ export const comparePicks = ({
     current: choose(current, expected),
     blended: choose(blended, expected),
     shirt: choose(shirt, expected),
+    venue: choose(venue, expected),
+    both: choose(both, expected),
     rate: choose(current, (p) => rate.get(p.id) ?? 0),
     you:
       yourId === undefined

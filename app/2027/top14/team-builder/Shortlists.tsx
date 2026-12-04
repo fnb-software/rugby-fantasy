@@ -57,13 +57,13 @@ const Shortlists = ({
         : baseline.starterMinutes,
     );
     // bench players have none
-    const shirt: number = isSub ? 0 : p.shirtModifier;
+    const modifiers: number = isSub ? 0 : p.shirtModifier + p.venueModifier;
     const estimate = (m: number) =>
       estimatePoints({
         pointsPerMinute: form.pointsPerMinute,
         teamPoints: p.expectedTeamPoints,
         minutes: m,
-      }) + shirt;
+      }) + modifiers;
     const blended =
       blendAverage({
         average: isSub ? p.subPlayerAverage : p.starterPlayerAverage,
@@ -72,7 +72,7 @@ const Shortlists = ({
         weight: BLEND_WEIGHT,
       }) +
       (isSub ? p.expectedSubTeamPoints : p.expectedStarterTeamPoints) +
-      shirt;
+      modifiers;
     return {
       player: p,
       form,
@@ -80,7 +80,7 @@ const Shortlists = ({
       defaultMinutes,
       current: isSub
         ? p.subPlayerAverage + p.expectedSubTeamPoints
-        : p.starterPlayerAverage + p.expectedStarterTeamPoints + shirt,
+        : p.starterPlayerAverage + p.expectedStarterTeamPoints + modifiers,
       blended,
       defaultEstimate: estimate(defaultMinutes),
       estimate: estimate(minutes[`${role}:${p.id}`] ?? defaultMinutes),

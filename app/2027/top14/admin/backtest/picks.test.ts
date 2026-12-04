@@ -29,6 +29,8 @@ const compare = (overrides: any = {}) => {
     current,
     blended: current,
     shirt: current,
+    venue: current,
+    both: current,
     rate: new Map([[2, 50]]),
     ...overrides,
   });

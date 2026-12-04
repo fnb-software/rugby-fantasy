@@ -27,10 +27,14 @@ import {
   getShirtModel,
   getShirtModifier,
 } from '../../team-builder/shirtModifier';
+import {
+  getVenueModel,
+  getVenueModifier,
+} from '../../team-builder/venueModifier';
 import type { MyTeams } from '../../myTeam';
 
 type Mode = 'none' | 'saved' | 'actual';
-type Method = 'current' | 'blended' | 'shirt';
+type Method = 'current' | 'blended' | 'shirt' | 'venue' | 'both';
 
 const MODES: { mode: Mode; label: string }[] = [
   { mode: 'none', label: 'No margins' },
@@ -41,6 +45,9 @@ const METHODS: { method: Method; label: string }[] = [
   { method: 'current', label: 'Current' },
   { method: 'blended', label: 'Blended' },
   { method: 'shirt', label: 'Current + shirt' },
+  { method: 'venue', label: 'Current + home' },
+  // what the team builder does with both boxes ticked
+  { method: 'both', label: 'Shirt + home' },
 ];
 // per round
 const TOP = { starters: 30, subs: 10 };
@@ -107,6 +114,21 @@ const BacktestRunner = ({
             number: numbers.get(p.id),
             minutes,
           })?.delta ?? 0;
+        const venueModel = getVenueModel(players, fixtures, round);
+        const venueAdjustment = (
+          p: any,
+          _minutes: number,
+          fixture: { isHome: boolean; margin: number },
+        ) =>
+          getVenueModifier({ model: venueModel, playerId: p.id, ...fixture });
+        const adjustments = {
+          current: undefined,
+          blended: undefined,
+          shirt: shirtAdjustment,
+          venue: venueAdjustment,
+          both: (...args: Parameters<typeof venueAdjustment>) =>
+            shirtAdjustment(args[0], args[1]) + venueAdjustment(...args),
+        };
         const predict = (method: Method) =>
           Object.fromEntries(
             MODES.map(({ mode }) => {
@@ -123,8 +145,7 @@ const BacktestRunner = ({
                       method === 'blended'
                         ? { typical, weight: blendWeight }
                         : undefined,
-                    starterAdjustment:
-                      method === 'shirt' ? shirtAdjustment : undefined,
+                    starterAdjustment: adjustments[method],
                   }),
               ];
             }),
@@ -134,6 +155,8 @@ const BacktestRunner = ({
           current: predict('current'),
           blended: predict('blended'),
           shirt: predict('shirt'),
+          venue: predict('venue'),
+          both: predict('both'),
         };
       }),
     [players, fixtures, savedMargins, blendWeight, shirtStarts],
@@ -322,8 +345,11 @@ const BacktestRunner = ({
         fixtures={fixtures}
         savedMargins={savedMargins}
         myTeams={myTeams}
-        shirtPredictions={Object.fromEntries(
-          tested.map((t) => [t.round, t.shirt.saved]),
+        adjusted={Object.fromEntries(
+          tested.map((t) => [
+            t.round,
+            { shirt: t.shirt.saved, venue: t.venue.saved, both: t.both.saved },
+          ]),
         )}
       />
 
@@ -353,7 +379,7 @@ const BacktestRunner = ({
         </label>
         <p className="text-gray-600">
           To compare two settings, start both from the same round. Each round
-          needs up to 10 solves, so this takes a while.
+          needs up to 16 solves, so this takes a while.
         </p>
         <button
           onClick={run}

@@ -283,6 +283,13 @@ const Player = ({
           {player.shirtModifier.toFixed(1)}
         </span>
       )}
+      {player && Math.abs(player.venueModifier) >= 1 && (
+        <span className="ml-1 text-xs text-orange-700" title="Included in the score">
+          {player.isMatchHome ? "home" : "away"}:{" "}
+          {player.venueModifier > 0 ? "+" : ""}
+          {player.venueModifier.toFixed(1)}
+        </span>
+      )}
       {player?.isProbableSheet && (
         <span className="ml-1 text-xs text-amber-700" title="No shirt number: not an official lineup">
           probable

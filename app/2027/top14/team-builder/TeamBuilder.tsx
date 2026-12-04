@@ -25,6 +25,7 @@ import { getSolverPool } from './getSolverPool';
 import { projectPlayer } from './projectPlayer';
 import Shortlists from './Shortlists';
 import { getShirtModifier, type ShirtModel } from './shirtModifier';
+import { getVenueModifier, type VenueModel } from './venueModifier';
 import { filterByOwner } from './filterByOwner';
 import {
   entryName,
@@ -77,12 +78,14 @@ const TeamBuilder = ({
   initialResultsForRound,
   teamsheets,
   shirtModel,
+  venueModel,
 }: {
   players: any[];
   currentRound: number;
   initialResultsForRound: Record<string, number> | null;
   teamsheets: Record<string, Teamsheet>;
   shirtModel: ShirtModel;
+  venueModel: VenueModel;
 }) => {
   const allClubs = useMemo(() => CLUBS, [players]);
   const allPositions = useMemo(
@@ -146,6 +149,7 @@ const TeamBuilder = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [filterByTeamsheet, setFilterByTeamsheet] = useState(true);
   const [useShirtModifier, setUseShirtModifier] = useState(true);
+  const [useVenueModifier, setUseVenueModifier] = useState(true);
   const [teamResultsExpected, setTeamResultsExpected] = useState<
     Record<string, number>
   >(initialResultsForRound ?? {});
@@ -313,6 +317,15 @@ const TeamBuilder = ({
           })
         : null;
     const shirtModifier = shirt?.delta ?? 0;
+    const venueModifier =
+      useVenueModifier && isTeamsheetStarter && !maxRound
+        ? getVenueModifier({
+            model: venueModel,
+            playerId: p.id,
+            isHome: isMatchHome,
+            margin: teamResultsExpected[p.club] ?? 0,
+          })
+        : 0;
 
     const totalMinutes = p.stats.detail.reduce(
       (sum: number, r: any) => sum + (r.minutes ?? 0),
@@ -341,6 +354,8 @@ const TeamBuilder = ({
       isTeamsheetSub,
       shirtNumber,
       shirtModifier,
+      venueModifier,
+      isMatchHome,
       usualShirtNumber: shirt?.usualNumber,
       // only official lineups come with numbers
       isProbableSheet: !!entry && !shirtNumber,
@@ -353,7 +368,7 @@ const TeamBuilder = ({
         isTeamsheetStarter,
         isTeamsheetSub,
         expectedStarterPoints:
-          projection.expectedStarterPoints + shirtModifier,
+          projection.expectedStarterPoints + shirtModifier + venueModifier,
         expectedSubPoints: projection.expectedSubPoints,
       }),
       actualTeamPoints,
@@ -522,6 +537,17 @@ const TeamBuilder = ({
           />
           Shirt number modifier
         </label>
+        <label
+          className="flex items-center gap-1"
+          title="Adjusts starters for playing at home or away and your predicted margin, compared with their earlier starts"
+        >
+          <input
+            type="checkbox"
+            checked={useVenueModifier}
+            onChange={(e) => setUseVenueModifier(e.target.checked)}
+          />
+          Home and margin modifier
+        </label>
         <div className={`flex gap-4`}>
           <span>
             {excludedStarterPlayers.length} starters excluded{' '}
@@ -686,6 +712,12 @@ const TeamBuilder = ({
                     data: sortedStarterPoints.map((p) => p.shirtModifier),
                     borderWidth: 1,
                     backgroundColor: 'green',
+                  },
+                  {
+                    label: 'Home and margin modifier',
+                    data: sortedStarterPoints.map((p) => p.venueModifier),
+                    borderWidth: 1,
+                    backgroundColor: 'orange',
                   },
                 ],
           }}
