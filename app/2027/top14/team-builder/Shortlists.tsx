@@ -58,6 +58,8 @@ const Shortlists = ({
     );
     // bench players have none
     const modifiers: number = isSub ? 0 : p.shirtModifier + p.venueModifier;
+    // already part of "Blended", so only added to "Current"
+    const thin: number = p.thinModifier;
     const estimate = (m: number) =>
       estimatePoints({
         pointsPerMinute: form.pointsPerMinute,
@@ -79,8 +81,11 @@ const Shortlists = ({
       count,
       defaultMinutes,
       current: isSub
-        ? p.subPlayerAverage + p.expectedSubTeamPoints
-        : p.starterPlayerAverage + p.expectedStarterTeamPoints + modifiers,
+        ? p.subPlayerAverage + p.expectedSubTeamPoints + thin
+        : p.starterPlayerAverage +
+          p.expectedStarterTeamPoints +
+          modifiers +
+          thin,
       blended,
       defaultEstimate: estimate(defaultMinutes),
       estimate: estimate(minutes[`${role}:${p.id}`] ?? defaultMinutes),

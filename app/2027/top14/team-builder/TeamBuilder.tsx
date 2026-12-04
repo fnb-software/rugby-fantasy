@@ -26,6 +26,8 @@ import { projectPlayer } from './projectPlayer';
 import Shortlists from './Shortlists';
 import { getShirtModifier, type ShirtModel } from './shirtModifier';
 import { getVenueModifier, type VenueModel } from './venueModifier';
+import { getTypicalScores } from '../admin/backtest/backtest';
+import { getThinRecordModifier } from './thinRecord';
 import { filterByOwner } from './filterByOwner';
 import {
   entryName,
@@ -150,6 +152,11 @@ const TeamBuilder = ({
   const [filterByTeamsheet, setFilterByTeamsheet] = useState(true);
   const [useShirtModifier, setUseShirtModifier] = useState(true);
   const [useVenueModifier, setUseVenueModifier] = useState(true);
+  const [useThinModifier, setUseThinModifier] = useState(true);
+  const typicalScores = useMemo(
+    () => getTypicalScores(players, currentRound),
+    [players, currentRound],
+  );
   const [teamResultsExpected, setTeamResultsExpected] = useState<
     Record<string, number>
   >(initialResultsForRound ?? {});
@@ -326,6 +333,34 @@ const TeamBuilder = ({
             margin: teamResultsExpected[p.club] ?? 0,
           })
         : 0;
+    // only for the role on the teamsheet: someone not on it must not be given
+    // a typical score
+    const thinRole = isTeamsheetStarter
+      ? 'starter'
+      : isTeamsheetSub
+      ? 'sub'
+      : undefined;
+    const thinCount =
+      thinRole === 'starter' ? projection.startCount : projection.subCount;
+    const thinModifier =
+      useThinModifier && thinRole && !maxRound
+        ? getThinRecordModifier({
+            average:
+              thinRole === 'starter'
+                ? projection.starterPlayerAverage
+                : projection.subPlayerAverage,
+            count: thinCount,
+            typical: typicalScores[`${p.position}:${thinRole}`] ?? 0,
+          })
+        : 0;
+    const starterPoints =
+      projection.expectedStarterPoints +
+      shirtModifier +
+      venueModifier +
+      (thinRole === 'starter' ? thinModifier : 0);
+    const subPoints =
+      projection.expectedSubPoints +
+      (thinRole === 'sub' ? thinModifier : 0);
 
     const totalMinutes = p.stats.detail.reduce(
       (sum: number, r: any) => sum + (r.minutes ?? 0),
@@ -355,6 +390,8 @@ const TeamBuilder = ({
       shirtNumber,
       shirtModifier,
       venueModifier,
+      thinModifier,
+      thinCount,
       isMatchHome,
       usualShirtNumber: shirt?.usualNumber,
       // only official lineups come with numbers
@@ -362,14 +399,14 @@ const TeamBuilder = ({
       isTeamsheetUncertain,
       hasTeamsheet,
       ...projection,
+      expectedSubPoints: subPoints,
       expectedStarterPoints: getEffectiveStarterPoints({
         filterByTeamsheet,
         hasTeamsheet,
         isTeamsheetStarter,
         isTeamsheetSub,
-        expectedStarterPoints:
-          projection.expectedStarterPoints + shirtModifier + venueModifier,
-        expectedSubPoints: projection.expectedSubPoints,
+        expectedStarterPoints: starterPoints,
+        expectedSubPoints: subPoints,
       }),
       actualTeamPoints,
       starterNextRoundPoints,
@@ -548,6 +585,17 @@ const TeamBuilder = ({
           />
           Home and margin modifier
         </label>
+        <label
+          className="flex items-center gap-1"
+          title="Mixes the average of a player with 0 or 1 appearance in their role with the typical score for their position"
+        >
+          <input
+            type="checkbox"
+            checked={useThinModifier}
+            onChange={(e) => setUseThinModifier(e.target.checked)}
+          />
+          Temper thin records
+        </label>
         <div className={`flex gap-4`}>
           <span>
             {excludedStarterPlayers.length} starters excluded{' '}
@@ -719,6 +767,14 @@ const TeamBuilder = ({
                     borderWidth: 1,
                     backgroundColor: 'orange',
                   },
+                  {
+                    label: 'Thin record modifier',
+                    data: sortedStarterPoints.map((p) =>
+                      p.isTeamsheetStarter ? p.thinModifier : 0,
+                    ),
+                    borderWidth: 1,
+                    backgroundColor: 'gray',
+                  },
                 ],
           }}
           options={{
@@ -822,6 +878,14 @@ const TeamBuilder = ({
                     ),
                     borderWidth: 1,
                     backgroundColor: 'purple',
+                  },
+                  {
+                    label: 'Thin record modifier',
+                    data: sortedSubPoints.map((p) =>
+                      p.isTeamsheetStarter ? 0 : p.thinModifier,
+                    ),
+                    borderWidth: 1,
+                    backgroundColor: 'gray',
                   },
                 ],
           }}

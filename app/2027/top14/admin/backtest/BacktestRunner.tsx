@@ -31,10 +31,11 @@ import {
   getVenueModel,
   getVenueModifier,
 } from '../../team-builder/venueModifier';
+import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { MyTeams } from '../../myTeam';
 
 type Mode = 'none' | 'saved' | 'actual';
-type Method = 'current' | 'blended' | 'shirt' | 'venue' | 'both';
+type Method = 'current' | 'blended' | 'shirt' | 'venue' | 'thin' | 'all';
 
 const MODES: { mode: Mode; label: string }[] = [
   { mode: 'none', label: 'No margins' },
@@ -46,8 +47,9 @@ const METHODS: { method: Method; label: string }[] = [
   { method: 'blended', label: 'Blended' },
   { method: 'shirt', label: 'Current + shirt' },
   { method: 'venue', label: 'Current + home' },
-  // what the team builder does with both boxes ticked
-  { method: 'both', label: 'Shirt + home' },
+  { method: 'thin', label: 'Current + thin' },
+  // what the team builder does with every box ticked
+  { method: 'all', label: 'Team builder' },
 ];
 // per round
 const TOP = { starters: 30, subs: 10 };
@@ -126,7 +128,8 @@ const BacktestRunner = ({
           blended: undefined,
           shirt: shirtAdjustment,
           venue: venueAdjustment,
-          both: (...args: Parameters<typeof venueAdjustment>) =>
+          thin: undefined,
+          all: (...args: Parameters<typeof venueAdjustment>) =>
             shirtAdjustment(args[0], args[1]) + venueAdjustment(...args),
         };
         const predict = (method: Method) =>
@@ -144,6 +147,12 @@ const BacktestRunner = ({
                     blend:
                       method === 'blended'
                         ? { typical, weight: blendWeight }
+                        : method === 'thin' || method === 'all'
+                        ? {
+                            typical,
+                            weight: THIN_WEIGHT,
+                            maxCount: THIN_MAX_COUNT,
+                          }
                         : undefined,
                     starterAdjustment: adjustments[method],
                   }),
@@ -156,7 +165,8 @@ const BacktestRunner = ({
           blended: predict('blended'),
           shirt: predict('shirt'),
           venue: predict('venue'),
-          both: predict('both'),
+          thin: predict('thin'),
+          all: predict('all'),
         };
       }),
     [players, fixtures, savedMargins, blendWeight, shirtStarts],
@@ -348,7 +358,12 @@ const BacktestRunner = ({
         adjusted={Object.fromEntries(
           tested.map((t) => [
             t.round,
-            { shirt: t.shirt.saved, venue: t.venue.saved, both: t.both.saved },
+            {
+              shirt: t.shirt.saved,
+              venue: t.venue.saved,
+              thin: t.thin.saved,
+              all: t.all.saved,
+            },
           ]),
         )}
       />
@@ -379,7 +394,7 @@ const BacktestRunner = ({
         </label>
         <p className="text-gray-600">
           To compare two settings, start both from the same round. Each round
-          needs up to 16 solves, so this takes a while.
+          needs up to 19 solves, so this takes a while.
         </p>
         <button
           onClick={run}

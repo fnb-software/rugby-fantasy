@@ -26,7 +26,8 @@ const COLUMNS: { key: keyof PickResult; label: string }[] = [
   { key: 'blended', label: 'Blended' },
   { key: 'shirt', label: '+ shirt' },
   { key: 'venue', label: '+ home' },
-  { key: 'both', label: '+ both' },
+  { key: 'thin', label: '+ thin' },
+  { key: 'all', label: 'Builder' },
   { key: 'rate', label: 'By rate' },
   { key: 'you', label: 'You' },
   { key: 'best', label: 'Best' },
@@ -48,7 +49,7 @@ export const PicksSections = ({
   // predictions with modifiers, by round, with your saved margins
   adjusted: Record<
     number,
-    Record<'shirt' | 'venue' | 'both', Prediction[] | null>
+    Record<'shirt' | 'venue' | 'thin' | 'all', Prediction[] | null>
   >;
 }) => {
   const names = useMemo(
@@ -76,7 +77,8 @@ export const PicksSections = ({
             }),
             shirt: adjusted[round]?.shirt ?? predictRound(args),
             venue: adjusted[round]?.venue ?? predictRound(args),
-            both: adjusted[round]?.both ?? predictRound(args),
+            thin: adjusted[round]?.thin ?? predictRound(args),
+            all: adjusted[round]?.all ?? predictRound(args),
             rate: getRateEstimates(args),
           },
         ];

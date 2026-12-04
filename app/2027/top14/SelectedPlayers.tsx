@@ -290,6 +290,13 @@ const Player = ({
           {player.venueModifier.toFixed(1)}
         </span>
       )}
+      {player && player.thinModifier !== 0 && (
+        <span className="ml-1 text-xs text-slate-500" title="Included in the score">
+          {player.thinCount} game{player.thinCount === 1 ? "" : "s"}:{" "}
+          {player.thinModifier > 0 ? "+" : ""}
+          {player.thinModifier.toFixed(1)}
+        </span>
+      )}
       {player?.isProbableSheet && (
         <span className="ml-1 text-xs text-amber-700" title="No shirt number: not an official lineup">
           probable
