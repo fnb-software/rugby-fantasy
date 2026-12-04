@@ -1,3 +1,4 @@
+import { getRoundPlayerOnlyPoints } from '../../statsUtil';
 import { projectPlayer } from '../../team-builder/projectPlayer';
 
 export type Match = {
@@ -52,6 +53,51 @@ export const getActualMargins = (matches: Match[]): Margins | null => {
   return margins;
 };
 
+export type Role = 'starter' | 'sub';
+
+// Typical individual points, keyed by position and role
+export type TypicalScores = Record<string, number>;
+
+const typicalKey = (position: string, role: Role) => `${position}:${role}`;
+
+// Average over every appearance in rounds before `round`
+export const getTypicalScores = (
+  players: any[],
+  round: number,
+): TypicalScores => {
+  const totals: Record<string, { points: number; count: number }> = {};
+  for (const p of players) {
+    const getPoints = getRoundPlayerOnlyPoints(p);
+    for (const r of p.stats?.detail ?? []) {
+      if (r.numero >= round || !(r.titulaire || r.remplacant)) continue;
+      const key = typicalKey(p.position, r.titulaire ? 'starter' : 'sub');
+      totals[key] ??= { points: 0, count: 0 };
+      totals[key].points += getPoints(r);
+      totals[key].count += 1;
+    }
+  }
+  return Object.fromEntries(
+    Object.entries(totals).map(([key, t]) => [key, t.points / t.count]),
+  );
+};
+
+// Counts the typical score as `weight` extra matches, so it dominates with
+// little history and fades as appearances add up. A weight of 0 changes nothing.
+export const blendAverage = ({
+  average,
+  count,
+  typical,
+  weight,
+}: {
+  average: number;
+  count: number;
+  typical: number;
+  weight: number;
+}): number =>
+  count + weight
+    ? (average * count + typical * weight) / (count + weight)
+    : average;
+
 // Predicts every player who appeared in `round` using only earlier rounds.
 // Who started and who came off the bench stands in for the teamsheet.
 export const predictRound = ({
@@ -59,11 +105,14 @@ export const predictRound = ({
   matches,
   round,
   margins,
+  blend,
 }: {
   players: any[];
   matches: Match[];
   round: number;
   margins: Margins;
+  // omit to predict as the team builder does
+  blend?: { typical: TypicalScores; weight: number };
 }): Prediction[] =>
   players.flatMap((p) => {
     const played = p.stats?.detail?.find((r: any) => r.numero === round);
@@ -81,6 +130,24 @@ export const predictRound = ({
       margin: margins[p.club] ?? 0,
       maxRound: round - 1,
     });
+    const expected = (role: Role) => {
+      const isStarter = role === 'starter';
+      const average = isStarter
+        ? projection.starterPlayerAverage
+        : projection.subPlayerAverage;
+      const individual = blend
+        ? blendAverage({
+            average,
+            count: isStarter ? projection.startCount : projection.subCount,
+            typical: blend.typical[typicalKey(p.position, role)] ?? 0,
+            weight: blend.weight,
+          })
+        : average;
+      const team = isStarter
+        ? projection.expectedStarterTeamPoints
+        : projection.expectedSubTeamPoints;
+      return individual + team;
+    };
     return [
       {
         id: p.id,
@@ -92,8 +159,8 @@ export const predictRound = ({
         hasTeamsheet: true as const,
         startCount: projection.startCount,
         subCount: projection.subCount,
-        expectedStarterPoints: projection.expectedStarterPoints,
-        expectedSubPoints: projection.expectedSubPoints,
+        expectedStarterPoints: expected('starter'),
+        expectedSubPoints: expected('sub'),
         actual,
       },
     ];
@@ -147,10 +214,29 @@ export const scoreTeam = ({
   }, 0);
 };
 
+// What the player was predicted to score in the role they actually had
+const expectedInRole = (p: Prediction) =>
+  p.isTeamsheetStarter ? p.expectedStarterPoints : p.expectedSubPoints;
+
+// The highest predictions of one round, which is where a solver shops
+export const getTopPredictions = (
+  predictions: Prediction[],
+  { starters, subs }: { starters: number; subs: number },
+): Prediction[] => {
+  const top = (isStarter: boolean, count: number) =>
+    predictions
+      .filter((p) => p.isTeamsheetStarter === isStarter)
+      .sort((a, b) => expectedInRole(b) - expectedInRole(a))
+      .slice(0, count);
+  return [...top(true, starters), ...top(false, subs)];
+};
+
 export const APPEARANCE_BUCKETS = ['0', '1', '2', '3+', 'All'] as const;
 
-type ErrorStats = {
+export type ErrorStats = {
   count: number;
+  // average points really scored
+  actual: number | null;
   // average distance between prediction and result
   meanError: number | null;
   // positive when predictions are too high
@@ -163,25 +249,24 @@ export const getPredictionErrors = (
   predictions: Prediction[],
 ): Record<(typeof APPEARANCE_BUCKETS)[number], ErrorStats> => {
   const diffs = predictions.map((p) => {
-    const asStarter = p.isTeamsheetStarter;
-    const appearances = asStarter ? p.startCount : p.subCount;
-    const expected = asStarter
-      ? p.expectedStarterPoints
-      : p.expectedSubPoints;
+    const appearances = p.isTeamsheetStarter ? p.startCount : p.subCount;
     return {
       bucket: appearances >= 3 ? '3+' : String(appearances),
-      diff: expected - p.actual,
+      actual: p.actual,
+      diff: expectedInRole(p) - p.actual,
     };
   });
   return Object.fromEntries(
     APPEARANCE_BUCKETS.map((bucket) => {
-      const values = diffs
-        .filter((d) => bucket === 'All' || d.bucket === bucket)
-        .map((d) => d.diff);
+      const inBucket = diffs.filter(
+        (d) => bucket === 'All' || d.bucket === bucket,
+      );
+      const values = inBucket.map((d) => d.diff);
       return [
         bucket,
         {
           count: values.length,
+          actual: mean(inBucket.map((d) => d.actual)),
           meanError: mean(values.map(Math.abs)),
           bias: mean(values),
         },

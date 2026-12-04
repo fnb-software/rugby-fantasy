@@ -45,7 +45,7 @@ cd extension && npm run build:firefox     # or build:chrome
 
 **Projection formula** lives in [projectPlayer.ts](app/2027/top14/team-builder/projectPlayer.ts). `maxRound` limits the history used (`undefined` = all, `0` = none).
 
-**Backtest** at `/2027/top14/admin/backtest` is how to judge a change to the projection. It needs an up-to-date player snapshot, and actual results in `rounds.js`.
+**Backtest** at `/2027/top14/admin/backtest` is how to judge a change to the projection. The "blended" formula exists only there until it proves better. It needs an up-to-date player snapshot, and actual results in `rounds.js`.
 
 **Squad indices** (everywhere): 0–14 starters, 15 supersub, 16–17 subs, 18–20 reserves (UI only, never sent to the solver).
 

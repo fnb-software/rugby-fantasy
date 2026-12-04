@@ -2,8 +2,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   applyMinAppearances,
+  blendAverage,
   getActualMargins,
   getPredictionErrors,
+  getTopPredictions,
+  getTypicalScores,
   predictRound,
   scoreTeam,
 } from "./backtest";
@@ -114,6 +117,57 @@ describe("getPredictionErrors", () => {
       makePrediction(1, { actual: 10 }),
       makePrediction(2, { actual: 30 }),
     ]);
-    assert.deepEqual(errors["3+"], { count: 2, meanError: 10, bias: 0 });
+    assert.deepEqual(errors["3+"], { count: 2, actual: 20, meanError: 10, bias: 0 });
+  });
+});
+
+describe("blendAverage", () => {
+  const blend = (average: number, count: number, weight = 3) =>
+    blendAverage({ average, count, typical: 15, weight });
+
+  it("ranks a proven player above a one-off performance", () => {
+    assert.ok(blend(25, 10) > blend(40, 1));
+  });
+
+  it("gives the typical score to a player without history", () => {
+    assert.equal(blend(0, 0), 15);
+  });
+
+  it("changes nothing with a weight of 0", () => {
+    assert.deepEqual([blend(40, 1, 0), blend(0, 0, 0)], [40, 0]);
+  });
+});
+
+describe("getTypicalScores", () => {
+  const players = [
+    { position: "lib_pilier", stats: { detail: [makeRound(1, 10), makeRound(2, 90)] } },
+    { position: "lib_pilier", stats: { detail: [makeRound(1, 20)] } },
+    {
+      position: "lib_pilier",
+      stats: { detail: [makeRound(1, 4, { titulaire: false, remplacant: true })] },
+    },
+  ];
+
+  it("separates roles and ignores the round being tested", () => {
+    assert.deepEqual(getTypicalScores(players, 2), {
+      "lib_pilier:starter": 15,
+      "lib_pilier:sub": 4,
+    });
+  });
+});
+
+describe("getTopPredictions", () => {
+  it("takes the highest predictions of each role", () => {
+    const sub = { isTeamsheetStarter: false, isTeamsheetSub: true };
+    const top = getTopPredictions(
+      [
+        makePrediction(1, { expectedStarterPoints: 5 }),
+        makePrediction(2, { expectedStarterPoints: 30 }),
+        makePrediction(3, { ...sub, expectedSubPoints: 1 }),
+        makePrediction(4, { ...sub, expectedSubPoints: 9 }),
+      ],
+      { starters: 1, subs: 1 },
+    );
+    assert.deepEqual(top.map((p) => p.id), [2, 4]);
   });
 });

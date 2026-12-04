@@ -10,6 +10,8 @@ import {
   getActualMargins,
   getPredictionErrors,
   getTestableRounds,
+  getTopPredictions,
+  getTypicalScores,
   mean,
   predictRound,
   scoreTeam,
@@ -19,17 +21,24 @@ import {
   type Prediction,
 } from './backtest';
 
-type Mode = 'saved' | 'actual';
+type Mode = 'none' | 'saved' | 'actual';
+type Method = 'current' | 'blended';
 
 const MODES: { mode: Mode; label: string }[] = [
+  { mode: 'none', label: 'No margins' },
   { mode: 'saved', label: 'Your margins' },
   { mode: 'actual', label: 'Actual results' },
 ];
+const METHODS: { method: Method; label: string }[] = [
+  { method: 'current', label: 'Current' },
+  { method: 'blended', label: 'Blended' },
+];
+// per round
+const TOP = { starters: 30, subs: 10 };
 
 type TeamScores = {
   round: number;
-  saved?: number;
-  actual?: number;
+  teams: Partial<Record<`${Method}:${Mode}`, number>>;
   best?: number;
   error?: string;
 };
@@ -44,35 +53,51 @@ const BacktestRunner = ({
   savedMargins: Record<string, Margins>;
 }) => {
   const [minAppearances, setMinAppearances] = useState(0);
+  const [blendWeight, setBlendWeight] = useState(3);
   const [scores, setScores] = useState<TeamScores[]>([]);
-  const [scoredWithMin, setScoredWithMin] = useState(0);
+  const [scoredWith, setScoredWith] = useState({ min: 0, weight: 3 });
   const [fromRound, setFromRound] = useState(2);
   const [running, setRunning] = useState(false);
 
-  // For each round, the predictions under each source of margins (if any)
+  // For each round, the predictions of each method under each source of
+  // margins (null when that source has nothing for the round)
   const tested = useMemo(
     () =>
       getTestableRounds(players).map((round) => {
         const matches = fixtures[round] ?? [];
         const margins: Record<Mode, Margins | null> = {
+          none: {},
           saved: savedMargins[String(round)] ?? null,
           actual: matches.length ? getActualMargins(matches) : null,
         };
-        const predict = (m: Margins | null) =>
-          m && predictRound({ players, matches, round, margins: m });
+        const typical = getTypicalScores(players, round);
+        const predict = (method: Method) =>
+          Object.fromEntries(
+            MODES.map(({ mode }) => {
+              const m = margins[mode];
+              return [
+                mode,
+                m &&
+                  predictRound({
+                    players,
+                    matches,
+                    round,
+                    margins: m,
+                    blend:
+                      method === 'blended'
+                        ? { typical, weight: blendWeight }
+                        : undefined,
+                  }),
+              ];
+            }),
+          ) as Record<Mode, Prediction[] | null>;
         return {
           round,
-          saved: predict(margins.saved),
-          actual: predict(margins.actual),
-          // results don't depend on margins, so any margins do here
-          everyone: predictRound({ players, matches, round, margins: {} }),
+          current: predict('current'),
+          blended: predict('blended'),
         };
       }),
-    [players, fixtures, savedMargins],
-  );
-
-  const errors = MODES.map(({ mode }) =>
-    getPredictionErrors(tested.flatMap((t) => t[mode] ?? [])),
+    [players, fixtures, savedMargins, blendWeight],
   );
 
   // a round needs at least as much history as the minimum asks for
@@ -106,21 +131,22 @@ const BacktestRunner = ({
   const run = async () => {
     setRunning(true);
     setScores([]);
-    setScoredWithMin(minAppearances);
+    setScoredWith({ min: minAppearances, weight: blendWeight });
     for (const t of scoredRounds) {
-      const result: TeamScores = { round: t.round };
+      const result: TeamScores = { round: t.round, teams: {} };
       try {
-        result.best = await solveAndScore(
-          withHindsight(t.everyone),
-          t.everyone,
-        );
-        for (const { mode } of MODES) {
-          const predictions = t[mode];
-          if (!predictions) continue;
-          result[mode] = await solveAndScore(
-            applyMinAppearances(predictions, minAppearances),
-            predictions,
-          );
+        // results don't depend on margins, so any predictions do here
+        const everyone = t.current.none!;
+        result.best = await solveAndScore(withHindsight(everyone), everyone);
+        for (const { method } of METHODS) {
+          for (const { mode } of MODES) {
+            const predictions = t[method][mode];
+            if (!predictions) continue;
+            result.teams[`${method}:${mode}`] = await solveAndScore(
+              applyMinAppearances(predictions, minAppearances),
+              predictions,
+            );
+          }
         }
       } catch (e) {
         console.error(`Backtest of round ${t.round} failed`, e);
@@ -131,14 +157,16 @@ const BacktestRunner = ({
     setRunning(false);
   };
 
-  const missingSaved = tested.filter((t) => !t.saved).map((t) => t.round);
-  const missingActual = tested.filter((t) => !t.actual).map((t) => t.round);
+  const missingSaved = tested.filter((t) => !t.current.saved);
+  const missingActual = tested.filter((t) => !t.current.actual);
+  const roundList = (list: { round: number }[]) =>
+    list.map((t) => t.round).join(', ');
 
-  // average share of the best possible score, over the rounds a mode covers
-  const averageShare = (mode: Mode) => {
+  // average share of the best possible score, over the rounds a column covers
+  const averageShare = (key: `${Method}:${Mode}`) => {
     const share = mean(
       scores.flatMap((s) =>
-        s[mode] !== undefined && s.best ? [s[mode]! / s.best] : [],
+        s.teams[key] !== undefined && s.best ? [s.teams[key]! / s.best] : [],
       ),
     );
     return share === null ? '-' : `${(share * 100).toFixed(0)}%`;
@@ -149,8 +177,8 @@ const BacktestRunner = ({
       <h1 className="text-xl font-bold">Backtest</h1>
       <div className="max-w-2xl flex flex-col gap-2">
         <p>
-          Each round is predicted from earlier rounds only, with the same
-          formula and solver model as the team builder.
+          Each round is predicted from earlier rounds only, and solved with the
+          team builder&apos;s solver model.
         </p>
         <p className="text-gray-600">
           Limits: who started or came off the bench stands in for the
@@ -162,63 +190,51 @@ const BacktestRunner = ({
       {tested.length === 0 && <p>No round to test yet.</p>}
       {missingSaved.length > 0 && (
         <p className="text-amber-800">
-          No saved margins for round {missingSaved.join(', ')}.
+          No saved margins for round {roundList(missingSaved)}.
         </p>
       )}
       {missingActual.length > 0 && (
         <p className="text-amber-800">
-          No actual results for round {missingActual.join(', ')}. Update
+          No actual results for round {roundList(missingActual)}. Update
           rounds.js (npm run update:rounds) and redeploy.
         </p>
       )}
 
-      <section className="flex flex-col gap-2">
-        <h2 className="font-bold">Player prediction error</h2>
+      <div className="max-w-2xl flex flex-col gap-2">
+        <label>
+          Blend: typical score counts as{' '}
+          <input
+            type="number"
+            min={0}
+            value={blendWeight}
+            disabled={running}
+            onChange={(e) =>
+              setBlendWeight(Math.max(0, parseFloat(e.target.value) || 0))
+            }
+            className="border rounded px-2 py-1 w-16"
+          />{' '}
+          matches
+        </label>
         <p className="text-gray-600">
-          Error is the average miss in points. Bias above 0 means predictions
-          are too high. The two sources may cover different rounds.
+          &quot;Current&quot; is the team builder&apos;s formula.
+          &quot;Blended&quot; mixes each player&apos;s individual average with
+          the typical score for their position and role in earlier rounds. &quot;No
+          margins&quot; treats every match as a draw.
         </p>
-        <table className="text-right">
-          <thead>
-            <tr>
-              <th className="pr-4 text-left">Earlier appearances</th>
-              {MODES.map(({ mode, label }) => (
-                <th key={mode} colSpan={3} className="px-4">
-                  {label}
-                </th>
-              ))}
-            </tr>
-            <tr>
-              <th></th>
-              {MODES.map(({ mode }) => [
-                <th key={`${mode}-n`} className="pl-4">
-                  Players
-                </th>,
-                <th key={`${mode}-error`} className="pl-4">
-                  Error
-                </th>,
-                <th key={`${mode}-bias`} className="pl-4">
-                  Bias
-                </th>,
-              ])}
-            </tr>
-          </thead>
-          <tbody>
-            {APPEARANCE_BUCKETS.map((bucket) => (
-              <tr key={bucket}>
-                <td className="pr-4 text-left">{bucket}</td>
-                {errors.map((byBucket, i) => [
-                  <td key={`${i}-n`}>{byBucket[bucket].count}</td>,
-                  <td key={`${i}-error`}>
-                    {format(byBucket[bucket].meanError)}
-                  </td>,
-                  <td key={`${i}-bias`}>{format(byBucket[bucket].bias)}</td>,
-                ])}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
+      </div>
+
+      <ErrorTable
+        title="Player prediction error"
+        description="Actual is the average points scored. Error is the average miss. Bias above 0 means predictions are too high."
+        tested={tested}
+        select={(predictions) => predictions}
+      />
+      <ErrorTable
+        title="Top predictions only"
+        description={`The ${TOP.starters} highest predicted starters and ${TOP.subs} highest predicted subs of each round. Each method picks its own players, so compare Actual: higher means better picks.`}
+        tested={tested}
+        select={(predictions) => getTopPredictions(predictions, TOP)}
+      />
 
       <section className="flex flex-col gap-2 items-start">
         <h2 className="font-bold">Solver team score</h2>
@@ -243,7 +259,8 @@ const BacktestRunner = ({
           />
         </label>
         <p className="text-gray-600">
-          To compare two minimums, start both from the same round.
+          To compare two settings, start both from the same round. Each round
+          needs up to 7 solves, so this takes a while.
         </p>
         <button
           onClick={run}
@@ -251,21 +268,30 @@ const BacktestRunner = ({
           className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
         >
           {running
-            ? `Solving ${scores.length + 1}/${scoredRounds.length}…`
+            ? `Solving round ${scores.length + 1}/${scoredRounds.length}…`
             : 'Run backtest'}
         </button>
         {scores.length > 0 && (
           <table className="text-right">
             <thead>
               <tr>
-                <th className="text-left">
-                  Round (min appearances {scoredWithMin})
-                </th>
-                {MODES.map(({ mode, label }) => (
-                  <th key={mode} className="pl-4">
+                <th></th>
+                {METHODS.map(({ method, label }) => (
+                  <th key={method} colSpan={MODES.length} className="px-4">
                     {label}
                   </th>
                 ))}
+                <th></th>
+              </tr>
+              <tr>
+                <th className="text-left">Round</th>
+                {METHODS.flatMap(({ method }) =>
+                  MODES.map(({ mode, label }) => (
+                    <th key={`${method}:${mode}`} className="pl-4">
+                      {label}
+                    </th>
+                  )),
+                )}
                 <th className="pl-4">Best possible</th>
               </tr>
             </thead>
@@ -275,24 +301,108 @@ const BacktestRunner = ({
                   <td className="text-left">
                     {s.round} {s.error}
                   </td>
-                  <td>{format(s.saved)}</td>
-                  <td>{format(s.actual)}</td>
+                  {METHODS.flatMap(({ method }) =>
+                    MODES.map(({ mode }) => (
+                      <td key={`${method}:${mode}`}>
+                        {format(s.teams[`${method}:${mode}`])}
+                      </td>
+                    )),
+                  )}
                   <td>{format(s.best)}</td>
                 </tr>
               ))}
               <tr className="font-bold">
                 <td className="text-left">Average share of best</td>
-                <td>{averageShare('saved')}</td>
-                <td>{averageShare('actual')}</td>
+                {METHODS.flatMap(({ method }) =>
+                  MODES.map(({ mode }) => (
+                    <td key={`${method}:${mode}`}>
+                      {averageShare(`${method}:${mode}`)}
+                    </td>
+                  )),
+                )}
                 <td></td>
               </tr>
             </tbody>
           </table>
         )}
+        {scores.length > 0 && (
+          <p className="text-gray-600">
+            Run with min appearances {scoredWith.min}, blend {scoredWith.weight}.
+          </p>
+        )}
       </section>
     </div>
   );
 };
+
+const ErrorTable = ({
+  title,
+  description,
+  tested,
+  select,
+}: {
+  title: string;
+  description: string;
+  tested: Record<Method, Record<Mode, Prediction[] | null>>[];
+  // applied to each round separately
+  select: (predictions: Prediction[]) => Prediction[];
+}) => (
+  <section className="flex flex-col gap-2">
+    <h2 className="font-bold">{title}</h2>
+    <p className="text-gray-600 max-w-2xl">{description}</p>
+    <table className="text-right">
+      <thead>
+        <tr>
+          <th></th>
+          <th></th>
+          {METHODS.map(({ method, label }) => (
+            <th key={method} colSpan={4} className="px-4">
+              {label}
+            </th>
+          ))}
+        </tr>
+        <tr>
+          <th className="pr-4 text-left">Margins</th>
+          <th className="pr-4 text-left">Earlier appearances</th>
+          {METHODS.flatMap(({ method }) =>
+            ['Players', 'Actual', 'Error', 'Bias'].map((heading) => (
+              <th key={`${method}-${heading}`} className="pl-4">
+                {heading}
+              </th>
+            )),
+          )}
+        </tr>
+      </thead>
+      <tbody>
+        {MODES.flatMap(({ mode, label }) => {
+          const errors = METHODS.map(({ method }) =>
+            getPredictionErrors(
+              tested.flatMap((t) => {
+                const predictions = t[method][mode];
+                return predictions ? select(predictions) : [];
+              }),
+            ),
+          );
+          return APPEARANCE_BUCKETS.map((bucket) => (
+            <tr key={`${mode}-${bucket}`}>
+              <td className="pr-4 text-left">{label}</td>
+              <td className="pr-4 text-left">{bucket}</td>
+              {errors.flatMap((byBucket, i) => {
+                const stats = byBucket[bucket];
+                return [
+                  <td key={`${i}-n`}>{stats.count}</td>,
+                  <td key={`${i}-actual`}>{format(stats.actual)}</td>,
+                  <td key={`${i}-error`}>{format(stats.meanError)}</td>,
+                  <td key={`${i}-bias`}>{format(stats.bias)}</td>,
+                ];
+              })}
+            </tr>
+          ));
+        })}
+      </tbody>
+    </table>
+  </section>
+);
 
 const format = (value: number | null | undefined) =>
   value === null || value === undefined ? '-' : value.toFixed(1);
