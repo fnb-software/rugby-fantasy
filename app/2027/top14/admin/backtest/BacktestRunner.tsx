@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import fantasyModel from '../../../../../2027/top14/minizinc/fantasy_total.mzn';
 import getDznFromStats from '../../../../../2027/top14/minizinc/getDznFromStats';
 import { solve } from '../../solve';
@@ -20,6 +20,7 @@ import {
   type Match,
   type Prediction,
 } from './backtest';
+import { formatReport } from './formatReport';
 
 type Mode = 'none' | 'saved' | 'actual';
 type Method = 'current' | 'blended';
@@ -58,6 +59,8 @@ const BacktestRunner = ({
   const [scoredWith, setScoredWith] = useState({ min: 0, weight: 3 });
   const [fromRound, setFromRound] = useState(2);
   const [running, setRunning] = useState(false);
+  const [copyStatus, setCopyStatus] = useState('');
+  const pageRef = useRef<HTMLDivElement>(null);
 
   // For each round, the predictions of each method under each source of
   // margins (null when that source has nothing for the round)
@@ -157,6 +160,38 @@ const BacktestRunner = ({
     setRunning(false);
   };
 
+  // copies what the tables show, so it can't drift from the screen
+  const copyResults = async () => {
+    const tables = Array.from(
+      pageRef.current!.querySelectorAll('table'),
+      (table) => ({
+        title: table.closest('section')?.querySelector('h2')?.textContent ?? '',
+        rows: Array.from(table.rows, (row) =>
+          Array.from(row.cells, (cell) => ({
+            text: cell.textContent ?? '',
+            colSpan: cell.colSpan,
+          })),
+        ),
+      }),
+    );
+    const notes = [`Error tables: blend ${blendWeight}.`];
+    if (scores.length) {
+      notes.push(
+        `Team scores: min appearances ${scoredWith.min}, blend ${scoredWith.weight}.`,
+      );
+    }
+    if (running) {
+      notes.push('Team scores are incomplete: the run had not finished.');
+    }
+    try {
+      await navigator.clipboard.writeText(formatReport(notes, tables));
+      setCopyStatus(running ? 'Copied (run not finished)' : 'Copied');
+    } catch (e) {
+      console.error('Copy failed', e);
+      setCopyStatus('Copy failed');
+    }
+  };
+
   const missingSaved = tested.filter((t) => !t.current.saved);
   const missingActual = tested.filter((t) => !t.current.actual);
   const roundList = (list: { round: number }[]) =>
@@ -173,8 +208,17 @@ const BacktestRunner = ({
   };
 
   return (
-    <div className="p-6 flex flex-col gap-6 text-sm">
+    <div ref={pageRef} className="p-6 flex flex-col gap-6 text-sm">
       <h1 className="text-xl font-bold">Backtest</h1>
+      <div className="flex items-center gap-2">
+        <button
+          onClick={copyResults}
+          className="rounded px-3 py-1 bg-slate-200 hover:bg-slate-300"
+        >
+          Copy results
+        </button>
+        <span role="status">{copyStatus}</span>
+      </div>
       <div className="max-w-2xl flex flex-col gap-2">
         <p>
           Each round is predicted from earlier rounds only, and solved with the
