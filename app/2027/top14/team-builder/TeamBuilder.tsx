@@ -23,6 +23,7 @@ import { assignPlayerToSlot } from '../slots';
 import { getEffectiveStarterPoints } from './getEffectiveStarterPoints';
 import { getSolverPool } from './getSolverPool';
 import { projectPlayer } from './projectPlayer';
+import Shortlists from './Shortlists';
 import { filterByOwner } from './filterByOwner';
 import {
   entryName,
@@ -799,6 +800,29 @@ const TeamBuilder = ({
           }}
         />
       </div>
+      <Shortlists
+        players={allPlayersWithPoints}
+        availablePlayers={filteredOwner}
+        margins={teamResultsExpected}
+        excludedStarterIds={excludedStarterPlayers}
+        excludedSubIds={excludedSubPlayers}
+        onSetSupersub={(player) =>
+          setSelectedPlayerIds((ids) =>
+            // a player can only sit in one slot
+            addPlayerToSlots(
+              ids.map((id) => (id === player.id ? null : id)),
+              player,
+              15,
+            ),
+          )
+        }
+        onExcludeStarter={(player) =>
+          setExcludedStarterPlayers((players) => players.concat([player.id]))
+        }
+        onExcludeSub={(player) =>
+          setExcludedSubPlayers((players) => players.concat([player.id]))
+        }
+      />
       <div>
         <SelectedPlayers
           players={selectedPlayers}
