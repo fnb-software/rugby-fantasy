@@ -17,7 +17,7 @@ const AdminPage = async () => {
   const admin = await getAdminData();
   const { currentRound } = admin;
   const roundInfo = rounds.find(
-    (r) => parseInt(r.journee.numero) === currentRound,
+    (r) => parseInt(String(r.journee.numero)) === currentRound,
   );
   const clubs = roundInfo
     ? Array.from(

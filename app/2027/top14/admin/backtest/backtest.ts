@@ -3,8 +3,9 @@ import { projectPlayer } from '../../team-builder/projectPlayer';
 export type Match = {
   clubdom: string;
   clubext: string;
-  but_dom: string;
-  but_ext: string;
+  // numbers once played, empty strings before
+  but_dom: string | number;
+  but_ext: string | number;
   statut: string;
 };
 
@@ -43,8 +44,8 @@ export const getTestableRounds = (players: any[]): number[] => {
 export const getActualMargins = (matches: Match[]): Margins | null => {
   const margins: Margins = {};
   for (const m of matches) {
-    const margin = parseInt(m.but_dom) - parseInt(m.but_ext);
-    if (m.statut === 'Next match' || Number.isNaN(margin)) return null;
+    const margin = parseInt(String(m.but_dom)) - parseInt(String(m.but_ext));
+    if (m.statut === 'lib_match_a_venir' || Number.isNaN(margin)) return null;
     margins[m.clubdom] = margin;
     margins[m.clubext] = -margin;
   }

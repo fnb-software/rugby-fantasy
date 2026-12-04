@@ -46,7 +46,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'invalid_round' }, { status: 400 });
   }
 
-  const roundInfo = rounds.find((r) => parseInt(r.journee.numero) === round);
+  const roundInfo = rounds.find((r) => parseInt(String(r.journee.numero)) === round);
   if (!roundInfo) {
     return NextResponse.json({ error: 'round_not_in_data' }, { status: 400 });
   }

@@ -18,7 +18,7 @@ const BacktestPage = async () => {
   if (players.length === 0) return <NoPlayers />;
   const savedMargins = await getExpectedResults(session.user.id);
   const fixtures = Object.fromEntries(
-    rounds.map((r) => [parseInt(r.journee.numero), r.journee.matchs]),
+    rounds.map((r) => [parseInt(String(r.journee.numero)), r.journee.matchs]),
   );
 
   return (

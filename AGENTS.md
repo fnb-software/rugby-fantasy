@@ -32,7 +32,7 @@ npm run dev                      # http://localhost:3000
 npm run build
 npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts"
 npx tsc --noEmit                 # leaves tsconfig.tsbuildinfo behind; delete it
-cd 2027/top14 && npm run update:rounds    # regenerate data/rounds.js
+cd 2027/top14 && npm run update:rounds    # regenerate data/rounds.js; stops on an API error
 cd extension && npm run build:firefox     # or build:chrome
 ```
 

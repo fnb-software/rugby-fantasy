@@ -1,6 +1,7 @@
 import fs from "fs/promises";
 import * as prettier from "prettier";
 import pLimit from "p-limit";
+import { getRoundFromResponse } from "./getRoundFromResponse";
 
 const token = process.env.TOP14_TOKEN;
 if (!token) throw new Error("TOP14_TOKEN is not set");
@@ -43,9 +44,13 @@ const main = async () => {
           method: "GET",
         },
       );
+      const round = getRoundFromResponse({
+        number: i + 1,
+        httpStatus: result.status,
+        body: await result.json().catch(() => null),
+      });
       console.log("Round stats OK", { number: i + 1 });
-      const stats = await result.json();
-      return stats;
+      return round;
     }),
   );
   const roundStats = await Promise.all(roundRequests);
@@ -61,4 +66,8 @@ const main = async () => {
   await fs.writeFile(file, code);
 };
 
-main();
+main().catch((error) => {
+  console.error(`${error.message}
+${file} was left unchanged.`);
+  process.exit(1);
+});

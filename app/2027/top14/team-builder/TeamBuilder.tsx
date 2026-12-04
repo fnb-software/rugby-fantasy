@@ -244,7 +244,7 @@ const TeamBuilder = ({
 
   const roundInfo = rounds.find(
     (round) =>
-      parseInt(round.journee.numero) ===
+      parseInt(String(round.journee.numero)) ===
       (maxRound ? maxRound + 1 : currentRound),
   );
   if (!roundInfo) {
@@ -273,8 +273,8 @@ const TeamBuilder = ({
       isMatchHome,
       // when looking at a past round, use its actual result
       margin: maxRound
-        ? parseInt(isMatchHome ? match.but_dom : match.but_ext) -
-          parseInt(!isMatchHome ? match.but_dom : match.but_ext)
+        ? parseInt(String(isMatchHome ? match.but_dom : match.but_ext)) -
+          parseInt(String(!isMatchHome ? match.but_dom : match.but_ext))
         : teamResultsExpected[p.club] ?? 0,
       maxRound: maxRound || undefined,
     });

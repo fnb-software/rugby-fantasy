@@ -37,9 +37,9 @@ const makePrediction = (id: number, overrides: any = {}) => ({
 const match = {
   clubdom: "Pau",
   clubext: "Lyon",
-  but_dom: "20",
-  but_ext: "13",
-  statut: "Win",
+  but_dom: 20,
+  but_ext: 13,
+  statut: "lib_match_gagnant",
 };
 
 describe("predictRound", () => {
@@ -69,7 +69,7 @@ describe("getActualMargins", () => {
   });
 
   it("returns null instead of treating an unplayed fixture as a draw", () => {
-    const unplayed = { ...match, but_dom: "0", but_ext: "0", statut: "Next match" };
+    const unplayed = { ...match, but_dom: "", but_ext: "", statut: "lib_match_a_venir" };
     assert.equal(getActualMargins([match, unplayed]), null);
   });
 });
