@@ -74,9 +74,10 @@ export const SupersubGuide = () => (
   <>
     <p className="font-medium">Supersub checklist</p>
     <p>
-      <strong>{MIN_PASSES} out of 4 is a valid choice,</strong> as good as 4:
-      the top league&apos;s leaders did at least as well with their 3/4 picks.
-      Choose among all of them on what you know.
+      <strong>{MIN_PASSES} out of 4 is a valid choice.</strong> Bench players
+      passing {MIN_PASSES} or more averaged 44 points as supersub, against 26
+      for any bench player (those passing the most: 50). The top league&apos;s
+      leaders often take a 3/4 player. Choose among them on what you know.
     </p>
     <ol className="list-decimal pl-5">
       <li>
