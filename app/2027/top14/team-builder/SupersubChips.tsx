@@ -1,5 +1,8 @@
 import {
+  countPasses,
+  isValidChoice,
   MIN_MARGIN,
+  MIN_PASSES,
   MIN_TRIES_PER_80,
   TOP_RATE,
   type SupersubCheck,
@@ -40,6 +43,25 @@ export const CheckChip = ({
   );
 };
 
+// Main checks passed, green once enough make the player a valid choice
+export const PassBadge = ({ checks }: { checks: SupersubCheck[] }) => {
+  const valid = isValidChoice(checks);
+  return (
+    <span
+      title={
+        valid
+          ? 'A valid choice'
+          : `Under ${MIN_PASSES} of the four main checks`
+      }
+      className={`inline-block whitespace-nowrap rounded px-1.5 py-0.5 font-bold ${
+        valid ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-600'
+      }`}
+    >
+      {countPasses(checks)}/4
+    </span>
+  );
+};
+
 export const SupersubChips = ({ checks }: { checks: SupersubCheck[] }) => (
   <span className="inline-flex flex-wrap gap-1 text-xs">
     {checks.map((check) => (
@@ -51,6 +73,11 @@ export const SupersubChips = ({ checks }: { checks: SupersubCheck[] }) => (
 export const SupersubGuide = () => (
   <>
     <p className="font-medium">Supersub checklist</p>
+    <p>
+      <strong>{MIN_PASSES} out of 4 is a valid choice,</strong> as good as 4:
+      the top league&apos;s leaders did at least as well with their 3/4 picks.
+      Choose among all of them on what you know.
+    </p>
     <ol className="list-decimal pl-5">
       <li>
         <strong>Home side, favoured by {MIN_MARGIN} or more.</strong> The top

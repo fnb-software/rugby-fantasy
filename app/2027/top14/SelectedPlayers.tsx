@@ -1,6 +1,6 @@
 import { useState } from "react";
 import MarginBadge from "./MarginBadge";
-import { SupersubChips } from "./team-builder/SupersubChips";
+import { PassBadge, SupersubChips } from "./team-builder/SupersubChips";
 
 const getSlotPosition = ({ slotIndex }: { slotIndex: number }) => {
   if (slotIndex < 15) return 15 - slotIndex;
@@ -190,6 +190,7 @@ const SelectedPlayers = ({
         <div className="my-2 flex flex-col gap-1 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium">Supersub: {players[15].nom}</span>
+            <PassBadge checks={supersubChecks} />
             <SupersubChips checks={supersubChecks} />
           </div>
           {!players[15].isTeamsheetSub && (

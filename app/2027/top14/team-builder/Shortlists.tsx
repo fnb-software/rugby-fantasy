@@ -11,11 +11,11 @@ import {
   getForm,
   PRIOR_MINUTES,
 } from './shortlist';
-import { CheckChip, SupersubGuide } from './SupersubChips';
+import { CheckChip, PassBadge, SupersubGuide } from './SupersubChips';
 import {
-  countPasses,
+  isValidChoice,
+  MIN_PASSES,
   orderSupersubs,
-  passesAll,
   type SupersubCheck,
   type SupersubOrder,
 } from './supersubChecks';
@@ -178,9 +178,9 @@ const Shortlists = ({
           <div className="mt-1 flex flex-col gap-1">
             <p>
               The first {SUPERSUB_COUNT} in the chosen order, plus anyone who
-              passes all four main checks (green rows). Back row only breaks
-              ties. &quot;Checklist&quot; order puts the most checks passed
-              first.
+              passes {MIN_PASSES} or more of the four main checks (green rows:
+              all valid choices). Back row only breaks ties.
+              &quot;Checklist&quot; order puts the most checks passed first.
             </p>
             <p>
               &quot;By rate&quot; is points per minute from starts and bench
@@ -222,29 +222,21 @@ const Shortlists = ({
               <tbody>
                 {supersubs.map((row) => {
                   const selected = row.player.id === selectedSupersubId;
-                  const passes = passesAll(row.checks);
+                  const valid = isValidChoice(row.checks);
                   return (
                     <tr
                       key={row.player.id}
                       className={`border-b border-slate-100 ${
                         selected
                           ? 'bg-amber-50 outline outline-2 -outline-offset-2 outline-amber-400'
-                          : passes
+                          : valid
                           ? 'bg-green-50'
                           : ''
                       }`}
                     >
                       <PlayerCell player={row.player} />
                       <td className="px-1 text-center">
-                        <span
-                          className={`rounded px-1.5 py-0.5 font-bold ${
-                            passes
-                              ? 'bg-green-600 text-white'
-                              : 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          {countPasses(row.checks)}/4
-                        </span>
+                        <PassBadge checks={row.checks} />
                       </td>
                       {CHECK_COLUMNS.map(({ key }) => {
                         const check = row.checks.find((c) => c.key === key)!;

@@ -3,6 +3,8 @@ import { estimatePoints, getBaselines, getDefaultMinutes, getForm } from './shor
 // The supersub checklist. Found on rounds 2-10: retest before trusting it more.
 export const MIN_MARGIN = 10;
 export const TOP_RATE = 20;
+// of the four main checks: this many makes a valid choice
+export const MIN_PASSES = 3;
 export const MIN_TRIES_PER_80 = 0.25;
 // below this, a try rate says nothing
 const MIN_TRY_MINUTES = 80;
@@ -79,17 +81,17 @@ export const getSupersubChecks = ({
   ];
 };
 
-// Passes every check that is not a tie-break
-export const passesAll = (checks: SupersubCheck[]): boolean =>
-  checks.every((check) => check.tieBreak || check.status === 'pass');
 
 export const countPasses = (checks: SupersubCheck[]): number =>
   checks.filter((check) => !check.tieBreak && check.status === 'pass').length;
 
+export const isValidChoice = (checks: SupersubCheck[]): boolean =>
+  countPasses(checks) >= MIN_PASSES;
+
 export type SupersubOrder = 'current' | 'checklist';
 
 // The first `count` in the chosen order, then anyone further down who passes
-// the whole checklist or must stay listed, so that none is lost from view
+// a valid choice or must stay listed, so that none is lost from view
 export const orderSupersubs = <
   Row extends { current: number; checks: SupersubCheck[] },
 >(
@@ -108,7 +110,7 @@ export const orderSupersubs = <
             tieBreaks(b) - tieBreaks(a)
           : 0) || b.current - a.current,
     )
-    .filter((row, i) => i < count || passesAll(row.checks) || keep(row));
+    .filter((row, i) => i < count || isValidChoice(row.checks) || keep(row));
 };
 
 // Checks any player against the bench players on the teamsheets

@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   getSupersubChecks,
+  isValidChoice,
   orderSupersubs,
-  passesAll,
 } from "./supersubChecks";
 
 const makeInput = (overrides = {}) => ({
@@ -53,19 +53,27 @@ describe("getSupersubChecks", () => {
   });
 });
 
-describe("passesAll", () => {
-  it("does not hold the back row tie-break against a player", () => {
+describe("isValidChoice", () => {
+  const isValid = (overrides = {}) =>
+    isValidChoice(getSupersubChecks(makeInput(overrides)));
+
+  it("accepts three checks out of four", () => {
+    assert.equal(isValid({ isHome: false }), true);
+  });
+
+  it("rejects two", () => {
+    assert.equal(isValid({ isHome: false, margin: -3 }), false);
+  });
+
+  it("does not count the back row tie-break", () => {
     assert.equal(
-      passesAll(getSupersubChecks(makeInput({ position: "lib_pilier" }))),
-      true,
+      isValid({ isHome: false, margin: -3, position: "lib_3emeligne" }),
+      false,
     );
   });
 
-  it("is false when a check is unknown", () => {
-    assert.equal(
-      passesAll(getSupersubChecks(makeInput({ margin: undefined }))),
-      false,
-    );
+  it("does not count an unknown check as passed", () => {
+    assert.equal(isValid({ isHome: false, margin: undefined }), false);
   });
 });
 
@@ -90,13 +98,19 @@ describe("orderSupersubs", () => {
     assert.deepEqual(ids(orderSupersubs(rows, "checklist", 3)), [3, 2, 1]);
   });
 
-  it("keeps a player passing everything beyond the cut", () => {
-    assert.deepEqual(ids(orderSupersubs(rows, "current", 1)), [1, 3]);
+  it("keeps every valid choice beyond the cut", () => {
+    assert.deepEqual(ids(orderSupersubs(rows, "current", 1)), [1, 2, 3]);
   });
 
   it("keeps a row it is told to keep beyond the cut", () => {
-    const kept = orderSupersubs(rows, "current", 1, (row) => row.id === 2);
-    assert.deepEqual(ids(kept), [1, 2, 3]);
+    const weak = makeRow(4, 5, { isHome: false, margin: -3 });
+    const kept = orderSupersubs(
+      [...rows, weak],
+      "current",
+      1,
+      (row) => row.id === 4,
+    );
+    assert.deepEqual(ids(kept), [1, 2, 3, 4]);
   });
 
   it("uses the back row to settle equal checks", () => {
