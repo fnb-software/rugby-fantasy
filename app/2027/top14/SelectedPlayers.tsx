@@ -261,22 +261,34 @@ const SelectedPlayers = ({
           Object.entries(
             players
               .filter((player) => player?.trgclub)
-              .reduce((countByTeam: Record<string, number>, player) => {
-                const teamName = player.trgclub;
-                countByTeam[teamName] = (countByTeam[teamName] || 0) + 1;
-                return countByTeam;
-              }, {}),
-          ) as [string, number][]
+              .reduce(
+                (
+                  byTeam: Record<string, { count: number; club: string }>,
+                  player,
+                ) => {
+                  const teamName = player.trgclub;
+                  byTeam[teamName] = {
+                    count: (byTeam[teamName]?.count || 0) + 1,
+                    club: player.club,
+                  };
+                  return byTeam;
+                },
+                {},
+              ),
+          ) as [string, { count: number; club: string }][]
         )
-          .sort(([, countA], [, countB]) => countB - countA)
-          .map(([teamName, count]) => (
+          .sort(([, a], [, b]) => b.count - a.count)
+          .map(([teamName, { count, club }]) => (
             <span
               key={teamName}
-              className="px-2 py-0.5 bg-blue-50 text-blue-600 rounded cursor-default"
+              className="cursor-default"
               onMouseEnter={() => setHoveredTeam(teamName)}
               onMouseLeave={() => setHoveredTeam(null)}
             >
-              {teamName} - <span className="font-bold">{count}</span>
+              <MarginBadge margin={margins[club]}>
+                {teamName} - <span className="font-bold">{count}</span>{" "}
+                <span className="opacity-50">·</span>{" "}
+              </MarginBadge>
             </span>
           ))}
       </div>

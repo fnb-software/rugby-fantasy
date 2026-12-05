@@ -87,7 +87,7 @@ export const SupersubGuide = () => (
       </li>
       <li>
         <strong>Top {TOP_RATE} by rate.</strong> A filter, not an order: its
-        first choice did no better than &quot;Current&quot;. Among bench players
+        first choice did no better than the plain projection. Among bench players
         of 10+ favourites, those in the top {TOP_RATE} averaged 46 points as
         supersub, the others 27.
       </li>

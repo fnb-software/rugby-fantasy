@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { getMarginTone, type MarginTone } from './marginChip';
 
 const STYLES: Record<MarginTone, { icon: string; className: string }> = {
@@ -8,13 +9,21 @@ const STYLES: Record<MarginTone, { icon: string; className: string }> = {
   unset: { icon: '', className: 'bg-slate-100 text-slate-400' },
 };
 
-const MarginBadge = ({ margin }: { margin: number | undefined }) => {
+const MarginBadge = ({
+  margin,
+  children,
+}: {
+  margin: number | undefined;
+  // shown before the margin, in the same chip
+  children?: ReactNode;
+}) => {
   const { icon, className } = STYLES[getMarginTone(margin)];
   return (
     <span
       className={`px-1.5 py-0.5 rounded whitespace-nowrap ${className}`}
       title="Predicted margin for the player's club"
     >
+      {children}
       {icon && `${icon} `}
       {margin === undefined ? '?' : margin > 0 ? `+${margin}` : margin}
     </span>

@@ -110,8 +110,14 @@ const Shortlists = ({
         p.expectedStarterTeamPoints +
         modifiers +
         thin;
+    // "current" without any adjustment
+    const plain = isSub
+      ? p.subPlayerAverage + p.expectedSubTeamPoints
+      : p.starterPlayerAverage + p.expectedStarterTeamPoints;
     return {
       player: p,
+      plain: plain * factor,
+      defaultPlain: typed === undefined ? undefined : plain,
       form,
       count,
       defaultMinutes,
@@ -134,12 +140,18 @@ const Shortlists = ({
     SUPERSUB_COUNT,
     (row) => row.typed,
   );
-  const captains = availablePlayers
+  const starters = availablePlayers
     .filter((p) => p.isTeamsheetStarter && !excludedStarterIds.includes(p.id))
     .map((p) => toRow(p, 'starter'))
-    .sort((a, b) => b.current - a.current)
-    // typed minutes keep a player listed, so they can be changed back
-    .filter((row, i) => i < CAPTAIN_COUNT || row.typed);
+    .sort((a, b) => b.current - a.current);
+  const topPlain = new Set(
+    [...starters].sort((a, b) => b.plain - a.plain).slice(0, CAPTAIN_COUNT),
+  );
+  // the best by either projection; typed minutes keep a player listed, so
+  // they can be changed back
+  const captains = starters.filter(
+    (row, i) => i < CAPTAIN_COUNT || topPlain.has(row) || row.typed,
+  );
 
   const inputProps = { minutes, onMinutes };
 
@@ -186,7 +198,7 @@ const Shortlists = ({
               &quot;By rate&quot; is points per minute from starts and bench
               games (with {PRIOR_MINUTES} typical minutes mixed in) over the
               expected minutes, plus team points. It did not pick better than
-              &quot;Current&quot; in backtests, so it does not order the list.
+              the plain projection in backtests, so it does not order the list.
               &quot;Current&quot; and &quot;Blended&quot; only use games in the
               same role. In the latest games, grey is a start, amber a bench
               game, and T counts tries.
@@ -276,9 +288,11 @@ const Shortlists = ({
         <div className="mb-2 flex flex-wrap items-baseline gap-x-4">
           <h2 className="text-base font-bold">Captain</h2>
           <span className="text-slate-500">
-            Teamsheet starters, ordered by current. Scores are before the ×2.
-            Minutes you type also go to the solver, and are kept in this browser
-            for this round.
+            Teamsheet starters, ordered by current: the first {CAPTAIN_COUNT},
+            plus the first {CAPTAIN_COUNT} by plain. Plain leaves out the home,
+            thin record and shirt adjustments; where the two disagree, make the
+            call yourself. Scores are before the ×2. Minutes you type also go to
+            the solver, and are kept in this browser for this round.
           </span>
         </div>
         {captains.length === 0 ? (
@@ -292,7 +306,7 @@ const Shortlists = ({
                   <th className="px-1">Margin</th>
                   <th className="px-1">Per 80</th>
                   <th className="px-1 text-left">Latest games</th>
-                  <ScoreHeaders />
+                  <ScoreHeaders withPlain />
                 </tr>
               </thead>
               <tbody>
@@ -311,7 +325,7 @@ const Shortlists = ({
                       <LatestGames games={row.form.recent} />
                     </td>
                     <MinutesCell role="starter" row={row} {...inputProps} />
-                    <ScoreCells row={row}>
+                    <ScoreCells row={row} withPlain>
                       <ActionButton
                         onClick={() => onExcludeStarter(row.player)}
                       >
@@ -409,7 +423,7 @@ const MinutesCell = ({
   );
 };
 
-const ScoreHeaders = () => (
+const ScoreHeaders = ({ withPlain }: { withPlain?: boolean }) => (
   <>
     <th className="px-1" title="Your expected minutes">
       Minutes →
@@ -417,7 +431,15 @@ const ScoreHeaders = () => (
     <th className="px-1" title="Points per minute over the expected minutes">
       By rate
     </th>
-    <th className="px-1" title="The plain projection, which orders the list">
+    {withPlain && (
+      <th className="px-1" title="The projection without any adjustment">
+        Plain
+      </th>
+    )}
+    <th
+      className="px-1"
+      title="The projection with the adjustments switched on in the filters"
+    >
       Current
     </th>
     <th className="px-1" title="Mixed with the typical score for the position">
@@ -429,9 +451,13 @@ const ScoreHeaders = () => (
 
 const ScoreCells = ({
   row,
+  withPlain,
   children,
 }: {
+  withPlain?: boolean;
   row: {
+    plain: number;
+    defaultPlain?: number;
     estimate: number;
     defaultEstimate?: number;
     current: number;
@@ -444,6 +470,11 @@ const ScoreCells = ({
     <td className="px-1 text-right">
       <Score value={row.estimate} was={row.defaultEstimate} />
     </td>
+    {withPlain && (
+      <td className="px-1 text-right">
+        <Score value={row.plain} was={row.defaultPlain} />
+      </td>
+    )}
     <td className="px-1 text-right text-sm font-bold">
       <Score value={row.current} was={row.defaultCurrent} />
     </td>

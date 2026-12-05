@@ -37,10 +37,10 @@ import TableScroll from './TableScroll';
 type Method = 'current' | 'shirt' | 'venue' | 'thin' | 'all';
 
 const METHODS: { method: Method; label: string }[] = [
-  { method: 'current', label: 'Current' },
-  { method: 'venue', label: 'Current + home' },
-  { method: 'thin', label: 'Current + thin' },
-  { method: 'shirt', label: 'Current + shirt' },
+  { method: 'current', label: 'Plain' },
+  { method: 'venue', label: 'Plain + home' },
+  { method: 'thin', label: 'Plain + thin' },
+  { method: 'shirt', label: 'Plain + shirt' },
   // what the team builder does by default: home and thin, no shirt
   { method: 'all', label: 'Team builder' },
 ];

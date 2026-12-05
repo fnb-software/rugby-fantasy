@@ -22,7 +22,7 @@ import TableScroll from './TableScroll';
 type Column = { key: keyof PickResult; label: string };
 
 const CAPTAIN_COLUMNS: Column[] = [
-  { key: 'current', label: 'Current' },
+  { key: 'current', label: 'Plain' },
   { key: 'venue', label: '+ home' },
   { key: 'thin', label: '+ thin' },
   { key: 'shirt', label: '+ shirt' },
@@ -32,7 +32,7 @@ const CAPTAIN_COLUMNS: Column[] = [
 ];
 // the home and shirt adjustments only change starters
 const SUPERSUB_COLUMNS: Column[] = [
-  { key: 'current', label: 'Current' },
+  { key: 'current', label: 'Plain' },
   { key: 'all', label: 'Builder' },
   { key: 'rate', label: 'By rate' },
   { key: 'checklist', label: 'Checklist' },
@@ -62,7 +62,7 @@ const ROLES: RoleSection[] = [
     read: [
       'Each cell is who that method would have picked from your own squad that round, and the points it brought, doubled.',
       '"You" is your real pick, "Best" the best there was in your squad, so the comparison with you is like for like.',
-      '"Current" is the plain formula; "+ home", "+ thin" and "+ shirt" add one adjustment each; "Builder" is what the team builder does by default (home and thin).',
+      '"Plain" is the formula without adjustments; "+ home", "+ thin" and "+ shirt" add one adjustment each; "Builder" is what the team builder does by default (home and thin).',
       'The safest source of captains is a starter from a side expected to win big.',
     ],
   },
@@ -76,8 +76,8 @@ const ROLES: RoleSection[] = [
       'Each cell is who that method would have picked from every bench player that round, and the points it brought, multiplier included.',
       'It chooses from everyone because your squad usually holds only one player who comes off the bench, leaving nothing to compare.',
       'So compare the methods with each other. "You" is your real pick, from a much smaller choice: not like for like.',
-      '"Current" is the plain formula, which orders the supersub shortlist. "Builder" adds the thin-record adjustment (the home and shirt ones only change starters). "By rate" is points per minute over the expected minutes, also shown in the shortlist.',
-      '"Checklist" picks among the players passing the most checks (then back row, then "Current"), as the shortlist\'s "Checklist" order does. The checklist was drawn up from rounds 2–10, so those rounds flatter it: judge it from round 11.',
+      '"Plain" is the formula without adjustments. "Builder" adds the thin-record one (the home and shirt ones only change starters); the supersub shortlist orders by it, as "Current". "By rate" is points per minute over the expected minutes, also shown in the shortlist.',
+      '"Checklist" picks among the players passing the most checks (then back row, then "Plain"), as the shortlist\'s "Checklist" order does. The checklist was drawn up from rounds 2–10, so those rounds flatter it: judge it from round 11.',
       'Bench scores are far less predictable than starters\', so expect big swings between rounds. A big favourite still gives the best odds.',
     ],
   },
