@@ -4,12 +4,14 @@ import {
   fetchPlayerStats,
   fetchJournee,
   fetchTeamSheet,
+  fetchLeaders,
   type Journee,
   type Player,
 } from '../../shared/api';
 import { buildTeamsheetIndex } from '../../shared/teamsheetsIndex';
 import type { Teamsheet } from '../../../app/2027/top14/teamsheets';
 import { matchesName } from '../../../app/2027/top14/statsUtil';
+import { trimSlot } from '../../../app/2027/top14/myTeam';
 
 declare const __APP_URL__: string;
 const APP_URL = __APP_URL__;
@@ -265,8 +267,53 @@ const run = async () => {
   }
 };
 
-// Reads your team of every round so far from the game and saves them in the
-// app under your account.
+// A fantasy team of every round so far. The app does the reading.
+const fetchSheets = async (
+  token: string,
+  idjg: number,
+  currentRound: number,
+  label: string,
+) => {
+  const sheets: Record<string, unknown[]> = {};
+  const skipped: number[] = [];
+  for (let round = 1; round <= currentRound; round++) {
+    setProgress(round, currentRound, label);
+    const { status, body } = await fetchTeamSheet(token, round, idjg);
+    if (status === 401 || status === 403)
+      throw new Error('lagrandemelee refused the token. Log in again.');
+    const slots = (body as any)?.feuille?.postes;
+    if (Array.isArray(slots) && slots.length)
+      sheets[round] = slots.map(trimSlot);
+    else skipped.push(round);
+  }
+  return { sheets, skipped };
+};
+
+// The teams of the group leaders. A failure is returned, not thrown, so that
+// your own picks are still saved.
+const fetchTopPicks = async (token: string, currentRound: number) => {
+  try {
+    const top = [];
+    for (const leader of await fetchLeaders(token)) {
+      const { sheets } = await fetchSheets(
+        token,
+        leader.idjg,
+        currentRound,
+        `rounds, group ${leader.groupId} #${leader.rank}`,
+      );
+      if (!Object.keys(sheets).length)
+        throw new Error(
+          `no team for group ${leader.groupId} #${leader.rank}`,
+        );
+      top.push({ ...leader, sheets });
+    }
+    return { top };
+  } catch (err) {
+    return { top: [], error: (err as Error).message };
+  }
+};
+
+// Saves your teams and the group leaders' in the app under your account.
 const savePicks = async () => {
   els.savePicks.disabled = true;
   hideProgress();
@@ -280,39 +327,35 @@ const savePicks = async () => {
     if (!token)
       throw new Error('No auth token. Open lagrandemelee and log in.');
 
-    // sent as the game returns them: the app does the reading
-    const sheets: Record<string, unknown[]> = {};
-    const skipped: number[] = [];
-    for (let round = 1; round <= currentRound; round++) {
-      setProgress(round, currentRound, 'rounds');
-      const { status, body } = await fetchTeamSheet(token, round, idjg);
-      if (status === 401 || status === 403)
-        throw new Error('lagrandemelee refused the token. Log in again.');
-      const slots = (body as any)?.feuille?.postes;
-      if (Array.isArray(slots) && slots.length) sheets[round] = slots;
-      else skipped.push(round);
-    }
+    const { sheets, skipped } = await fetchSheets(
+      token,
+      idjg,
+      currentRound,
+      'rounds',
+    );
     if (!Object.keys(sheets).length)
       throw new Error('No team found for any round.');
+    const { top, error } = await fetchTopPicks(token, currentRound);
 
     const res = await fetch(`${APP_URL}/api/my-teams`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(sheets),
+      body: JSON.stringify(top.length ? { ...sheets, top } : sheets),
     });
     if (!res.ok) throw new Error(`Save failed (HTTP ${res.status})`);
 
-    const { count, unreadable } = (await res.json()) as {
+    const { count, unreadable, topCount } = (await res.json()) as {
       count: number;
       unreadable: number[];
+      topCount: number;
     };
     skipped.push(...unreadable);
-    setStatus(
-      `✓ Saved ${count} rounds` +
-        (skipped.length ? `, no team for ${skipped.join(', ')}` : ''),
-      'success',
-    );
+    const saved =
+      `Saved ${count} rounds` +
+      (skipped.length ? `, no team for ${skipped.join(', ')}` : '');
+    if (error) setStatus(`✗ ${saved}. Top players not saved: ${error}`, 'error');
+    else setStatus(`✓ ${saved}, ${topCount} top players`, 'success');
   } catch (err) {
     setStatus(`✗ ${(err as Error).message}`, 'error');
   } finally {

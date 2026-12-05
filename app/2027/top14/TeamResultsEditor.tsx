@@ -1,3 +1,5 @@
+import { formatMargin, toWholeMargin, type RoundOdds } from "./bookmakerOdds";
+
 type Match = {
   clubdom: string;
   clubext: string;
@@ -7,23 +9,49 @@ type Props = {
   matches: Match[];
   teamResultsExpected: Record<string, number>;
   onChange: (teamResultsExpected: Record<string, number>) => void;
+  // offered as a starting point for every fixture
+  usualHomeMargin?: number | null;
+  bookmakerOdds?: RoundOdds;
 };
 
 const ALLRUGBY_SLUGS: Record<string, string> = {
-  Toulouse: 'stade-toulousain',
-  'La Rochelle': 'la-rochelle',
-  'Bordeaux-Bègles': 'union-bordeaux-begles',
-  'Racing 92': 'racing-92',
-  'Stade français': 'stade-francais-paris',
-  Toulon: 'rugby-club-toulonnais',
-  Clermont: 'asm-clermont-auvergne',
-  Lyon: 'lou',
-  Castres: 'castres-olympique',
-  Montpellier: 'montpellier',
-  Pau: 'pau',
-  Bayonne: 'aviron-bayonnais',
-  Perpignan: 'usap',
-  Vannes: 'rcvannes',
+  Toulouse: "stade-toulousain",
+  "La Rochelle": "la-rochelle",
+  "Bordeaux-Bègles": "union-bordeaux-begles",
+  "Racing 92": "racing-92",
+  "Stade français": "stade-francais-paris",
+  Toulon: "rugby-club-toulonnais",
+  Clermont: "asm-clermont-auvergne",
+  Lyon: "lou",
+  Castres: "castres-olympique",
+  Montpellier: "montpellier",
+  Pau: "pau",
+  Bayonne: "aviron-bayonnais",
+  Perpignan: "usap",
+  Vannes: "rcvannes",
+};
+
+const getFixturesWithoutMargin = (
+  matches: Match[],
+  margins: Record<string, number>,
+) => matches.filter((m) => margins[m.clubdom] === undefined);
+
+// An emptied box removes the margin rather than recording a draw
+const setMargin = (
+  margins: Record<string, number>,
+  { clubdom, clubext }: Match,
+  input: string,
+): Record<string, number> => {
+  const value = parseInt(input);
+  const next = { ...margins };
+  if (Number.isNaN(value)) {
+    delete next[clubdom];
+    delete next[clubext];
+  } else {
+    next[clubdom] = value;
+    next[clubext] = value === 0 ? 0 : -value;
+  }
+  return next;
 };
 
 const clubLink = (club: string) => {
@@ -45,11 +73,79 @@ const TeamResultsEditor = ({
   matches,
   teamResultsExpected,
   onChange,
+  usualHomeMargin,
+  bookmakerOdds,
 }: Props) => {
+  const unset = getFixturesWithoutMargin(matches, teamResultsExpected);
+  const homeMargin =
+    usualHomeMargin == null ? null : Math.round(usualHomeMargin);
+  const priced = matches.filter((m) => bookmakerOdds?.[m.clubdom]);
   return (
     <div className="flex flex-wrap gap-4">
+      {(homeMargin !== null || priced.length > 0) && (
+        <div className="w-full flex flex-wrap gap-2">
+          {priced.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                onChange(
+                  priced.reduce(
+                    (margins, m) =>
+                      setMargin(
+                        margins,
+                        m,
+                        String(
+                          toWholeMargin(bookmakerOdds![m.clubdom]!.margin),
+                        ),
+                      ),
+                    teamResultsExpected,
+                  ),
+                )
+              }
+              className="rounded px-3 py-1 text-sm bg-slate-200 hover:bg-slate-300"
+              title="Replaces the boxes of matches with bookmaker odds; nothing is saved until you save."
+            >
+              Use bookmaker margins
+              {priced.length < matches.length &&
+                ` (${priced.length} of ${matches.length})`}
+            </button>
+          )}
+          {homeMargin !== null && (
+            <button
+              type="button"
+              onClick={() =>
+                onChange(
+                  matches.reduce(
+                    (margins, m) => setMargin(margins, m, String(homeMargin)),
+                    teamResultsExpected,
+                  ),
+                )
+              }
+              className="rounded px-3 py-1 text-sm bg-slate-200 hover:bg-slate-300"
+              title="The average home margin so far this season. Replaces what is in the boxes; nothing is saved until you save."
+            >
+              Set every match to home {homeMargin > 0 ? "+" : ""}
+              {homeMargin}
+            </button>
+          )}
+        </div>
+      )}
+      {unset.length > 0 && (
+        <div
+          role="alert"
+          className="w-full rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          <strong>
+            No margin for{" "}
+            {unset.map((m) => `${m.clubdom} - ${m.clubext}`).join(", ")}.
+          </strong>{" "}
+          They count as draws. Enter 0 if that is what you expect.
+        </div>
+      )}
       {matches.map((match) => {
-        const homeResult = teamResultsExpected[match.clubdom] ?? 0;
+        // empty, not 0, so an unset match can be told from a predicted draw
+        const homeResult = teamResultsExpected[match.clubdom] ?? "";
+        const odds = bookmakerOdds?.[match.clubdom];
         return (
           <div
             key={match.clubdom}
@@ -61,16 +157,20 @@ const TeamResultsEditor = ({
             <input
               type="number"
               value={homeResult}
-              onChange={(e) => {
-                const val = parseInt(e.target.value) || 0;
-                onChange({
-                  ...teamResultsExpected,
-                  [match.clubdom]: val,
-                  [match.clubext]: -val,
-                });
-              }}
+              placeholder="?"
+              onChange={(e) =>
+                onChange(setMargin(teamResultsExpected, match, e.target.value))
+              }
               className="w-16 border border-slate-200 rounded px-2 py-1 text-center text-sm"
             />
+            {odds && (
+              <span
+                className="text-slate-500"
+                title="Bookmaker margin for the home side"
+              >
+                book {formatMargin(odds.margin)}
+              </span>
+            )}
           </div>
         );
       })}

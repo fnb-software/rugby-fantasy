@@ -1,6 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { getMyTeam, parseTeamSheets, readMyTeams, type Slot } from "./myTeam";
+import {
+  getMyTeam,
+  parsePicks,
+  parseTeamSheets,
+  readMyTeams,
+  trimSlot,
+  type Slot,
+} from "./myTeam";
 
 const slot = (
   id: number,
@@ -51,6 +58,18 @@ describe("getMyTeam", () => {
   });
 });
 
+describe("trimSlot", () => {
+  it("keeps everything a team is read from", () => {
+    const slots = makeSlots();
+    assert.deepEqual(getMyTeam(slots.map(trimSlot)), getMyTeam(slots));
+  });
+
+  it("drops the rest of the player card", () => {
+    const card = { ...makeSlots()[0]!, forme: {} } as Slot;
+    assert.equal("forme" in trimSlot(card), false);
+  });
+});
+
 describe("readMyTeams", () => {
   it("lists rounds that do not make a team", () => {
     const result = readMyTeams({ "1": makeSlots(), "2": makeSlots().slice(1) });
@@ -78,5 +97,36 @@ describe("parseTeamSheets", () => {
 
   it("refuses the calculated form older extensions send", () => {
     assert.equal(parseTeamSheets({ "3": { teamIds: [1] } }), null);
+  });
+});
+
+describe("parsePicks", () => {
+  const sheets = { "3": [{ anything: 1 }] };
+  const makeTop = (overrides = {}) => ({
+    groupId: 1,
+    rank: 1,
+    idjg: 2,
+    sheets,
+    ...overrides,
+  });
+
+  it("keeps the leaders apart from your rounds", () => {
+    assert.deepEqual(parsePicks({ ...sheets, top: [makeTop()] }), {
+      sheets,
+      top: [makeTop()],
+    });
+  });
+
+  it("accepts the rounds alone, as older extensions send them", () => {
+    assert.deepEqual(parsePicks(sheets), { sheets, top: [] });
+  });
+
+  it("drops anything else sent about a leader", () => {
+    const body = { ...sheets, top: [makeTop({ name: "someone" })] };
+    assert.deepEqual(parsePicks(body)!.top, [makeTop()]);
+  });
+
+  it("refuses leaders without your own rounds", () => {
+    assert.equal(parsePicks({ top: [makeTop()] }), null);
   });
 });

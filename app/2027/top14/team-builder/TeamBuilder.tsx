@@ -43,6 +43,7 @@ import {
   POSITION_LABELS,
 } from '../statsUtil';
 import TeamResultsEditor from '../TeamResultsEditor';
+import type { RoundOdds } from '../bookmakerOdds';
 
 const CLUBS = [
   'TLS',
@@ -81,6 +82,8 @@ const TeamBuilder = ({
   teamsheets,
   shirtModel,
   venueModel,
+  usualHomeMargin,
+  bookmakerOdds,
 }: {
   players: any[];
   currentRound: number;
@@ -88,6 +91,8 @@ const TeamBuilder = ({
   teamsheets: Record<string, Teamsheet>;
   shirtModel: ShirtModel;
   venueModel: VenueModel;
+  usualHomeMargin: number | null;
+  bookmakerOdds: RoundOdds;
 }) => {
   const allClubs = useMemo(() => CLUBS, [players]);
   const allPositions = useMemo(
@@ -647,6 +652,8 @@ const TeamBuilder = ({
           <TeamResultsEditor
             matches={roundInfo.journee.matchs}
             teamResultsExpected={teamResultsExpected}
+            usualHomeMargin={usualHomeMargin}
+            bookmakerOdds={bookmakerOdds}
             onChange={(next) => {
               setTeamResultsExpected(next);
               setResultsSaveStatus('idle');

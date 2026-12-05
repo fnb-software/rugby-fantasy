@@ -21,6 +21,8 @@ import {
   type Prediction,
 } from './backtest';
 import { formatReport } from './formatReport';
+import { MarginsSections } from './MarginsSections';
+import { getMarginCalls } from './margins';
 import { PicksSections, ShirtNumberSection } from './PicksSections';
 import { getShirtStarts, type Lineups } from './shirtNumbers';
 import {
@@ -67,12 +69,14 @@ const BacktestRunner = ({
   savedMargins,
   lineups = {},
   myTeams = {},
+  bookMargins = {},
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
   savedMargins: Record<string, Margins>;
   lineups?: Lineups;
   myTeams?: MyTeams;
+  bookMargins?: Record<string, Margins>;
 }) => {
   const [minAppearances, setMinAppearances] = useState(0);
   const [blendWeight, setBlendWeight] = useState(3);
@@ -334,6 +338,10 @@ const BacktestRunner = ({
           margins&quot; treats every match as a draw.
         </p>
       </div>
+
+      <MarginsSections
+        calls={getMarginCalls(fixtures, savedMargins, bookMargins)}
+      />
 
       <ErrorTable
         title="Player prediction error"

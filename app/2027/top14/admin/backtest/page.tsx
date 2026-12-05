@@ -9,6 +9,7 @@ import lineups from '@/2027/top14/data/lineups';
 import NoPlayers from '../../NoPlayers';
 import BacktestRunner from './BacktestRunner';
 import { mergeLineups } from './shirtNumbers';
+import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
 
 const BacktestPage = async () => {
   const session = await auth();
@@ -22,7 +23,20 @@ const BacktestPage = async () => {
   if (players.length === 0) return <NoPlayers />;
   const savedMargins = await getExpectedResults(session.user.id);
   const myTeams = await getMyTeams(session.user.id);
-  const { teamsheets } = await getAdminData();
+  const { teamsheets, currentRound } = await getAdminData();
+  const bookMargins = Object.fromEntries(
+    await Promise.all(
+      Array.from({ length: currentRound }, async (_, i) => [
+        String(i + 1),
+        Object.fromEntries(
+          Object.entries(await getRoundOdds(i + 1)).map(([home, o]) => [
+            home,
+            o.margin,
+          ]),
+        ),
+      ]),
+    ),
+  );
   const fixtures = Object.fromEntries(
     rounds.map((r) => [parseInt(String(r.journee.numero)), r.journee.matchs]),
   );
@@ -34,6 +48,7 @@ const BacktestPage = async () => {
       savedMargins={savedMargins}
       lineups={mergeLineups(lineups as any, teamsheets)}
       myTeams={myTeams}
+      bookMargins={bookMargins}
     />
   );
 };

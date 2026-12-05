@@ -1,5 +1,6 @@
-// Your real fantasy teams. The extension sends the game's slots untouched and
-// the app does all the reading here, so a fix needs no extension update.
+// Your real fantasy teams. The extension sends the game's slots, cut down to the
+// fields of Slot, and the app does all the reading here, so a fix needs no
+// extension update. Reading another field does need one, and a new save.
 
 // One of the 18 "postes" of a "feuillematch" response
 export type Slot = {
@@ -13,8 +14,38 @@ export type Slot = {
   tituremp?: string;
 };
 
+// A slot of the game is a whole player card, about ten times what is read
+export const trimSlot = ({
+  place,
+  numplace,
+  id,
+  capitaine,
+  supersub,
+  points,
+  tituremp,
+}: Slot): Slot => ({
+  place,
+  numplace,
+  id,
+  capitaine,
+  supersub,
+  points,
+  tituremp,
+});
+
 // round number -> slots, as stored
 export type TeamSheets = Record<string, Slot[]>;
+
+// One of the top players of one of your groups
+export type TopPicks = {
+  groupId: number;
+  rank: number;
+  idjg: number;
+  sheets: TeamSheets;
+};
+
+// What is stored: your rounds, plus the leaders under "top"
+export type StoredPicks = TeamSheets & { top?: TopPicks[] };
 
 export type MyTeam = {
   // 0-14 starters, 15 supersub, 16-17 subs
@@ -42,6 +73,35 @@ export const parseTeamSheets = (body: unknown): TeamSheets | null => {
   );
   // an empty save would wipe the stored teams
   return valid && entries.length ? (body as TeamSheets) : null;
+};
+
+export const parsePicks = (
+  body: unknown,
+): { sheets: TeamSheets; top: TopPicks[] } | null => {
+  if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+  const { top = [], ...rounds } = body as { top?: unknown };
+  const sheets = parseTeamSheets(rounds);
+  const validTop =
+    Array.isArray(top) &&
+    top.length <= 6 &&
+    top.every(
+      (t) =>
+        Number.isInteger(t?.groupId) &&
+        Number.isInteger(t?.rank) &&
+        Number.isInteger(t?.idjg) &&
+        parseTeamSheets(t?.sheets),
+    );
+  if (!sheets || !validTop) return null;
+  // keep nothing else about other people
+  return {
+    sheets,
+    top: (top as TopPicks[]).map(({ groupId, rank, idjg, sheets }) => ({
+      groupId,
+      rank,
+      idjg,
+      sheets,
+    })),
+  };
 };
 
 // Rounds whose slots do not make a team are left out and listed

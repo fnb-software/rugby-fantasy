@@ -7,6 +7,8 @@ import CurrentRoundEditor from './CurrentRoundEditor';
 import NoPlayers from '../NoPlayers';
 import TeamsheetsEditor from './TeamsheetsEditor';
 import BudgetSolverLink from './BudgetSolverLink';
+import BookmakerOddsEditor from './BookmakerOddsEditor';
+import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
 
 const AdminPage = async () => {
   const session = await auth();
@@ -51,6 +53,10 @@ const AdminPage = async () => {
         the player projection against past rounds.
       </p>
       <BudgetSolverLink />
+      <BookmakerOddsEditor
+        currentRound={currentRound}
+        initial={await getRoundOdds(currentRound)}
+      />
       <TeamsheetsEditor
         round={currentRound}
         clubs={clubs}

@@ -9,3 +9,4 @@ public/minizinc*
 .env*.local
 extension/web-ext-artifacts
 .env*
+next-steps.md

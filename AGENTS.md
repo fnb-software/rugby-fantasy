@@ -42,6 +42,8 @@ cd extension && npm run build:firefox     # or build:chrome
 - As of 2026-12-04, three tests in `getDzn.test.ts` fail: they expect `getDzn` to add empty players, but `solver/page.tsx` does that now. `tsc` also reports errors, including in current-season app code, `app/lib`, `auth.ts` and both `getDznFromStats.test.ts` files; compare before and after your change.
 - A native `minizinc` with HiGHS can check a model against a generated `.dzn` without the browser.
 
+Ideas to improve scores, with the evidence so far: [docs/next-steps.md](docs/next-steps.md).
+
 ## Domain rules
 
 **Projection formula** lives in [projectPlayer.ts](app/2027/top14/team-builder/projectPlayer.ts). `maxRound` limits the history used (`undefined` = all, `0` = none).
@@ -74,6 +76,7 @@ cd extension && npm run build:firefox     # or build:chrome
 
 - Everything lives in one **public** Vercel Blob store: per-user player snapshot, per-user expected results, one global admin file (current round, teamsheets, best teams).
 - A user's real fantasy teams are saved there too (`app/lib/myTeams.ts`), by the extension's "Save my picks". Personal data never goes in the repository.
+- Bookmaker margins come from OddsPapi (`ODDSPAPI_KEY`) through the admin page and live in the same store, one blob per round. The key is sent in the URL: never log request URLs. Do not commit downloaded odds.
 - Local development must set `BLOB_PREFIX=dev/`. The admin file key ignores the prefix, so **local admin saves overwrite production**.
 - `setAdminData` and expected-results saves are read-modify-write over a CDN-cached blob. `getAdminData` falls back to seed data when the read returns nothing, and a save would then persist that seed. Be careful touching this.
 - `teamsheets.ts` only seeds round 1. Later teamsheets are in the admin blob.
@@ -86,7 +89,7 @@ Remove an entry when you fix it.
 
 - The solver does not apply the min/max teamsheet counts shown on the chart, so it can pick players with very few appearances.
 - The captain lock is not sent to the solver and is overwritten by its choice.
-- A fixture with no predicted margin counts as a draw.
+- A fixture with no predicted margin counts as a draw (the team builder warns).
 - The tournament solver page shows a scrambled order and round-1 points instead of season totals.
 - "Count stats until" has no options because `bestTeams.ts` is empty.
 - Rounds above 26 have no fixture data and the team builder throws.
