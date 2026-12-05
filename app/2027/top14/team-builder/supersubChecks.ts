@@ -13,6 +13,8 @@ export type SupersubCheck = {
   key: 'home' | 'margin' | 'rate' | 'tries' | 'backRow';
   status: CheckStatus;
   label: string;
+  // the same without the name, for a table column
+  value: string;
   // only settles close calls: failing it is no mark against a player
   tieBreak?: boolean;
 };
@@ -43,20 +45,21 @@ export const getSupersubChecks = ({
       key: 'home',
       status: status(true, isHome),
       label: isHome ? 'Home' : 'Away',
+      value: isHome ? 'Home' : 'Away',
     },
     {
       key: 'margin',
       status: status(margin !== undefined, (margin ?? 0) >= MIN_MARGIN),
       label:
-        margin === undefined
-          ? 'Margin not set'
-          : `Margin ${margin > 0 ? '+' : ''}${margin}`,
+        margin === undefined ? 'Margin not set' : `Margin ${signed(margin)}`,
+      value: margin === undefined ? 'not set' : signed(margin),
     },
     {
       key: 'rate',
       status: status(rateRank !== undefined, (rateRank ?? 0) <= TOP_RATE),
       label:
         rateRank === undefined ? 'Rate ?' : `Rate ${rateRank}/${rateCount}`,
+      value: rateRank === undefined ? '' : `${rateRank}/${rateCount}`,
     },
     {
       key: 'tries',
@@ -64,11 +67,13 @@ export const getSupersubChecks = ({
       label: enoughMinutes
         ? `Tries ${triesPer80.toFixed(2)}`
         : 'Tries: too few minutes',
+      value: enoughMinutes ? triesPer80.toFixed(2) : '<80 min',
     },
     {
       key: 'backRow',
       status: status(true, position === 'lib_3emeligne'),
       label: 'Back row',
+      value: position === 'lib_3emeligne' ? 'Yes' : 'No',
       tieBreak: true,
     },
   ];
@@ -77,6 +82,33 @@ export const getSupersubChecks = ({
 // Passes every check that is not a tie-break
 export const passesAll = (checks: SupersubCheck[]): boolean =>
   checks.every((check) => check.tieBreak || check.status === 'pass');
+
+export const countPasses = (checks: SupersubCheck[]): number =>
+  checks.filter((check) => !check.tieBreak && check.status === 'pass').length;
+
+export type SupersubOrder = 'current' | 'checklist';
+
+// The first `count` in the chosen order, then anyone further down who passes
+// the whole checklist, so that a good candidate is never left out
+export const orderSupersubs = <
+  Row extends { current: number; checks: SupersubCheck[] },
+>(
+  rows: Row[],
+  order: SupersubOrder,
+  count: number,
+): Row[] => {
+  const tieBreaks = (row: Row) =>
+    row.checks.filter((c) => c.tieBreak && c.status === 'pass').length;
+  return [...rows]
+    .sort(
+      (a, b) =>
+        (order === 'checklist'
+          ? countPasses(b.checks) - countPasses(a.checks) ||
+            tieBreaks(b) - tieBreaks(a)
+          : 0) || b.current - a.current,
+    )
+    .filter((row, i) => i < count || passesAll(row.checks));
+};
 
 // Checks any player against the bench players on the teamsheets
 export const getSupersubChecker = ({
@@ -119,3 +151,5 @@ export const getSupersubChecker = ({
     });
   };
 };
+
+const signed = (margin: number) => `${margin > 0 ? '+' : ''}${margin}`;

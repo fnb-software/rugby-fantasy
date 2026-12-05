@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { getSupersubChecks, passesAll } from "./supersubChecks";
+import {
+  getSupersubChecks,
+  orderSupersubs,
+  passesAll,
+} from "./supersubChecks";
 
 const makeInput = (overrides = {}) => ({
   isHome: true,
@@ -62,5 +66,36 @@ describe("passesAll", () => {
       passesAll(getSupersubChecks(makeInput({ margin: undefined }))),
       false,
     );
+  });
+});
+
+describe("orderSupersubs", () => {
+  const makeRow = (id: number, current: number, overrides = {}) => ({
+    id,
+    current,
+    checks: getSupersubChecks(makeInput(overrides)),
+  });
+  const rows = [
+    makeRow(1, 30, { isHome: false, margin: -3 }),
+    makeRow(2, 20, { isHome: false }),
+    makeRow(3, 10),
+  ];
+  const ids = (list: { id: number }[]) => list.map((row) => row.id);
+
+  it("orders by the current score", () => {
+    assert.deepEqual(ids(orderSupersubs(rows, "current", 3)), [1, 2, 3]);
+  });
+
+  it("puts the most checks passed first in checklist order", () => {
+    assert.deepEqual(ids(orderSupersubs(rows, "checklist", 3)), [3, 2, 1]);
+  });
+
+  it("keeps a player passing everything beyond the cut", () => {
+    assert.deepEqual(ids(orderSupersubs(rows, "current", 1)), [1, 3]);
+  });
+
+  it("uses the back row to settle equal checks", () => {
+    const tied = [makeRow(1, 30, { position: "lib_pilier" }), makeRow(2, 10)];
+    assert.deepEqual(ids(orderSupersubs(tied, "checklist", 2)), [2, 1]);
   });
 });

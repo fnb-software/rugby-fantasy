@@ -4,8 +4,13 @@ const WantedPlayers = ({ players, owners, excludePlayer, setBidWinner }) => {
   }
   const wantedPlayers = players.filter((p) => p.offres_encours);
 
+  if (wantedPlayers.length === 0) {
+    return null;
+  }
+
   return (
-    <div>
+    <div className="w-fit max-w-full overflow-x-auto rounded-lg bg-white p-3 text-sm">
+      <h2 className="mb-1 text-base font-bold">Wanted players</h2>
       <table>
         <thead>
           <tr>

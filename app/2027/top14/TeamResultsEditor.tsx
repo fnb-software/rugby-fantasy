@@ -84,9 +84,9 @@ const TeamResultsEditor = ({
     usualHomeMargin == null ? null : Math.round(usualHomeMargin);
   const priced = matches.filter((m) => bookmakerOdds?.[m.clubdom]);
   return (
-    <div className="flex flex-wrap gap-4">
+    <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
       {(homeMargin !== null || priced.length > 0) && (
-        <div className="w-full flex flex-wrap gap-2">
+        <div className="col-span-full flex flex-wrap gap-2">
           {priced.length > 0 && (
             <button
               type="button"
@@ -136,7 +136,7 @@ const TeamResultsEditor = ({
       {unset.length > 0 && (
         <div
           role="alert"
-          className="w-full rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+          className="col-span-full rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
         >
           <strong>
             No margin for{" "}
@@ -153,34 +153,40 @@ const TeamResultsEditor = ({
         return (
           <div
             key={match.clubdom}
-            className="flex items-center gap-2 text-sm border border-slate-200 rounded-lg px-3 py-2"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm bg-white border border-slate-200 rounded-lg px-3 py-2"
           >
             {clubLink(match.clubdom)}
             <span className="text-slate-400">vs</span>
             {clubLink(match.clubext)}
             <input
+              aria-label={`Margin for ${match.clubdom} against ${match.clubext}`}
               type="number"
               value={homeResult}
               placeholder="?"
               onChange={(e) =>
                 onChange(setMargin(teamResultsExpected, match, e.target.value))
               }
-              className="w-16 border border-slate-200 rounded px-2 py-1 text-center text-sm"
+              className="ml-auto w-16 border border-slate-300 rounded px-2 py-1 text-center text-sm"
             />
-            {odds && (
-              <span
-                className="text-slate-500"
-                title="Bookmaker margin for the home side"
-              >
-                book {formatMargin(odds.margin)}
-              </span>
-            )}
-            {priceMargin !== undefined && (
-              <span
-                className="text-slate-400"
-                title="Home side's margin from the player prices on both teamsheets. A cross-check: it has not improved on the bookmakers."
-              >
-                price {formatMargin(Math.round(priceMargin))}
+            {(odds || priceMargin !== undefined) && (
+              // stacked, so a card with long club names stays on one line
+              <span className="w-20 text-xs leading-tight">
+                {odds && (
+                  <span
+                    className="block text-slate-600"
+                    title="Bookmaker margin for the home side"
+                  >
+                    book {formatMargin(odds.margin)}
+                  </span>
+                )}
+                {priceMargin !== undefined && (
+                  <span
+                    className="block text-slate-400"
+                    title="Home side's margin from the player prices on both teamsheets. A cross-check: it has not improved on the bookmakers."
+                  >
+                    price {formatMargin(Math.round(priceMargin))}
+                  </span>
+                )}
               </span>
             )}
           </div>

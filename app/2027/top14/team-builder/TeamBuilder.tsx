@@ -535,109 +535,136 @@ const TeamBuilder = ({
     setPopover((p) => ({ ...p, visible: false }));
   };
 
-  return (
-    <>
-      <div>
-        <label>
-          Filter by team{` `}
-          <select onChange={(e) => setClub(e.target.value)}>
-            <option label={'All'} value={''}></option>
-            {allClubs.map((club) => (
-              <option label={club} value={club}></option>
-            ))}
-          </select>
-        </label>
-      </div>
+  const toggle = (
+    label: string,
+    checked: boolean,
+    onChange: (checked: boolean) => void,
+    title?: string,
+  ) => (
+    <label className="flex items-center gap-1" title={title}>
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      {label}
+    </label>
+  );
+  const exclusions = (label: string, count: number, reset: () => void) => (
+    <span className="flex items-center gap-1">
+      {count} {label} excluded
+      <button
+        className="rounded bg-slate-200 px-2 py-0.5 hover:bg-slate-300 disabled:opacity-40"
+        disabled={count === 0}
+        onClick={reset}
+      >
+        Reset
+      </button>
+    </span>
+  );
 
-      <div className={`flex gap-4`}>
-        <label>
-          Filter by position{` `}
-          <select onChange={(e) => setPosition(e.target.value)}>
-            <option label={'All'} value={''}></option>
-            {allPositions.map((position) => (
-              <option
-                label={POSITION_LABELS[position] ?? position}
-                value={position}
-              ></option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Filter by owner{` `}
-          <select onChange={(e) => setOwner(e.target.value)}>
-            <option label={'All'} value={''}></option>
-            <option label={'Free'} value={'__free__'}></option>
-            {allOwners.map((owner) => (
-              <option label={owner} value={owner}></option>
-            ))}
-            {allOwners.map((owner) => (
-              <option
-                label={`${owner} + free`}
-                value={`free__${owner}`}
-              ></option>
-            ))}
-          </select>
-        </label>
-        <label className="flex items-center gap-1">
-          <input
-            type="checkbox"
-            checked={filterByTeamsheet}
-            onChange={(e) => setFilterByTeamsheet(e.target.checked)}
-          />
-          Filter by teamsheet
-        </label>
-        <label
-          className="flex items-center gap-1"
-          title="Adjusts starters whose shirt number today differs from their usual one"
-        >
-          <input
-            type="checkbox"
-            checked={useShirtModifier}
-            onChange={(e) => setUseShirtModifier(e.target.checked)}
-          />
-          Shirt number modifier
-        </label>
-        <label
-          className="flex items-center gap-1"
-          title="Adjusts starters for playing at home or away and your predicted margin, compared with their earlier starts"
-        >
-          <input
-            type="checkbox"
-            checked={useVenueModifier}
-            onChange={(e) => setUseVenueModifier(e.target.checked)}
-          />
-          Home and margin modifier
-        </label>
-        <label
-          className="flex items-center gap-1"
-          title="Mixes the average of a player with 0 or 1 appearance in their role with the typical score for their position"
-        >
-          <input
-            type="checkbox"
-            checked={useThinModifier}
-            onChange={(e) => setUseThinModifier(e.target.checked)}
-          />
-          Temper thin records
-        </label>
-        <div className={`flex gap-4`}>
-          <span>
-            {excludedStarterPlayers.length} starters excluded{' '}
-            <button
-              className="bg-blue-500 hover:bg-blue-700 text-white py-1 px-2 rounded"
-              onClick={() => setExcludedStarterPlayers([])}
+  return (
+    // wider than the layout's centred column, which would spill off the left
+    <div className="flex w-[calc(100vw-3rem)] flex-col gap-6 lg:w-[calc(100vw-13rem)]">
+      <nav className="flex flex-wrap gap-3 text-sm text-blue-700">
+        {[
+          ['margins', 'Margins'],
+          ['charts', 'Charts'],
+          ['supersub', 'Supersub'],
+          ['captain', 'Captain'],
+          ['squad', 'Squad'],
+        ].map(([id, label]) => (
+          <a key={id} href={`#${id}`} className="hover:underline">
+            {label}
+          </a>
+        ))}
+      </nav>
+
+      <div className="flex flex-col gap-2 rounded-lg bg-white p-3 text-sm">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <label title="Charts only">
+            Team{` `}
+            <select className="rounded border border-slate-300 bg-white px-1 py-0.5" onChange={(e) => setClub(e.target.value)}>
+              <option label={'All'} value={''}></option>
+              {allClubs.map((club) => (
+                <option label={club} value={club}></option>
+              ))}
+            </select>
+          </label>
+          <label title="Charts only">
+            Position{` `}
+            <select className="rounded border border-slate-300 bg-white px-1 py-0.5" onChange={(e) => setPosition(e.target.value)}>
+              <option label={'All'} value={''}></option>
+              {allPositions.map((position) => (
+                <option
+                  label={POSITION_LABELS[position] ?? position}
+                  value={position}
+                ></option>
+              ))}
+            </select>
+          </label>
+          <label title="Limits the charts, shortlists and solver">
+            Owner{` `}
+            <select className="rounded border border-slate-300 bg-white px-1 py-0.5" onChange={(e) => setOwner(e.target.value)}>
+              <option label={'All'} value={''}></option>
+              <option label={'Free'} value={'__free__'}></option>
+              {allOwners.map((owner) => (
+                <option label={owner} value={owner}></option>
+              ))}
+              {allOwners.map((owner) => (
+                <option
+                  label={`${owner} + free`}
+                  value={`free__${owner}`}
+                ></option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Count stats until{` `}
+            <select
+              className="rounded border border-slate-300 bg-white px-1 py-0.5"
+              onChange={(e) => setMaxRound(parseInt(e.target.value))}
             >
-              Reset
-            </button>
+              <option label={'All'} value={undefined}></option>
+              {TEAMS.map((_, i) => (
+                <option label={`Round ${i + 1}`} value={i + 1}></option>
+              )).toReversed()}
+            </select>
+          </label>
+          <span className="text-slate-500">
+            {playersWithPointsAndTeamsheet.length} players
           </span>
-          <span>
-            {excludedSubPlayers.length} subs excluded{' '}
-            <button
-              className="bg-blue-500 hover:bg-blue-700 text-white py-1 px-2 rounded"
-              onClick={() => setExcludedSubPlayers([])}
-            >
-              Reset
-            </button>
-          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-100 pt-2">
+          {toggle(
+            'Filter by teamsheet',
+            filterByTeamsheet,
+            setFilterByTeamsheet,
+          )}
+          {toggle(
+            'Shirt number modifier',
+            useShirtModifier,
+            setUseShirtModifier,
+            'Adjusts starters whose shirt number today differs from their usual one',
+          )}
+          {toggle(
+            'Home and margin modifier',
+            useVenueModifier,
+            setUseVenueModifier,
+            'Adjusts starters for playing at home or away and your predicted margin, compared with their earlier starts',
+          )}
+          {toggle(
+            'Temper thin records',
+            useThinModifier,
+            setUseThinModifier,
+            'Mixes the average of a player with 0 or 1 appearance in their role with the typical score for their position',
+          )}
+          {exclusions('starters', excludedStarterPlayers.length, () =>
+            setExcludedStarterPlayers([]),
+          )}
+          {exclusions('subs', excludedSubPlayers.length, () =>
+            setExcludedSubPlayers([]),
+          )}
         </div>
       </div>
       {filterByTeamsheet && clubsWithoutTeamsheet.length > 0 && (
@@ -649,20 +676,9 @@ const TeamBuilder = ({
           Their players are left out of the charts and the solver unless locked.
         </div>
       )}
-      <div>{playersWithPointsAndTeamsheet.length} players</div>
-      <div>
-        <label>
-          Count stats until{` `}
-          <select onChange={(e) => setMaxRound(parseInt(e.target.value))}>
-            <option label={'All'} value={undefined}></option>
-            {TEAMS.map((_, i) => (
-              <option label={`Round ${i + 1}`} value={i + 1}></option>
-            )).toReversed()}
-          </select>
-        </label>
-      </div>
       {!maxRound && (
-        <div className="flex flex-col gap-2">
+        <section id="margins" className="flex scroll-mt-16 flex-col gap-2">
+          <h2 className="text-base font-bold">Match margins</h2>
           <TeamResultsEditor
             matches={roundInfo.journee.matchs}
             teamResultsExpected={teamResultsExpected}
@@ -691,9 +707,11 @@ const TeamBuilder = ({
               <span className="text-red-700 text-sm">{resultsSaveError}</span>
             )}
           </div>
-        </div>
+        </section>
       )}
-      <div>
+      <section id="charts" className="flex scroll-mt-16 flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+        <h2 className="text-base font-bold">Charts</h2>
         <label>
           Min teamsheets per player{` `}
           <input
@@ -722,7 +740,8 @@ const TeamBuilder = ({
           />
         </label>
       </div>
-      <div className={`w-full h-[500px]`}>
+      <h3 className="text-sm font-medium">Starters</h3>
+      <div className="h-[500px] w-full rounded-lg bg-white p-2">
         <Bar
           ref={starterRef}
           onClick={onClickStarterPlayer}
@@ -804,6 +823,7 @@ const TeamBuilder = ({
                 ],
           }}
           options={{
+            maintainAspectRatio: false,
             scales: {
               x: {
                 stacked: true, // Groups the bars together
@@ -813,7 +833,7 @@ const TeamBuilder = ({
               },
             },
             plugins: {
-              legend: { display: false },
+              legend: { display: true },
               tooltip: {
                 callbacks: {
                   title: (items) => {
@@ -852,7 +872,8 @@ const TeamBuilder = ({
           }}
         />
       </div>
-      <div className={`w-full h-[500px]`}>
+      <h3 className="text-sm font-medium">Bench</h3>
+      <div className="h-[500px] w-full rounded-lg bg-white p-2">
         <Bar
           ref={subRef}
           onClick={onClickSubPlayer}
@@ -916,6 +937,7 @@ const TeamBuilder = ({
                 ],
           }}
           options={{
+            maintainAspectRatio: false,
             scales: {
               x: {
                 stacked: true, // Groups the bars together
@@ -925,7 +947,7 @@ const TeamBuilder = ({
               },
             },
             plugins: {
-              legend: { display: false },
+              legend: { display: true },
               tooltip: {
                 callbacks: {
                   title: (items) => {
@@ -964,6 +986,7 @@ const TeamBuilder = ({
           }}
         />
       </div>
+      </section>
       <Shortlists
         players={allPlayersWithPoints}
         availablePlayers={filteredOwner}
@@ -978,6 +1001,7 @@ const TeamBuilder = ({
           })
         }
         checkSupersub={checkSupersub}
+        selectedSupersubId={supersub?.id}
         excludedStarterIds={excludedStarterPlayers}
         excludedSubIds={excludedSubPlayers}
         onSetSupersub={(player) =>
@@ -997,7 +1021,8 @@ const TeamBuilder = ({
           setExcludedSubPlayers((players) => players.concat([player.id]))
         }
       />
-      <div>
+      <section id="squad" className="flex scroll-mt-16 flex-col gap-2">
+        <h2 className="text-base font-bold">Squad</h2>
         <SelectedPlayers
           players={selectedPlayers}
           margins={teamResultsExpected}
@@ -1057,7 +1082,7 @@ const TeamBuilder = ({
             setSearchModal({ visible: true, position: slotIndex });
           }}
         />
-      </div>
+      </section>
       <div>
         <WantedPlayers
           players={allPlayersWithPoints}
@@ -1195,7 +1220,7 @@ const TeamBuilder = ({
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 };
 

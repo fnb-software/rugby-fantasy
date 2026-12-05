@@ -1,6 +1,9 @@
-import { useMemo } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { blendAverage, getTypicalScores } from '../admin/backtest/backtest';
+import TableScroll from '../admin/backtest/TableScroll';
+import MarginBadge from '../MarginBadge';
 import { POSITION_LABELS } from '../statsUtil';
+import LatestGames from './LatestGames';
 import {
   estimatePoints,
   getBaselines,
@@ -8,12 +11,31 @@ import {
   getForm,
   PRIOR_MINUTES,
 } from './shortlist';
-import { SupersubChips, SupersubGuide } from './SupersubChips';
-import { passesAll, type SupersubCheck } from './supersubChecks';
+import { CheckChip, SupersubGuide } from './SupersubChips';
+import {
+  countPasses,
+  orderSupersubs,
+  passesAll,
+  type SupersubCheck,
+  type SupersubOrder,
+} from './supersubChecks';
 
 const SUPERSUB_COUNT = 10;
 const CAPTAIN_COUNT = 5;
 const BLEND_WEIGHT = 3;
+
+const CHECK_COLUMNS: { key: SupersubCheck['key']; label: string }[] = [
+  { key: 'home', label: 'Home' },
+  { key: 'margin', label: 'Margin' },
+  { key: 'rate', label: 'Rate rank' },
+  { key: 'tries', label: 'Tries /80' },
+  { key: 'backRow', label: 'Back row' },
+];
+
+const ORDERS: { key: SupersubOrder; label: string }[] = [
+  { key: 'current', label: 'Current' },
+  { key: 'checklist', label: 'Checklist' },
+];
 
 type Role = 'starter' | 'sub';
 
@@ -24,6 +46,7 @@ const Shortlists = ({
   minutes,
   onMinutes,
   checkSupersub,
+  selectedSupersubId,
   excludedStarterIds,
   excludedSubIds,
   onSetSupersub,
@@ -39,12 +62,14 @@ const Shortlists = ({
   minutes: Record<string, number>;
   onMinutes: (key: string, value: number | undefined) => void;
   checkSupersub: (player: any) => SupersubCheck[];
+  selectedSupersubId?: number;
   excludedStarterIds: number[];
   excludedSubIds: number[];
   onSetSupersub: (player: any) => void;
   onExcludeStarter: (player: any) => void;
   onExcludeSub: (player: any) => void;
 }) => {
+  const [order, setOrder] = useState<SupersubOrder>('current');
   const baselines = useMemo(() => getBaselines(players), [players]);
   const typical = useMemo(
     () => getTypicalScores(players, Infinity),
@@ -88,190 +113,345 @@ const Shortlists = ({
           modifiers +
           thin,
       blended,
-      defaultEstimate: estimate(defaultMinutes),
       estimate: estimate(minutes[`${role}:${p.id}`] ?? defaultMinutes),
     };
   };
 
-  // the first by "current", then anyone further down who passes the checklist
-  const supersubs = availablePlayers
-    .filter((p) => p.isTeamsheetSub && !excludedSubIds.includes(p.id))
-    .map((p) => ({ ...toRow(p, 'sub'), checks: checkSupersub(p) }))
-    .sort((a, b) => b.current - a.current)
-    .filter((row, i) => i < SUPERSUB_COUNT || passesAll(row.checks));
+  const supersubs = orderSupersubs(
+    availablePlayers
+      .filter((p) => p.isTeamsheetSub && !excludedSubIds.includes(p.id))
+      .map((p) => ({ ...toRow(p, 'sub'), checks: checkSupersub(p) })),
+    order,
+    SUPERSUB_COUNT,
+  );
   const captains = availablePlayers
     .filter((p) => p.isTeamsheetStarter && !excludedStarterIds.includes(p.id))
     .map((p) => toRow(p, 'starter'))
     .sort((a, b) => b.current - a.current)
     .slice(0, CAPTAIN_COUNT);
 
-  const tableProps = { margins, minutes, onMinutes };
+  const inputProps = { minutes, onMinutes };
 
   return (
-    <div className="flex flex-col gap-4 text-sm">
-      <p className="max-w-3xl text-gray-600">
-        Scores are before the supersub ×3 or captain ×2. &quot;By rate&quot; is
-        points per minute from starts and bench games (with {PRIOR_MINUTES}{' '}
-        typical minutes mixed in) over the expected minutes, plus team points.
-        It did not pick better than &quot;Current&quot; in backtests,
-        so it no longer orders either list. &quot;Current&quot; and
-        &quot;Blended&quot; only use games in the same role.
-      </p>
-      <SupersubGuide />
-      <Shortlist
-        {...tableProps}
-        title="Supersub (teamsheet bench, ordered by current, plus all who pass the checklist)"
-        role="sub"
-        rows={supersubs}
-        actions={[
-          { label: 'Set', onClick: onSetSupersub },
-          { label: 'Exclude', onClick: onExcludeSub },
-        ]}
-      />
-      <Shortlist
-        {...tableProps}
-        title="Captain (teamsheet starters, ordered by current)"
-        role="starter"
-        rows={captains}
-        actions={[{ label: 'Exclude', onClick: onExcludeStarter }]}
-      />
+    <div className="flex flex-col gap-6 text-xs">
+      <section id="supersub" className="scroll-mt-16">
+        <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+          <h2 className="text-base font-bold">Supersub</h2>
+          <span className="text-slate-500">
+            Teamsheet bench. Scores are before the ×3.
+          </span>
+          <span className="flex items-center gap-1">
+            Order by
+            {ORDERS.map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={order === key}
+                onClick={() => setOrder(key)}
+                className={`rounded px-2 py-0.5 ${
+                  order === key
+                    ? 'bg-slate-700 text-white'
+                    : 'bg-slate-200 hover:bg-slate-300'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </span>
+        </div>
+        <details className="my-2 max-w-3xl text-slate-600">
+          <summary className="cursor-pointer text-blue-700">
+            How to read this
+          </summary>
+          <div className="mt-1 flex flex-col gap-1">
+            <p>
+              The first {SUPERSUB_COUNT} in the chosen order, plus anyone who
+              passes all four main checks (green rows). Back row only breaks
+              ties. &quot;Checklist&quot; order puts the most checks passed
+              first.
+            </p>
+            <p>
+              &quot;By rate&quot; is points per minute from starts and bench
+              games (with {PRIOR_MINUTES} typical minutes mixed in) over the
+              expected minutes, plus team points. It did not pick better than
+              &quot;Current&quot; in backtests, so it does not order the list.
+              &quot;Current&quot; and &quot;Blended&quot; only use games in the
+              same role. In the latest games, grey is a start, amber a bench
+              game, and T counts tries.
+            </p>
+            <SupersubGuide />
+          </div>
+        </details>
+        {supersubs.length === 0 ? (
+          <p>No candidate on the teamsheets.</p>
+        ) : (
+          <TableScroll>
+            <table className="w-full rounded-lg bg-white">
+              <thead className="text-slate-500">
+                <tr className="border-b border-slate-200 align-bottom">
+                  <th className="px-2 py-1 text-left">Player</th>
+                  <th className="px-1" title="Main checks passed, out of four">
+                    Passes
+                  </th>
+                  {CHECK_COLUMNS.map(({ key, label }) => (
+                    <th key={key} className="px-1">
+                      {label}
+                    </th>
+                  ))}
+                  <th className="px-1">Minutes</th>
+                  <th className="px-1 text-left">Latest games</th>
+                  <ScoreHeaders />
+                </tr>
+              </thead>
+              <tbody>
+                {supersubs.map((row) => {
+                  const selected = row.player.id === selectedSupersubId;
+                  const passes = passesAll(row.checks);
+                  return (
+                    <tr
+                      key={row.player.id}
+                      className={`border-b border-slate-100 ${
+                        selected
+                          ? 'bg-amber-50 outline outline-2 -outline-offset-2 outline-amber-400'
+                          : passes
+                          ? 'bg-green-50'
+                          : ''
+                      }`}
+                    >
+                      <PlayerCell player={row.player} />
+                      <td className="px-1 text-center">
+                        <span
+                          className={`rounded px-1.5 py-0.5 font-bold ${
+                            passes
+                              ? 'bg-green-600 text-white'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {countPasses(row.checks)}/4
+                        </span>
+                      </td>
+                      {CHECK_COLUMNS.map(({ key }) => {
+                        const check = row.checks.find((c) => c.key === key)!;
+                        return (
+                          <td key={key} className="px-1 text-center">
+                            <CheckChip check={check} text={check.value} />
+                            {key === 'tries' && <PerEighty form={row.form} />}
+                          </td>
+                        );
+                      })}
+                      <MinutesCell role="sub" row={row} {...inputProps} />
+                      <td className="px-1 py-1">
+                        <LatestGames games={row.form.recent} />
+                      </td>
+                      <ScoreCells row={row}>
+                        <ActionButton
+                          primary
+                          disabled={selected}
+                          onClick={() => onSetSupersub(row.player)}
+                        >
+                          {selected ? 'Selected' : 'Set'}
+                        </ActionButton>
+                        <ActionButton onClick={() => onExcludeSub(row.player)}>
+                          Exclude
+                        </ActionButton>
+                      </ScoreCells>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
+        )}
+      </section>
+
+      <section id="captain" className="scroll-mt-16">
+        <div className="mb-2 flex flex-wrap items-baseline gap-x-4">
+          <h2 className="text-base font-bold">Captain</h2>
+          <span className="text-slate-500">
+            Teamsheet starters, ordered by current. Scores are before the ×2.
+          </span>
+        </div>
+        {captains.length === 0 ? (
+          <p>No candidate on the teamsheets.</p>
+        ) : (
+          <TableScroll>
+            <table className="w-full rounded-lg bg-white">
+              <thead className="text-slate-500">
+                <tr className="border-b border-slate-200 align-bottom">
+                  <th className="px-2 py-1 text-left">Player</th>
+                  <th className="px-1">Margin</th>
+                  <th className="px-1">Per 80</th>
+                  <th className="px-1">Minutes</th>
+                  <th className="px-1 text-left">Latest games</th>
+                  <ScoreHeaders />
+                </tr>
+              </thead>
+              <tbody>
+                {captains.map((row) => (
+                  <tr key={row.player.id} className="border-b border-slate-100">
+                    <PlayerCell player={row.player}>
+                      <ShirtHint player={row.player} />
+                    </PlayerCell>
+                    <td className="px-1 text-center">
+                      <MarginBadge margin={margins[row.player.club]} />
+                    </td>
+                    <td className="px-1 text-center">
+                      <PerEighty form={row.form} />
+                    </td>
+                    <MinutesCell role="starter" row={row} {...inputProps} />
+                    <td className="px-1 py-1">
+                      <LatestGames games={row.form.recent} />
+                    </td>
+                    <ScoreCells row={row}>
+                      <ActionButton
+                        onClick={() => onExcludeStarter(row.player)}
+                      >
+                        Exclude
+                      </ActionButton>
+                    </ScoreCells>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableScroll>
+        )}
+      </section>
     </div>
   );
 };
 
-const Shortlist = ({
-  title,
+const PlayerCell = ({
+  player,
+  children,
+}: {
+  player: any;
+  children?: ReactNode;
+}) => (
+  <td className="whitespace-nowrap px-2 py-1 text-left">
+    <div className="text-sm font-medium">
+      {player.nom}
+      {player.isTeamsheetUncertain ? ' ❓' : ''}
+    </div>
+    <div className="text-slate-500">
+      {player.shirtNumber ? `#${player.shirtNumber} · ` : ''}
+      {POSITION_LABELS[player.position] ?? player.position} · {player.trgclub}
+    </div>
+    {children}
+  </td>
+);
+
+const ShirtHint = ({ player }: { player: any }) =>
+  Math.abs(player.shirtHint) >= 1 ? (
+    <div className="text-green-700">
+      usually #{player.usualShirtNumber}: {player.shirtHint > 0 ? '+' : ''}
+      {player.shirtHint.toFixed(1)}
+      {!player.shirtModifier && ' (hint)'}
+    </div>
+  ) : null;
+
+// What the record is made of
+const PerEighty = ({ form }: { form: ReturnType<typeof getForm> }) => (
+  <div
+    className="whitespace-nowrap text-[10px] text-slate-500"
+    title="Points per 80 minutes: from tries + from everything else"
+  >
+    {form.tryPointsPer80.toFixed(0)} try + {form.otherPer80.toFixed(0)} pts
+  </div>
+);
+
+const MinutesCell = ({
   role,
-  rows,
-  margins,
+  row: { player, count, defaultMinutes },
   minutes,
   onMinutes,
-  actions,
 }: {
-  title: string;
   role: Role;
-  rows: any[];
-  margins: Record<string, number>;
+  row: { player: any; count: number; defaultMinutes: number };
   minutes: Record<string, number>;
   onMinutes: (key: string, value: number | undefined) => void;
-  actions: { label: string; onClick: (player: any) => void }[];
+}) => {
+  const key = `${role}:${player.id}`;
+  return (
+    <td className="px-1 text-center">
+      <input
+        type="number"
+        min={0}
+        max={80}
+        aria-label={`Expected minutes for ${player.nom}`}
+        // applied on leaving the box, so rows don't jump mid-typing
+        key={`${key}:${minutes[key] ?? defaultMinutes}`}
+        defaultValue={minutes[key] ?? defaultMinutes}
+        onBlur={(e) => {
+          const value = parseInt(e.target.value);
+          onMinutes(
+            key,
+            Number.isNaN(value) || value === defaultMinutes ? undefined : value,
+          );
+        }}
+        className="w-12 rounded border border-slate-300 px-1 text-center"
+      />
+      <div className="whitespace-nowrap text-[10px] text-slate-500">
+        {count} game{count === 1 ? '' : 's'}
+      </div>
+    </td>
+  );
+};
+
+const ScoreHeaders = () => (
+  <>
+    <th className="px-1" title="Points per minute over the expected minutes">
+      By rate
+    </th>
+    <th className="px-1" title="The plain projection, which orders the list">
+      Current
+    </th>
+    <th className="px-1" title="Mixed with the typical score for the position">
+      Blended
+    </th>
+    <th></th>
+  </>
+);
+
+const ScoreCells = ({
+  row,
+  children,
+}: {
+  row: { estimate: number; current: number; blended: number };
+  children: ReactNode;
 }) => (
-  <section>
-    <h2 className="font-bold">{title}</h2>
-    {rows.length === 0 && <p>No candidate on the teamsheets.</p>}
-    {rows.length > 0 && (
-      <table className="text-right">
-        <thead>
-          <tr>
-            <th className="text-left">Player</th>
-            {role === 'sub' && <th className="pl-3 text-left">Checklist</th>}
-            <th className="pl-3 text-left">Position</th>
-            <th className="pl-3">Margin</th>
-            <th className="pl-3">Games in role</th>
-            <th className="pl-3">Minutes</th>
-            <th className="pl-3">Try pts /80</th>
-            <th className="pl-3">Other /80</th>
-            <th className="pl-3 text-left">
-              Latest games: round, minutes, points
-            </th>
-            <th className="pl-3">By rate</th>
-            <th className="pl-3">Current</th>
-            <th className="pl-3">Blended</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ player, form, ...row }) => {
-            const key = `${role}:${player.id}`;
-            const margin = margins[player.club];
-            return (
-              <tr key={player.id}>
-                <td className="text-left">
-                  {player.shirtNumber ? `#${player.shirtNumber} ` : ''}
-                  {player.nom} ({player.trgclub})
-                  {player.isTeamsheetUncertain ? ' ❓' : ''}
-                  {role === 'starter' &&
-                    Math.abs(player.shirtHint) >= 1 && (
-                      <span className="ml-1 text-xs text-green-700">
-                        usually #{player.usualShirtNumber}:{' '}
-                        {player.shirtHint > 0 ? '+' : ''}
-                        {player.shirtHint.toFixed(1)}
-                        {!player.shirtModifier && ' (hint)'}
-                      </span>
-                    )}
-                </td>
-                {role === 'sub' && (
-                  <td className="pl-3 text-left">
-                    <SupersubChips checks={row.checks} />
-                  </td>
-                )}
-                <td className="pl-3 text-left">
-                  {POSITION_LABELS[player.position] ?? player.position}
-                </td>
-                <td className="pl-3">
-                  {margin === undefined
-                    ? 'not set'
-                    : `${margin > 0 ? '+' : ''}${margin}`}
-                </td>
-                <td className="pl-3">{row.count}</td>
-                <td className="pl-3">
-                  <input
-                    type="number"
-                    min={0}
-                    max={80}
-                    aria-label={`Expected minutes for ${player.nom}`}
-                    // applied on leaving the box, so rows don't jump mid-typing
-                    key={`${key}:${minutes[key] ?? row.defaultMinutes}`}
-                    defaultValue={minutes[key] ?? row.defaultMinutes}
-                    onBlur={(e) => {
-                      const value = parseInt(e.target.value);
-                      onMinutes(
-                        key,
-                        Number.isNaN(value) || value === row.defaultMinutes
-                          ? undefined
-                          : value,
-                      );
-                    }}
-                    className="border rounded px-1 w-14"
-                  />
-                </td>
-                <td className="pl-3">{form.tryPointsPer80.toFixed(1)}</td>
-                <td className="pl-3">{form.otherPer80.toFixed(1)}</td>
-                <td className="pl-3 text-left">
-                  {form.recent.map((g: any) => (
-                    <span
-                      key={g.round}
-                      title={g.started ? 'Started' : 'Off the bench'}
-                      className={`mr-1 rounded px-1 ${
-                        g.started ? 'bg-slate-200' : 'bg-amber-100'
-                      }`}
-                    >
-                      R{g.round} {g.minutes}&apos; {g.points}
-                      {g.tryPoints ? ` (${g.tryPoints} try)` : ''}
-                    </span>
-                  ))}
-                </td>
-                <td className="pl-3 font-bold">{row.estimate.toFixed(1)}</td>
-                <td className="pl-3">{row.current.toFixed(1)}</td>
-                <td className="pl-3">{row.blended.toFixed(1)}</td>
-                <td className="pl-3 whitespace-nowrap">
-                  {actions.map((action) => (
-                    <button
-                      key={action.label}
-                      onClick={() => action.onClick(player)}
-                      className="ml-1 rounded bg-slate-200 px-2 hover:bg-slate-300"
-                    >
-                      {action.label}
-                    </button>
-                  ))}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    )}
-  </section>
+  <>
+    <td className="px-1 text-right">{row.estimate.toFixed(1)}</td>
+    <td className="px-1 text-right text-sm font-bold">
+      {row.current.toFixed(1)}
+    </td>
+    <td className="px-1 text-right text-slate-500">{row.blended.toFixed(1)}</td>
+    <td className="whitespace-nowrap px-2 text-right">{children}</td>
+  </>
+);
+
+const ActionButton = ({
+  children,
+  onClick,
+  primary,
+  disabled,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  primary?: boolean;
+  disabled?: boolean;
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    disabled={disabled}
+    className={`ml-1 rounded px-2 py-1 ${
+      primary
+        ? 'bg-emerald-600 text-white hover:bg-emerald-700 disabled:bg-amber-500'
+        : 'bg-slate-200 hover:bg-slate-300'
+    }`}
+  >
+    {children}
+  </button>
 );
 
 export default Shortlists;

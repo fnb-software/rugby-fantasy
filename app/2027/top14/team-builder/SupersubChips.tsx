@@ -7,10 +7,10 @@ import {
 
 const STYLES = {
   pass: { icon: '✓', className: 'bg-green-100 text-green-800' },
-  fail: { icon: '✗', className: 'bg-red-100 text-red-800' },
+  fail: { icon: '✗', className: 'bg-red-50 text-red-700' },
   unknown: { icon: '?', className: 'bg-slate-100 text-slate-500' },
 };
-const TIE_BREAK_MISSED = { icon: '–', className: 'bg-slate-100 text-slate-400' };
+const TIE_BREAK_MISSED = { icon: '–', className: 'text-slate-400' };
 
 const TITLES: Record<SupersubCheck['key'], string> = {
   home: 'Plays at home',
@@ -20,26 +20,36 @@ const TITLES: Record<SupersubCheck['key'], string> = {
   backRow: 'Tie-break only',
 };
 
+// One check; `text` is the full label, or just the value in a table column
+export const CheckChip = ({
+  check: { key, status, tieBreak },
+  text,
+}: {
+  check: SupersubCheck;
+  text: string;
+}) => {
+  const { icon, className } =
+    tieBreak && status !== 'pass' ? TIE_BREAK_MISSED : STYLES[status];
+  return (
+    <span
+      title={TITLES[key]}
+      className={`inline-block whitespace-nowrap rounded px-1.5 py-0.5 ${className}`}
+    >
+      {icon} {text}
+    </span>
+  );
+};
+
 export const SupersubChips = ({ checks }: { checks: SupersubCheck[] }) => (
-  <span className="inline-flex gap-1 text-xs">
-    {checks.map(({ key, status, label, tieBreak }) => {
-      const { icon, className } =
-        tieBreak && status !== 'pass' ? TIE_BREAK_MISSED : STYLES[status];
-      return (
-        <span
-          key={key}
-          title={TITLES[key]}
-          className={`whitespace-nowrap rounded px-1.5 py-0.5 ${className}`}
-        >
-          {icon} {label}
-        </span>
-      );
-    })}
+  <span className="inline-flex flex-wrap gap-1 text-xs">
+    {checks.map((check) => (
+      <CheckChip key={check.key} check={check} text={check.label} />
+    ))}
   </span>
 );
 
 export const SupersubGuide = () => (
-  <div className="max-w-3xl text-gray-600">
+  <>
     <p className="font-medium">Supersub checklist</p>
     <ol className="list-decimal pl-5">
       <li>
@@ -66,5 +76,5 @@ export const SupersubGuide = () => (
       From rounds 2–10 only, after trying several traits, so some of it is luck:
       retest later. It does not change the solver.
     </p>
-  </div>
+  </>
 );

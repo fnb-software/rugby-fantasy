@@ -1,14 +1,6 @@
 import { useState } from "react";
-import { getMarginTone, type MarginTone } from "./marginChip";
+import MarginBadge from "./MarginBadge";
 import { SupersubChips } from "./team-builder/SupersubChips";
-
-const MARGIN_CHIPS: Record<MarginTone, { icon: string; className: string }> = {
-  check: { icon: "✅", className: "bg-green-100 text-green-800 font-medium" },
-  ok: { icon: "👍", className: "bg-sky-100 text-sky-800" },
-  danger: { icon: "⚠️", className: "bg-red-100 text-red-800 font-medium" },
-  plain: { icon: "", className: "bg-slate-100 text-slate-600" },
-  unset: { icon: "", className: "bg-slate-100 text-slate-400" },
-};
 
 const getSlotPosition = ({ slotIndex }: { slotIndex: number }) => {
   if (slotIndex < 15) return 15 - slotIndex;
@@ -94,7 +86,7 @@ const SelectedPlayers = ({
   };
 
   return (
-    <div>
+    <div className="w-fit max-w-full overflow-x-auto rounded-lg bg-white p-3 text-sm">
       <div className="flex items-center gap-2">
         <input
           type="number"
@@ -133,7 +125,7 @@ const SelectedPlayers = ({
             }
             setStatus(undefined);
           }}
-          className="px-3 py-2 text-xs font-medium text-slate-700 bg-slate-200 hover:bg-slate-50 rounded-lg transition-colors"
+          className="px-4 py-1.5 text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors disabled:opacity-50"
           disabled={status === "solving"}
         >
           {status === "solving" && (
@@ -151,17 +143,19 @@ const SelectedPlayers = ({
         )}
       </div>
 
-      <table>
-        <thead>
+      <table className="mt-2 [&_td]:py-0.5 [&_tbody_tr]:border-t [&_tbody_tr]:border-slate-100">
+        <thead className="text-xs text-slate-500">
           <tr>
-            <th></th>
-            <th></th>
-            <th></th>
-            <th>Margin</th>
-            <th>Owner</th>
-            <th>Sheets</th>
-            <th>Score</th>
-            <th>Actions</th>
+            <th className="text-left">No</th>
+            <th className="pl-2 text-left">Player</th>
+            <th className="pl-5 text-left">Club</th>
+            <th className="pl-5 text-left">Margin</th>
+            <th className="pl-5 text-left">Owner</th>
+            <th className="pl-7 text-right" title="Starts / bench games">
+              Sheets
+            </th>
+            <th className="pl-5 text-right">Score</th>
+            <th className="pl-5 text-left">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -207,7 +201,7 @@ const SelectedPlayers = ({
           )}
         </div>
       )}
-      <div>
+      <div className="mt-2 text-base font-bold">
         Total:{" "}
         {(
           players
@@ -341,7 +335,7 @@ const Player = ({
     </td>
     <td className="pl-5">{player?.trgclub}</td>
     <td className="pl-5 text-xs">
-      {player && <MarginChip margin={margin} />}
+      {player && <MarginBadge margin={margin} />}
     </td>
     <td className="pl-5 text-xs">
       {player ? (
@@ -364,7 +358,9 @@ const Player = ({
       {player ? `${player.startCount}/${player.subCount}` : ""}
     </td>
     <td className="text-right pl-5">
-      {(getSlotScore({ player, slotIndex }) || 0).toFixed(1)}
+      {player
+        ? (getSlotScore({ player, slotIndex }) || 0).toFixed(1)
+        : "–"}
     </td>
     <td className="pl-5">
       {player ? (
@@ -445,18 +441,5 @@ const Player = ({
     </td>
   </tr>
 );
-
-const MarginChip = ({ margin }: { margin: number | undefined }) => {
-  const { icon, className } = MARGIN_CHIPS[getMarginTone(margin)];
-  return (
-    <span
-      className={`px-1.5 py-0.5 rounded whitespace-nowrap ${className}`}
-      title="Predicted margin for the player's club"
-    >
-      {icon && `${icon} `}
-      {margin === undefined ? "?" : margin > 0 ? `+${margin}` : margin}
-    </span>
-  );
-};
 
 export default SelectedPlayers;
