@@ -24,6 +24,7 @@ import { getEffectiveStarterPoints } from './getEffectiveStarterPoints';
 import { getSolverPool } from './getSolverPool';
 import { projectPlayer } from './projectPlayer';
 import Shortlists from './Shortlists';
+import { getSupersubChecker } from './supersubChecks';
 import { getShirtModifier, type ShirtModel } from './shirtModifier';
 import { getVenueModifier, type VenueModel } from './venueModifier';
 import { getTypicalScores } from '../admin/backtest/backtest';
@@ -156,6 +157,10 @@ const TeamBuilder = ({
     position: any;
   }>({ visible: false, position: null });
   const [searchQuery, setSearchQuery] = useState('');
+  // expected minutes typed in the shortlists, by `role:id`
+  const [shortlistMinutes, setShortlistMinutes] = useState<
+    Record<string, number>
+  >({});
   const [filterByTeamsheet, setFilterByTeamsheet] = useState(true);
   // off: it has not picked better teams in the backtest
   const [useShirtModifier, setUseShirtModifier] = useState(false);
@@ -475,6 +480,13 @@ const TeamBuilder = ({
   const selectedPlayers = selectedPlayerIds.map((id) =>
     id == null ? null : allPlayersWithPoints.find((p) => p.id === id) ?? null,
   );
+
+  const checkSupersub = getSupersubChecker({
+    players: allPlayersWithPoints,
+    margins: teamResultsExpected,
+    minutes: shortlistMinutes,
+  });
+  const supersub = selectedPlayers[15];
 
   const addPlayerToSlots = (
     ids: (number | null)[],
@@ -956,6 +968,16 @@ const TeamBuilder = ({
         players={allPlayersWithPoints}
         availablePlayers={filteredOwner}
         margins={teamResultsExpected}
+        minutes={shortlistMinutes}
+        onMinutes={(key, value) =>
+          setShortlistMinutes((previous) => {
+            const next = { ...previous };
+            if (value === undefined) delete next[key];
+            else next[key] = value;
+            return next;
+          })
+        }
+        checkSupersub={checkSupersub}
         excludedStarterIds={excludedStarterPlayers}
         excludedSubIds={excludedSubPlayers}
         onSetSupersub={(player) =>
@@ -979,6 +1001,7 @@ const TeamBuilder = ({
         <SelectedPlayers
           players={selectedPlayers}
           margins={teamResultsExpected}
+          supersubChecks={supersub ? checkSupersub(supersub) : undefined}
           removePlayer={(player) => {
             setSelectedPlayerIds((ids) =>
               ids.map((id) => (id === player.id ? null : id)),

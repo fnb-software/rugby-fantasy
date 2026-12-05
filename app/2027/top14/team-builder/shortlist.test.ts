@@ -38,11 +38,19 @@ describe("getForm", () => {
   });
 
   it("separates try points from the rest", () => {
-    const { triesPer80, otherPer80 } = getForm(
+    const { tryPointsPer80, otherPer80 } = getForm(
       makePlayer([makeGame(1, { tackles: 10, tries: 1 })]),
       baseline,
     );
-    assert.deepEqual([triesPer80, otherPer80], [15, 10]);
+    assert.deepEqual([tryPointsPer80, otherPer80], [15, 10]);
+  });
+
+  it("counts tries, not their points, for the try rate", () => {
+    const { triesPer80 } = getForm(
+      makePlayer([makeGame(1, { tries: 1, minutes: 40 })]),
+      baseline,
+    );
+    assert.equal(triesPer80, 2);
   });
 
   it("lists the latest games first", () => {

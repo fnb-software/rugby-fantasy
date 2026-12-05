@@ -52,6 +52,25 @@ export const getBaselines = (players: any[]): Record<string, Baseline> => {
   );
 };
 
+// Minutes to expect in a role: the player's own, else typical for the position
+export const getDefaultMinutes = (
+  player: any,
+  role: 'starter' | 'sub',
+  baseline: Baseline,
+): number => {
+  const isSub = role === 'sub';
+  const count = isSub ? player.subCount : player.startCount;
+  return Math.round(
+    count
+      ? isSub
+        ? player.subMinutes
+        : player.starterMinutes
+      : isSub
+      ? baseline.subMinutes
+      : baseline.starterMinutes,
+  );
+};
+
 // How strong a player is per minute, counting starts and bench games alike
 export const getForm = (player: any, baseline: Baseline) => {
   const getPoints = getRoundPlayerOnlyPoints(player);
@@ -63,14 +82,16 @@ export const getForm = (player: any, baseline: Baseline) => {
     started: !!r.titulaire,
     minutes: (r.minutes ?? 0) as number,
     points: getPoints(r) as number,
-    tryPoints: r.stats
-      .filter((s: any) => s.libelle === 'lib_essai')
-      .reduce(
-        (sum: number, s: any) => sum + getMultiplier(s) * (s.total || 0),
-        0,
-      ) as number,
+    tries: getTries(r).reduce(
+      (sum: number, s: any) => sum + (Number(s.total) || 0),
+      0,
+    ) as number,
+    tryPoints: getTries(r).reduce(
+      (sum: number, s: any) => sum + getMultiplier(s) * (s.total || 0),
+      0,
+    ) as number,
   }));
-  const sum = (key: 'minutes' | 'points' | 'tryPoints') =>
+  const sum = (key: 'minutes' | 'points' | 'tries' | 'tryPoints') =>
     games.reduce((total, g) => total + g[key], 0);
   const minutes = sum('minutes');
   const per80 = (points: number) =>
@@ -81,7 +102,9 @@ export const getForm = (player: any, baseline: Baseline) => {
       (sum('points') + baseline.pointsPerMinute * PRIOR_MINUTES) /
       (minutes + PRIOR_MINUTES),
     // raw figures, to see what the player's record is made of
-    triesPer80: per80(sum('tryPoints')),
+    minutes,
+    triesPer80: per80(sum('tries')),
+    tryPointsPer80: per80(sum('tryPoints')),
     otherPer80: per80(sum('points') - sum('tryPoints')),
     recent: games.sort((a, b) => b.round - a.round).slice(0, RECENT_GAMES),
   };
@@ -105,6 +128,9 @@ const getAppearances = (player: any): any[] =>
   (player.stats?.detail ?? []).filter(
     (r: any) => r.titulaire || r.remplacant,
   );
+
+const getTries = (appearance: any): any[] =>
+  appearance.stats.filter((s: any) => s.libelle === 'lib_essai');
 
 const isForward = (position: string) =>
   [

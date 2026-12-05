@@ -1,12 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { blendAverage, getTypicalScores } from '../admin/backtest/backtest';
 import { POSITION_LABELS } from '../statsUtil';
 import {
   estimatePoints,
   getBaselines,
+  getDefaultMinutes,
   getForm,
   PRIOR_MINUTES,
 } from './shortlist';
+import { SupersubChips, SupersubGuide } from './SupersubChips';
+import { passesAll, type SupersubCheck } from './supersubChecks';
 
 const SUPERSUB_COUNT = 10;
 const CAPTAIN_COUNT = 5;
@@ -18,6 +21,9 @@ const Shortlists = ({
   players,
   availablePlayers,
   margins,
+  minutes,
+  onMinutes,
+  checkSupersub,
   excludedStarterIds,
   excludedSubIds,
   onSetSupersub,
@@ -29,13 +35,16 @@ const Shortlists = ({
   // those the owner filter allows
   availablePlayers: any[];
   margins: Record<string, number>;
+  // typed expected minutes, by `role:id`
+  minutes: Record<string, number>;
+  onMinutes: (key: string, value: number | undefined) => void;
+  checkSupersub: (player: any) => SupersubCheck[];
   excludedStarterIds: number[];
   excludedSubIds: number[];
   onSetSupersub: (player: any) => void;
   onExcludeStarter: (player: any) => void;
   onExcludeSub: (player: any) => void;
 }) => {
-  const [minutes, setMinutes] = useState<Record<string, number>>({});
   const baselines = useMemo(() => getBaselines(players), [players]);
   const typical = useMemo(
     () => getTypicalScores(players, Infinity),
@@ -47,15 +56,7 @@ const Shortlists = ({
     const baseline = baselines[p.position];
     const form = getForm(p, baseline);
     const count: number = isSub ? p.subCount : p.startCount;
-    const defaultMinutes = Math.round(
-      count
-        ? isSub
-          ? p.subMinutes
-          : p.starterMinutes
-        : isSub
-        ? baseline.subMinutes
-        : baseline.starterMinutes,
-    );
+    const defaultMinutes = getDefaultMinutes(p, role, baseline);
     // bench players have none
     const modifiers: number = isSub ? 0 : p.shirtModifier + p.venueModifier;
     // already part of "Blended", so only added to "Current"
@@ -92,28 +93,19 @@ const Shortlists = ({
     };
   };
 
+  // the first by "current", then anyone further down who passes the checklist
   const supersubs = availablePlayers
     .filter((p) => p.isTeamsheetSub && !excludedSubIds.includes(p.id))
-    .map((p) => toRow(p, 'sub'))
+    .map((p) => ({ ...toRow(p, 'sub'), checks: checkSupersub(p) }))
     .sort((a, b) => b.current - a.current)
-    .slice(0, SUPERSUB_COUNT);
+    .filter((row, i) => i < SUPERSUB_COUNT || passesAll(row.checks));
   const captains = availablePlayers
     .filter((p) => p.isTeamsheetStarter && !excludedStarterIds.includes(p.id))
     .map((p) => toRow(p, 'starter'))
     .sort((a, b) => b.current - a.current)
     .slice(0, CAPTAIN_COUNT);
 
-  const tableProps = {
-    margins,
-    minutes,
-    onMinutes: (key: string, value: number | undefined) =>
-      setMinutes((previous) => {
-        const next = { ...previous };
-        if (value === undefined) delete next[key];
-        else next[key] = value;
-        return next;
-      }),
-  };
+  const tableProps = { margins, minutes, onMinutes };
 
   return (
     <div className="flex flex-col gap-4 text-sm">
@@ -125,9 +117,10 @@ const Shortlists = ({
         so it no longer orders either list. &quot;Current&quot; and
         &quot;Blended&quot; only use games in the same role.
       </p>
+      <SupersubGuide />
       <Shortlist
         {...tableProps}
-        title="Supersub (teamsheet bench, ordered by current)"
+        title="Supersub (teamsheet bench, ordered by current, plus all who pass the checklist)"
         role="sub"
         rows={supersubs}
         actions={[
@@ -171,11 +164,12 @@ const Shortlist = ({
         <thead>
           <tr>
             <th className="text-left">Player</th>
+            {role === 'sub' && <th className="pl-3 text-left">Checklist</th>}
             <th className="pl-3 text-left">Position</th>
             <th className="pl-3">Margin</th>
             <th className="pl-3">Games in role</th>
             <th className="pl-3">Minutes</th>
-            <th className="pl-3">Tries /80</th>
+            <th className="pl-3">Try pts /80</th>
             <th className="pl-3">Other /80</th>
             <th className="pl-3 text-left">
               Latest games: round, minutes, points
@@ -206,6 +200,11 @@ const Shortlist = ({
                       </span>
                     )}
                 </td>
+                {role === 'sub' && (
+                  <td className="pl-3 text-left">
+                    <SupersubChips checks={row.checks} />
+                  </td>
+                )}
                 <td className="pl-3 text-left">
                   {POSITION_LABELS[player.position] ?? player.position}
                 </td>
@@ -236,7 +235,7 @@ const Shortlist = ({
                     className="border rounded px-1 w-14"
                   />
                 </td>
-                <td className="pl-3">{form.triesPer80.toFixed(1)}</td>
+                <td className="pl-3">{form.tryPointsPer80.toFixed(1)}</td>
                 <td className="pl-3">{form.otherPer80.toFixed(1)}</td>
                 <td className="pl-3 text-left">
                   {form.recent.map((g: any) => (

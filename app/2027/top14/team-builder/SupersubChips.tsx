@@ -1,0 +1,70 @@
+import {
+  MIN_MARGIN,
+  MIN_TRIES_PER_80,
+  TOP_RATE,
+  type SupersubCheck,
+} from './supersubChecks';
+
+const STYLES = {
+  pass: { icon: '✓', className: 'bg-green-100 text-green-800' },
+  fail: { icon: '✗', className: 'bg-red-100 text-red-800' },
+  unknown: { icon: '?', className: 'bg-slate-100 text-slate-500' },
+};
+const TIE_BREAK_MISSED = { icon: '–', className: 'bg-slate-100 text-slate-400' };
+
+const TITLES: Record<SupersubCheck['key'], string> = {
+  home: 'Plays at home',
+  margin: `Predicted margin of ${MIN_MARGIN} or more`,
+  rate: `In the top ${TOP_RATE} of teamsheet bench players by rate`,
+  tries: `${MIN_TRIES_PER_80} tries or more per 80 minutes`,
+  backRow: 'Tie-break only',
+};
+
+export const SupersubChips = ({ checks }: { checks: SupersubCheck[] }) => (
+  <span className="inline-flex gap-1 text-xs">
+    {checks.map(({ key, status, label, tieBreak }) => {
+      const { icon, className } =
+        tieBreak && status !== 'pass' ? TIE_BREAK_MISSED : STYLES[status];
+      return (
+        <span
+          key={key}
+          title={TITLES[key]}
+          className={`whitespace-nowrap rounded px-1.5 py-0.5 ${className}`}
+        >
+          {icon} {label}
+        </span>
+      );
+    })}
+  </span>
+);
+
+export const SupersubGuide = () => (
+  <div className="max-w-3xl text-gray-600">
+    <p className="font-medium">Supersub checklist</p>
+    <ol className="list-decimal pl-5">
+      <li>
+        <strong>Home side, favoured by {MIN_MARGIN} or more.</strong> The top
+        league&apos;s leaders nearly always take a home supersub, from a side
+        favoured by about 14: the bigger the better.
+      </li>
+      <li>
+        <strong>Top {TOP_RATE} by rate.</strong> A filter, not an order: its
+        first choice did no better than &quot;Current&quot;. Among bench players
+        of 10+ favourites, those in the top {TOP_RATE} averaged 46 points as
+        supersub, the others 27.
+      </li>
+      <li>
+        <strong>{MIN_TRIES_PER_80} tries or more per 80 minutes.</strong> 46
+        points against 32.
+      </li>
+      <li>
+        <strong>Back row, when it is close.</strong> 44 points against 32. Usual
+        minutes off the bench and usually starting made no difference.
+      </li>
+    </ol>
+    <p>
+      From rounds 2–10 only, after trying several traits, so some of it is luck:
+      retest later. It does not change the solver.
+    </p>
+  </div>
+);

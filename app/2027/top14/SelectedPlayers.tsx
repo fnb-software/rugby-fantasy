@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { getMarginTone, type MarginTone } from "./marginChip";
+import { SupersubChips } from "./team-builder/SupersubChips";
 
 const MARGIN_CHIPS: Record<MarginTone, { icon: string; className: string }> = {
   check: { icon: "✅", className: "bg-green-100 text-green-800 font-medium" },
@@ -38,6 +39,8 @@ const SelectedPlayers = ({
   players,
   // predicted margin by club name
   margins,
+  // checklist of the player in the supersub slot
+  supersubChecks,
   removePlayer,
   onSolveTeam,
   excludeStarter,
@@ -189,6 +192,21 @@ const SelectedPlayers = ({
           ))}
         </tbody>
       </table>
+      {players[15] && supersubChecks && (
+        <div className="my-2 flex flex-col gap-1 text-sm">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-medium">Supersub: {players[15].nom}</span>
+            <SupersubChips checks={supersubChecks} />
+          </div>
+          {!players[15].isTeamsheetSub && (
+            <span className="text-amber-700">
+              {players[15].isTeamsheetStarter
+                ? "Named as a starter: a starting supersub counts half, not triple."
+                : "Not on a teamsheet bench."}
+            </span>
+          )}
+        </div>
+      )}
       <div>
         Total:{" "}
         {(
