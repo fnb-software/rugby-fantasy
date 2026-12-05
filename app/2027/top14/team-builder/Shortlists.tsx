@@ -95,7 +95,7 @@ const Shortlists = ({
   const supersubs = availablePlayers
     .filter((p) => p.isTeamsheetSub && !excludedSubIds.includes(p.id))
     .map((p) => toRow(p, 'sub'))
-    .sort((a, b) => b.estimate - a.estimate)
+    .sort((a, b) => b.current - a.current)
     .slice(0, SUPERSUB_COUNT);
   const captains = availablePlayers
     .filter((p) => p.isTeamsheetStarter && !excludedStarterIds.includes(p.id))
@@ -121,12 +121,13 @@ const Shortlists = ({
         Scores are before the supersub ×3 or captain ×2. &quot;By rate&quot; is
         points per minute from starts and bench games (with {PRIOR_MINUTES}{' '}
         typical minutes mixed in) over the expected minutes, plus team points.
-        It has not been backtested. &quot;Current&quot; and
+        It did not pick better than &quot;Current&quot; in backtests,
+        so it no longer orders either list. &quot;Current&quot; and
         &quot;Blended&quot; only use games in the same role.
       </p>
       <Shortlist
         {...tableProps}
-        title="Supersub (teamsheet bench, ordered by rate)"
+        title="Supersub (teamsheet bench, ordered by current)"
         role="sub"
         rows={supersubs}
         actions={[

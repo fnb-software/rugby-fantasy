@@ -1,11 +1,9 @@
+'use client';
 import { useMemo } from 'react';
-import { POSITION_LABELS } from '../../statsUtil';
-import type { MyTeams } from '../../myTeam';
 import {
   mean,
   predictRound,
   scoreTeam,
-  getTypicalScores,
   type Margins,
   type Match,
   type Prediction,
@@ -16,22 +14,70 @@ import {
   type PickResult,
   type PickRole,
 } from './picks';
-import { getShirtNumberStats, type Lineups } from './shirtNumbers';
+import type { MyTeams } from '../../myTeam';
+import Explanation from './Explanation';
 import TableScroll from './TableScroll';
 
-// fewer starts than this say nothing
-const MIN_STARTS = 5;
-const BLEND_WEIGHT = 3;
-const COLUMNS: { key: keyof PickResult; label: string }[] = [
+type Column = { key: keyof PickResult; label: string };
+
+const CAPTAIN_COLUMNS: Column[] = [
   { key: 'current', label: 'Current' },
-  { key: 'blended', label: 'Blended' },
-  { key: 'shirt', label: '+ shirt' },
   { key: 'venue', label: '+ home' },
   { key: 'thin', label: '+ thin' },
+  { key: 'shirt', label: '+ shirt' },
+  { key: 'all', label: 'Builder' },
+  { key: 'you', label: 'You' },
+  { key: 'best', label: 'Best' },
+];
+// the home and shirt adjustments only change starters
+const SUPERSUB_COLUMNS: Column[] = [
+  { key: 'current', label: 'Current' },
   { key: 'all', label: 'Builder' },
   { key: 'rate', label: 'By rate' },
   { key: 'you', label: 'You' },
   { key: 'best', label: 'Best' },
+];
+// app and game totals further apart than this mean the weights differ
+const SCORE_TOLERANCE = 0.5;
+
+type RoleSection = {
+  role: PickRole;
+  title: string;
+  // limit every method to the 18 you picked that round
+  fromSquad: boolean;
+  columns: Column[];
+  why: string;
+  read: string[];
+};
+
+const ROLES: RoleSection[] = [
+  {
+    role: 'captain',
+    title: 'Captain, chosen from your 18',
+    fromSquad: true,
+    columns: CAPTAIN_COLUMNS,
+    why: "The captain's points count twice. It is one of the two picks that decide a round, and the one that can be close to safe.",
+    read: [
+      'Each cell is who that method would have picked from your own squad that round, and the points it brought, doubled.',
+      '"You" is your real pick, "Best" the best there was in your squad, so the comparison with you is like for like.',
+      '"Current" is the plain formula; "+ home", "+ thin" and "+ shirt" add one adjustment each; "Builder" is what the team builder does by default (home and thin).',
+      'The safest source of captains is a starter from a side expected to win big.',
+    ],
+  },
+  {
+    role: 'supersub',
+    title: 'Supersub, chosen from everyone',
+    fromSquad: false,
+    columns: SUPERSUB_COLUMNS,
+    why: "A supersub's points count three times if they come off the bench, and half if they start. It is the other deciding pick.",
+    read: [
+      'Each cell is who that method would have picked from every bench player that round, and the points it brought, multiplier included.',
+      'It chooses from everyone because your squad usually holds only one player who comes off the bench, leaving nothing to compare.',
+      'So compare the methods with each other. "You" is your real pick, from a much smaller choice: not like for like.',
+      '"Current" is the plain formula, which orders the supersub shortlist. "Builder" adds the thin-record adjustment (the home and shirt ones only change starters). "By rate" is points per minute over the expected minutes, also shown in the shortlist.',
+      'Bench scores are far less predictable than starters\', so expect big swings between rounds. A big favourite still gives the best odds.',
+    ],
+  },
 ];
 
 export const PicksSections = ({
@@ -61,104 +107,28 @@ export const PicksSections = ({
     () =>
       rounds.flatMap((round) => {
         const margins = savedMargins[String(round)];
+        const mine = myTeams[String(round)];
         if (!margins) return [];
         const matches = fixtures[round] ?? [];
-        const args = { players, matches, round, margins };
+        const current = predictRound({ players, matches, round, margins });
         return [
           {
             round,
-            mine: myTeams[String(round)],
-            current: predictRound(args),
-            blended: predictRound({
-              ...args,
-              blend: {
-                typical: getTypicalScores(players, round),
-                weight: BLEND_WEIGHT,
-              },
-            }),
-            shirt: adjusted[round]?.shirt ?? predictRound(args),
-            venue: adjusted[round]?.venue ?? predictRound(args),
-            thin: adjusted[round]?.thin ?? predictRound(args),
-            all: adjusted[round]?.all ?? predictRound(args),
-            rate: getRateEstimates(args),
+            mine,
+            current,
+            shirt: adjusted[round]?.shirt ?? current,
+            venue: adjusted[round]?.venue ?? current,
+            thin: adjusted[round]?.thin ?? current,
+            all: adjusted[round]?.all ?? current,
+            rate: getRateEstimates({ players, matches, round, margins }),
           },
         ];
       }),
     [players, rounds, fixtures, savedMargins, myTeams, adjusted],
   );
 
-  const table = (role: PickRole, fromSquad: boolean) => {
-    const results = perRound.flatMap(({ round, mine, ...predictions }) => {
-      if (fromSquad && !mine) return [];
-      return [
-        {
-          round,
-          result: comparePicks({
-            role,
-            ...predictions,
-            yourId:
-              role === 'captain' ? mine?.captainId : mine?.teamIds[15],
-            squad: fromSquad ? mine!.teamIds : undefined,
-          }),
-        },
-      ];
-    });
-    const title = `${role === 'captain' ? 'Captain' : 'Supersub'}, ${
-      fromSquad ? 'chosen from your 18' : 'chosen from everyone'
-    }`;
-    // average only rounds where every column has a pick, to compare like with like
-    const complete = results.filter(({ result }) =>
-      COLUMNS.every(({ key }) => result[key]),
-    );
-    return (
-      <section key={title}>
-        <h2 className="font-bold">{title}</h2>
-        <TableScroll>
-          <table className="text-right">
-            <thead>
-              <tr>
-                <th className="text-left">Round</th>
-                {COLUMNS.map(({ key, label }) => (
-                  <th key={key} className="pl-4">
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {results.map(({ round, result }) => (
-                <tr key={round}>
-                  <td className="text-left">{round}</td>
-                  {COLUMNS.map(({ key }) => {
-                    const pick = result[key];
-                    return (
-                      <td key={key} className="pl-4">
-                        {pick
-                          ? `${names.get(pick.id) ?? pick.id} ${pick.points.toFixed(0)}`
-                          : '-'}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-              <tr className="font-bold">
-                <td className="text-left">Average ({complete.length} rounds)</td>
-                {COLUMNS.map(({ key }) => (
-                  <td key={key} className="pl-4">
-                    {mean(
-                      complete.map(({ result }) => result[key]!.points),
-                    )?.toFixed(1) ?? '-'}
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </TableScroll>
-      </section>
-    );
-  };
-
-  const teams = rounds.flatMap((round) => {
+  // rounds where the app's weights do not reproduce the game's total
+  const mismatched = rounds.flatMap((round) => {
     const mine = myTeams[String(round)];
     if (!mine) return [];
     const predictions = predictRound({
@@ -167,121 +137,115 @@ export const PicksSections = ({
       round,
       margins: {},
     });
-    return [{ round, mine, score: scoreTeam({ ...mine, predictions }) }];
+    const score = scoreTeam({ ...mine, predictions });
+    return Math.abs(score - mine.gamePoints) > SCORE_TOLERANCE
+      ? [`round ${round}: ${score.toFixed(1)} here, ${mine.gamePoints.toFixed(1)} in the game`]
+      : [];
   });
 
-  return (
-    <>
-      <section>
-        <h2 className="font-bold">Your real teams</h2>
-        {teams.length === 0 && (
-          <p>No saved teams. Use "Save my picks" in the extension.</p>
-        )}
-        {teams.length > 0 && (
-          <>
-            <p className="text-gray-600">
-              The two columns should agree. If not, the app weighs slots
-              differently from the game.
-            </p>
-            <TableScroll>
-              <table className="text-right">
-                <thead>
-                  <tr>
-                    <th className="text-left">Round</th>
-                    <th className="pl-4">App scoring</th>
-                    <th className="pl-4">Game total</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {teams.map(({ round, mine, score }) => (
-                    <tr key={round}>
-                      <td className="text-left">{round}</td>
-                      <td>{score.toFixed(1)}</td>
-                      <td>{mine.gamePoints.toFixed(1)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableScroll>
-          </>
-        )}
-      </section>
-      <p className="max-w-2xl text-gray-600">
-        Captain and supersub points include the ×2, ×3 or ×0.5. Methods use
-        your saved margins and know who started. &quot;From your 18&quot; is the
-        fair comparison with you: &quot;everyone&quot; ignores who you could
-        own.
-      </p>
-      {(['captain', 'supersub'] as const).flatMap((role) => [
-        table(role, true),
-        table(role, false),
-      ])}
-    </>
-  );
-};
-
-export const ShirtNumberSection = ({
-  players,
-  lineups,
-}: {
-  players: any[];
-  lineups: Lineups;
-}) => {
-  const { rows, unmatched } = useMemo(
-    () => getShirtNumberStats(players, lineups),
-    [players, lineups],
-  );
-  return (
-    <section>
-      <h2 className="font-bold">Shirt number effect (starts only)</h2>
-      {rows.length === 0 && <p>No lineups. Run npm run update:lineups.</p>}
-      {rows.length > 0 && (
-        <>
-          <p className="max-w-2xl text-gray-600">
-            Individual points per 80 minutes by registered position and shirt
-            worn, with {MIN_STARTS}+ starts. &quot;Same players&quot; compares
-            with what those players did under other numbers, so it isn&apos;t
-            just better players wearing a number. {unmatched} starts could not be matched to
-            a lineup.
+  const table = ({
+    role,
+    title,
+    fromSquad,
+    columns,
+    why,
+    read,
+  }: RoleSection) => {
+    const results = perRound.flatMap(({ round, mine, ...predictions }) => {
+      if (fromSquad && !mine) return [];
+      return [
+        {
+          round,
+          result: comparePicks({
+            role,
+            ...predictions,
+            yourId: role === 'captain' ? mine?.captainId : mine?.teamIds[15],
+            squad: fromSquad ? mine!.teamIds : undefined,
+          }),
+        },
+      ];
+    });
+    // average only rounds where every column has a pick, to compare like with like
+    const complete = results.filter(({ result }) =>
+      columns.every(({ key }) => result[key]),
+    );
+    return (
+      <section key={role} className="flex flex-col gap-2">
+        <h2 className="font-bold">{title}</h2>
+        <Explanation
+          why={why}
+          read={[
+            ...read,
+            'Methods know who started and use your saved margins. Compare the averages in the bottom line.',
+            'A method is only ahead if it wins over many rounds: one big score can carry an average.',
+          ]}
+        />
+        {results.length === 0 && (
+          <p>
+            {fromSquad
+              ? 'No saved teams. Use "Save my picks" in the extension.'
+              : 'No round with saved margins.'}
           </p>
+        )}
+        {results.length > 0 && (
           <TableScroll>
             <table className="text-right">
               <thead>
                 <tr>
-                  <th className="text-left">Position</th>
-                  <th className="pl-4">Shirt</th>
-                  <th className="pl-4">Starts</th>
-                  <th className="pl-4">Players</th>
-                  <th className="pl-4">Points /80</th>
-                  <th className="pl-4">Same players</th>
-                  <th className="pl-4">Their starts</th>
+                  <th className="text-left">Round</th>
+                  {columns.map(({ key, label }) => (
+                    <th key={key} className="pl-4">
+                      {label}
+                    </th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {rows
-                  .filter((r) => r.starts >= MIN_STARTS)
-                  .map((r) => (
-                    <tr key={`${r.position}:${r.number}`}>
-                      <td className="text-left">
-                        {POSITION_LABELS[r.position] ?? r.position}
-                      </td>
-                      <td>{r.number}</td>
-                      <td>{r.starts}</td>
-                      <td>{r.players}</td>
-                      <td>{r.per80.toFixed(1)}</td>
-                      <td>
-                        {r.versusOwn === null
-                          ? '-'
-                          : `${r.versusOwn > 0 ? '+' : ''}${r.versusOwn.toFixed(1)}`}
-                      </td>
-                      <td>{r.versusOwnStarts}</td>
-                    </tr>
+                {results.map(({ round, result }) => (
+                  <tr key={round}>
+                    <td className="text-left">{round}</td>
+                    {columns.map(({ key }) => {
+                      const pick = result[key];
+                      return (
+                        <td key={key} className="pl-4">
+                          {pick
+                            ? `${names.get(pick.id) ?? pick.id} ${pick.points.toFixed(0)}`
+                            : '-'}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+                <tr className="font-bold">
+                  <td className="text-left">
+                    Average ({complete.length} rounds)
+                  </td>
+                  {columns.map(({ key }) => (
+                    <td key={key} className="pl-4">
+                      {mean(
+                        complete.map(({ result }) => result[key]!.points),
+                      )?.toFixed(1) ?? '-'}
+                    </td>
                   ))}
+                </tr>
               </tbody>
             </table>
           </TableScroll>
-        </>
+        )}
+      </section>
+    );
+  };
+
+  return (
+    <>
+      {mismatched.length > 0 && (
+        <p role="alert" className="max-w-2xl text-red-700">
+          The app does not score your real team as the game does (
+          {mismatched.join('; ')}). Refresh the players and save your picks
+          again; if it remains, the slot weights are wrong.
+        </p>
       )}
-    </section>
+      {ROLES.map(table)}
+    </>
   );
 };

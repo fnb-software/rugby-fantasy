@@ -1,17 +1,15 @@
-// How good the predicted margins are, next to two sources that need no typing.
+// How good the predicted margins are, next to sources that need no typing.
 // Margins here are from the home side's point of view unless keyed by club.
 import type { Margins, Match } from './backtest';
 
 export type Fixtures = Record<number, Match[]>;
 
-// a club's rating is mixed with this many matches of "average team"
-const RATING_PRIOR_MATCHES = 3;
-const FIT_ITERATIONS = 100;
+// the win that fills a squad with points
+export const BIG_WIN = 10;
 
 export type MarginCall = {
   round: number;
   yours: number;
-  rating: number;
   homeAverage: number;
   // null when no bookmaker odds are saved for the fixture
   book: number | null;
@@ -34,7 +32,6 @@ export const getMarginCalls = (
     const saved = savedMargins[key];
     const history = getResults(fixtures, round);
     if (!saved || !history.length) return [];
-    const rating = getRatingMargins(fixtures, round);
     const homeAverage = getUsualHomeMargin(fixtures, round)!;
     return matches.flatMap((m) => {
       const actual = getMargin(m);
@@ -44,7 +41,6 @@ export const getMarginCalls = (
         {
           round,
           yours,
-          rating: rating[m.clubdom] ?? homeAverage,
           homeAverage,
           book: bookMargins[key]?.[m.clubdom] ?? null,
           price: priceMargins[key]?.[m.clubdom] ?? null,
@@ -63,47 +59,6 @@ export const getUsualHomeMargin = (
   return results.length
     ? results.reduce((sum, r) => sum + r.margin, 0) / results.length
     : null;
-};
-
-// Each club's margin in `round` from team strengths fitted on earlier results:
-// margin = home advantage + home rating - away rating
-export const getRatingMargins = (
-  fixtures: Fixtures,
-  round: number,
-): Margins => {
-  const results = getResults(fixtures, round);
-  const ratings: Record<string, number> = {};
-  const rating = (club: string) => ratings[club] ?? 0;
-  let homeAdvantage = 0;
-  for (let i = 0; i < FIT_ITERATIONS && results.length; i++) {
-    homeAdvantage =
-      results.reduce(
-        (sum, r) => sum + r.margin - rating(r.home) + rating(r.away),
-        0,
-      ) / results.length;
-    const totals: Record<string, { sum: number; count: number }> = {};
-    const add = (club: string, value: number) => {
-      const t = (totals[club] ??= { sum: 0, count: 0 });
-      t.sum += value;
-      t.count += 1;
-    };
-    for (const r of results) {
-      add(r.home, r.margin - homeAdvantage + rating(r.away));
-      add(r.away, homeAdvantage + rating(r.home) - r.margin);
-    }
-    for (const [club, t] of Object.entries(totals)) {
-      ratings[club] = t.sum / (t.count + RATING_PRIOR_MATCHES);
-    }
-  }
-  return Object.fromEntries(
-    (fixtures[round] ?? []).flatMap((m) => {
-      const margin = homeAdvantage + rating(m.clubdom) - rating(m.clubext);
-      return [
-        [m.clubdom, margin],
-        [m.clubext, -margin],
-      ];
-    }),
-  );
 };
 
 // A draw only counts as right when a draw was predicted
@@ -125,6 +80,23 @@ export const summarizeMargins = (
     predicted: average((p) => p.predicted),
     actual: average((p) => p.actual),
     homeWon: average((p) => Number(p.actual > 0)),
+  };
+};
+
+// Calls of at least `threshold` points for either side: how often that side
+// won, and won by BIG_WIN or more
+export const summarizeBigMargins = (
+  pairs: { predicted: number; actual: number }[],
+  threshold: number,
+) => {
+  const margins = pairs
+    .filter((p) => Math.abs(p.predicted) >= threshold)
+    // from the point of view of the side expected to win
+    .map((p) => Math.sign(p.predicted) * p.actual);
+  return {
+    matches: margins.length,
+    won: margins.filter((m) => m > 0).length,
+    wonBig: margins.filter((m) => m >= BIG_WIN).length,
   };
 };
 

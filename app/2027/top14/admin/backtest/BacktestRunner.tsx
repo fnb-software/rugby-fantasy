@@ -5,12 +5,8 @@ import getDznFromStats from '../../../../../2027/top14/minizinc/getDznFromStats'
 import { solve } from '../../solve';
 import { getSolverPool } from '../../team-builder/getSolverPool';
 import {
-  APPEARANCE_BUCKETS,
   applyMinAppearances,
-  getActualMargins,
-  getPredictionErrors,
   getTestableRounds,
-  getTopPredictions,
   getTypicalScores,
   mean,
   predictRound,
@@ -22,8 +18,8 @@ import {
 } from './backtest';
 import { formatReport } from './formatReport';
 import { MarginsSections } from './MarginsSections';
-import { getMarginCalls } from './margins';
-import { PicksSections, ShirtNumberSection } from './PicksSections';
+import { getMarginCalls, getUsualHomeMargin } from './margins';
+import { PicksSections } from './PicksSections';
 import { getShirtStarts, type Lineups } from './shirtNumbers';
 import {
   getShirtModel,
@@ -35,31 +31,33 @@ import {
 } from '../../team-builder/venueModifier';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { MyTeams } from '../../myTeam';
+import Explanation from './Explanation';
 import TableScroll from './TableScroll';
 
-type Mode = 'none' | 'saved' | 'actual';
-type Method = 'current' | 'blended' | 'shirt' | 'venue' | 'thin' | 'all';
+// whose margins the teams are solved with
+type Mode = 'saved' | 'book';
+type Method = 'current' | 'shirt' | 'venue' | 'thin' | 'all';
+type TeamKey = `${Method}:${Mode}`;
 
 const MODES: { mode: Mode; label: string }[] = [
-  { mode: 'none', label: 'No margins' },
-  { mode: 'saved', label: 'Your margins' },
-  { mode: 'actual', label: 'Actual results' },
+  { mode: 'saved', label: 'Yours' },
+  { mode: 'book', label: 'Bookmakers' },
 ];
 const METHODS: { method: Method; label: string }[] = [
   { method: 'current', label: 'Current' },
-  { method: 'blended', label: 'Blended' },
-  { method: 'shirt', label: 'Current + shirt' },
   { method: 'venue', label: 'Current + home' },
   { method: 'thin', label: 'Current + thin' },
+  { method: 'shirt', label: 'Current + shirt' },
   // what the team builder does by default: home and thin, no shirt
   { method: 'all', label: 'Team builder' },
 ];
-// per round
-const TOP = { starters: 30, subs: 10 };
+const TEAM_KEYS = METHODS.flatMap(({ method }) =>
+  MODES.map(({ mode }): TeamKey => `${method}:${mode}`),
+);
 
 type TeamScores = {
   round: number;
-  teams: Partial<Record<`${Method}:${Mode}`, number>>;
+  teams: Partial<Record<TeamKey, number>>;
   best?: number;
   error?: string;
 };
@@ -82,9 +80,8 @@ const BacktestRunner = ({
   priceMargins?: Record<string, Margins>;
 }) => {
   const [minAppearances, setMinAppearances] = useState(0);
-  const [blendWeight, setBlendWeight] = useState(3);
   const [scores, setScores] = useState<TeamScores[]>([]);
-  const [scoredWith, setScoredWith] = useState({ min: 0, weight: 3 });
+  const [scoredWith, setScoredWith] = useState(0);
   const [fromRound, setFromRound] = useState(2);
   const [running, setRunning] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
@@ -101,9 +98,12 @@ const BacktestRunner = ({
       getTestableRounds(players).map((round) => {
         const matches = fixtures[round] ?? [];
         const margins: Record<Mode, Margins | null> = {
-          none: {},
           saved: savedMargins[String(round)] ?? null,
-          actual: matches.length ? getActualMargins(matches) : null,
+          book: toClubMargins(
+            matches,
+            bookMargins[String(round)],
+            getUsualHomeMargin(fixtures, round) ?? 0,
+          ),
         };
         const typical = getTypicalScores(players, round);
         // fitted on earlier rounds, applied to the numbers worn in this one
@@ -132,7 +132,6 @@ const BacktestRunner = ({
           getVenueModifier({ model: venueModel, playerId: p.id, ...fixture });
         const adjustments = {
           current: undefined,
-          blended: undefined,
           shirt: shirtAdjustment,
           venue: venueAdjustment,
           thin: undefined,
@@ -151,9 +150,7 @@ const BacktestRunner = ({
                     round,
                     margins: m,
                     blend:
-                      method === 'blended'
-                        ? { typical, weight: blendWeight }
-                        : method === 'thin' || method === 'all'
+                      method === 'thin' || method === 'all'
                         ? {
                             typical,
                             weight: THIN_WEIGHT,
@@ -167,15 +164,16 @@ const BacktestRunner = ({
           ) as Record<Mode, Prediction[] | null>;
         return {
           round,
+          // results don't depend on margins, so none are needed here
+          everyone: predictRound({ players, matches, round, margins: {} }),
           current: predict('current'),
-          blended: predict('blended'),
           shirt: predict('shirt'),
           venue: predict('venue'),
           thin: predict('thin'),
           all: predict('all'),
         };
       }),
-    [players, fixtures, savedMargins, blendWeight, shirtStarts],
+    [players, fixtures, savedMargins, bookMargins, shirtStarts],
   );
 
   // a round needs at least as much history as the minimum asks for
@@ -209,13 +207,14 @@ const BacktestRunner = ({
   const run = async () => {
     setRunning(true);
     setScores([]);
-    setScoredWith({ min: minAppearances, weight: blendWeight });
+    setScoredWith(minAppearances);
     for (const t of scoredRounds) {
       const result: TeamScores = { round: t.round, teams: {} };
       try {
-        // results don't depend on margins, so any predictions do here
-        const everyone = t.current.none!;
-        result.best = await solveAndScore(withHindsight(everyone), everyone);
+        result.best = await solveAndScore(
+          withHindsight(t.everyone),
+          t.everyone,
+        );
         for (const { method } of METHODS) {
           for (const { mode } of MODES) {
             const predictions = t[method][mode];
@@ -249,11 +248,9 @@ const BacktestRunner = ({
         ),
       }),
     );
-    const notes = [`Error tables: blend ${blendWeight}.`];
+    const notes: string[] = [];
     if (scores.length) {
-      notes.push(
-        `Team scores: min appearances ${scoredWith.min}, blend ${scoredWith.weight}.`,
-      );
+      notes.push(`Team scores: min appearances ${scoredWith}.`);
     }
     if (running) {
       notes.push('Team scores are incomplete: the run had not finished.');
@@ -268,19 +265,26 @@ const BacktestRunner = ({
   };
 
   const missingSaved = tested.filter((t) => !t.current.saved);
-  const missingActual = tested.filter((t) => !t.current.actual);
+  const missingBook = tested.filter((t) => !t.current.book);
   const roundList = (list: { round: number }[]) =>
     list.map((t) => t.round).join(', ');
 
-  // average share of the best possible score, over the rounds a column covers
-  const averageShare = (key: `${Method}:${Mode}`) => {
-    const share = mean(
-      scores.flatMap((s) =>
-        s.teams[key] !== undefined && s.best ? [s.teams[key]! / s.best] : [],
+  // averages use the rounds every column has, so they compare like with like
+  const filled = TEAM_KEYS.filter((key) =>
+    scores.some((s) => s.teams[key] !== undefined),
+  );
+  const comparable = scores.filter(
+    (s) => s.best && filled.every((key) => s.teams[key] !== undefined),
+  );
+  const averageShare = (points: (s: TeamScores) => number | undefined) =>
+    percent(
+      mean(
+        comparable.flatMap((s) => {
+          const value = points(s);
+          return value === undefined ? [] : [value / s.best!];
+        }),
       ),
     );
-    return percent(share);
-  };
 
   return (
     <div
@@ -290,6 +294,26 @@ const BacktestRunner = ({
       className="w-[calc(100vw-4rem)] lg:w-[calc(100vw-13rem)] p-6 flex flex-col gap-6 text-sm"
     >
       <h1 className="text-xl font-bold">Backtest</h1>
+      <div className="max-w-2xl flex flex-col gap-2">
+        <p>
+          This page replays past rounds, predicting each one from earlier rounds
+          only, to see what would have worked. Use it to decide what to trust
+          when picking: whose margins, which adjustments, which captain and
+          supersub method.
+        </p>
+        <p className="text-gray-600">
+          Read it from top to bottom: margins first, since they matter most,
+          then the two deciding picks, then whole teams. Early in a season
+          there are few rounds, so treat small differences as luck and look
+          again after more rounds.
+        </p>
+        <p className="text-gray-600">
+          Limits: who started or came off the bench stands in for the
+          teamsheet, and there is no budget or ownership restriction when
+          solving. Refresh with &quot;All players&quot; first, or stale players
+          skew the result.
+        </p>
+      </div>
       <div className="flex items-center gap-2">
         <button
           onClick={copyResults}
@@ -299,17 +323,6 @@ const BacktestRunner = ({
         </button>
         <span role="status">{copyStatus}</span>
       </div>
-      <div className="max-w-2xl flex flex-col gap-2">
-        <p>
-          Each round is predicted from earlier rounds only, and solved with the
-          team builder&apos;s solver model.
-        </p>
-        <p className="text-gray-600">
-          Limits: who started or came off the bench stands in for the
-          teamsheet, and there is no budget or ownership restriction. Refresh
-          with &quot;All players&quot; first, or stale players skew the result.
-        </p>
-      </div>
 
       {tested.length === 0 && <p>No round to test yet.</p>}
       {missingSaved.length > 0 && (
@@ -317,35 +330,12 @@ const BacktestRunner = ({
           No saved margins for round {roundList(missingSaved)}.
         </p>
       )}
-      {missingActual.length > 0 && (
+      {missingBook.length > 0 && (
         <p className="text-amber-800">
-          No actual results for round {roundList(missingActual)}. Update
-          rounds.js (npm run update:rounds) and redeploy.
+          No bookmaker odds for round {roundList(missingBook)}. Fetch them on
+          the admin page.
         </p>
       )}
-
-      <div className="max-w-2xl flex flex-col gap-2">
-        <label>
-          Blend: typical score counts as{' '}
-          <input
-            type="number"
-            min={0}
-            value={blendWeight}
-            disabled={running}
-            onChange={(e) =>
-              setBlendWeight(Math.max(0, parseFloat(e.target.value) || 0))
-            }
-            className="border rounded px-2 py-1 w-16"
-          />{' '}
-          matches
-        </label>
-        <p className="text-gray-600">
-          &quot;Current&quot; is the team builder&apos;s formula.
-          &quot;Blended&quot; mixes each player&apos;s individual average with
-          the typical score for their position and role in earlier rounds. &quot;No
-          margins&quot; treats every match as a draw.
-        </p>
-      </div>
 
       <MarginsSections
         calls={getMarginCalls(
@@ -354,19 +344,6 @@ const BacktestRunner = ({
           bookMargins,
           priceMargins,
         )}
-      />
-
-      <ErrorTable
-        title="Player prediction error"
-        description="Actual is the average points scored. Error is the average miss. Bias above 0 means predictions are too high."
-        tested={tested}
-        select={(predictions) => predictions}
-      />
-      <ErrorTable
-        title="Top predictions only"
-        description={`The ${TOP.starters} highest predicted starters and ${TOP.subs} highest predicted subs of each round. Each method picks its own players, so compare Actual: higher means better picks.`}
-        tested={tested}
-        select={(predictions) => getTopPredictions(predictions, TOP)}
       />
 
       <PicksSections
@@ -388,10 +365,18 @@ const BacktestRunner = ({
         )}
       />
 
-      <ShirtNumberSection players={players} lineups={lineups} />
-
       <section className="flex flex-col gap-2 items-start">
         <h2 className="font-bold">Solver team score</h2>
+        <Explanation
+          why="The test that counts: what the team the solver picks would really have scored. It shows whether an adjustment, or a source of margins, gets you more points."
+          read={[
+            'Each cell is the real score of the team solved for that round with that method, under your margins or the bookmakers\'.',
+            '"Best possible" knows the results, so no method can reach it. "Your team" is what you scored in the game.',
+            'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',
+            'Where one match of a round has no bookmaker odds, it takes the usual home margin.',
+            'A few points of share over a handful of rounds is noise. Recheck the adjustments after 4 or 5 more rounds.',
+          ]}
+        />
         <label>
           Min earlier appearances (0 = what the team builder does){' '}
           <input
@@ -412,9 +397,9 @@ const BacktestRunner = ({
             className="border rounded px-2 py-1 w-16"
           />
         </label>
-        <p className="text-gray-600">
+        <p className="max-w-2xl text-gray-600">
           To compare two settings, start both from the same round. Each round
-          needs up to 19 solves, so this takes a while.
+          needs up to {TEAM_KEYS.length + 1} solves, so this takes a while.
         </p>
         <button
           onClick={run}
@@ -458,37 +443,24 @@ const BacktestRunner = ({
                     <td className="text-left">
                       {s.round} {s.error}
                     </td>
-                    {METHODS.flatMap(({ method }) =>
-                      MODES.map(({ mode }) => (
-                        <td key={`${method}:${mode}`}>
-                          {format(s.teams[`${method}:${mode}`])}
-                        </td>
-                      )),
-                    )}
+                    {TEAM_KEYS.map((key) => (
+                      <td key={key}>{format(s.teams[key])}</td>
+                    ))}
                     <td>{format(s.best)}</td>
                     <td>{format(myTeams[String(s.round)]?.gamePoints)}</td>
                   </tr>
                 ))}
                 <tr className="font-bold">
-                  <td className="text-left">Average share of best</td>
-                  {METHODS.flatMap(({ method }) =>
-                    MODES.map(({ mode }) => (
-                      <td key={`${method}:${mode}`}>
-                        {averageShare(`${method}:${mode}`)}
-                      </td>
-                    )),
-                  )}
+                  <td className="text-left">
+                    Average share of best ({comparable.length} rounds)
+                  </td>
+                  {TEAM_KEYS.map((key) => (
+                    <td key={key}>{averageShare((s) => s.teams[key])}</td>
+                  ))}
                   <td></td>
                   <td>
-                    {percent(
-                      mean(
-                        scores.flatMap((s) => {
-                          const mine = myTeams[String(s.round)];
-                          return mine && s.best
-                            ? [mine.gamePoints / s.best]
-                            : [];
-                        }),
-                      ),
+                    {averageShare(
+                      (s) => myTeams[String(s.round)]?.gamePoints,
                     )}
                   </td>
                 </tr>
@@ -498,7 +470,7 @@ const BacktestRunner = ({
         )}
         {scores.length > 0 && (
           <p className="text-gray-600">
-            Run with min appearances {scoredWith.min}, blend {scoredWith.weight}.
+            Run with min appearances {scoredWith}.
           </p>
         )}
       </section>
@@ -506,76 +478,26 @@ const BacktestRunner = ({
   );
 };
 
-const ErrorTable = ({
-  title,
-  description,
-  tested,
-  select,
-}: {
-  title: string;
-  description: string;
-  tested: Record<Method, Record<Mode, Prediction[] | null>>[];
-  // applied to each round separately
-  select: (predictions: Prediction[]) => Prediction[];
-}) => (
-  <section className="flex flex-col gap-2">
-    <h2 className="font-bold">{title}</h2>
-    <p className="text-gray-600 max-w-2xl">{description}</p>
-    <TableScroll>
-      <table className="text-right">
-        <thead>
-          <tr>
-            <th></th>
-            <th></th>
-            {METHODS.map(({ method, label }) => (
-              <th key={method} colSpan={4} className="px-4">
-                {label}
-              </th>
-            ))}
-          </tr>
-          <tr>
-            <th className="pr-4 text-left">Margins</th>
-            <th className="pr-4 text-left">Earlier appearances</th>
-            {METHODS.flatMap(({ method }) =>
-              ['Players', 'Actual', 'Error', 'Bias'].map((heading) => (
-                <th key={`${method}-${heading}`} className="pl-4">
-                  {heading}
-                </th>
-              )),
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {MODES.flatMap(({ mode, label }) => {
-            const errors = METHODS.map(({ method }) =>
-              getPredictionErrors(
-                tested.flatMap((t) => {
-                  const predictions = t[method][mode];
-                  return predictions ? select(predictions) : [];
-                }),
-              ),
-            );
-            return APPEARANCE_BUCKETS.map((bucket) => (
-              <tr key={`${mode}-${bucket}`}>
-                <td className="pr-4 text-left">{label}</td>
-                <td className="pr-4 text-left">{bucket}</td>
-                {errors.flatMap((byBucket, i) => {
-                  const stats = byBucket[bucket];
-                  return [
-                    <td key={`${i}-n`}>{stats.count}</td>,
-                    <td key={`${i}-actual`}>{format(stats.actual)}</td>,
-                    <td key={`${i}-error`}>{format(stats.meanError)}</td>,
-                    <td key={`${i}-bias`}>{format(stats.bias)}</td>,
-                  ];
-                })}
-              </tr>
-            ));
-          })}
-        </tbody>
-      </table>
-    </TableScroll>
-  </section>
-);
+// --- helpers ---
+
+// Bookmaker margins by club, from margins keyed by home club. A fixture without
+// odds takes the usual home margin; a round without any gives null.
+const toClubMargins = (
+  matches: Match[],
+  byHomeClub: Margins | undefined,
+  fallback: number,
+): Margins | null => {
+  if (!byHomeClub || !Object.keys(byHomeClub).length) return null;
+  return Object.fromEntries(
+    matches.flatMap((m) => {
+      const margin = byHomeClub[m.clubdom] ?? fallback;
+      return [
+        [m.clubdom, margin],
+        [m.clubext, -margin],
+      ];
+    }),
+  );
+};
 
 const percent = (share: number | null) =>
   share === null ? '-' : `${(share * 100).toFixed(0)}%`;

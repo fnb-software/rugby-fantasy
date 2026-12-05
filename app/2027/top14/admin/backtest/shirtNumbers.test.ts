@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { getShirtNumberStats, mergeLineups } from "./shirtNumbers";
+import { getShirtStarts, mergeLineups } from "./shirtNumbers";
 
 const game = (numero: number, tackles: number) => ({
   numero,
@@ -28,29 +28,19 @@ const lineups = {
   "2": sheet(["Xavier MOVER", 8]),
 };
 
-const stats = () =>
-  getShirtNumberStats(
-    [
-      makePlayer(1, "Mover", [game(1, 10), game(2, 20)]),
-      makePlayer(2, "Fixed", [game(1, 40)]),
-    ],
-    lineups,
-  );
+describe("getShirtStarts", () => {
+  const starts = (name: string) =>
+    getShirtStarts([makePlayer(1, name, [game(1, 10)])], lineups);
 
-describe("getShirtNumberStats", () => {
-  it("averages individual points by registered position and shirt", () => {
-    const eight = stats().rows.find((r) => r.number === 8)!;
-    assert.deepEqual([eight.starts, eight.per80], [2, 30]);
-  });
-
-  it("compares a number with the same player's other numbers", () => {
-    const eight = stats().rows.find((r) => r.number === 8)!;
-    assert.deepEqual([eight.versusOwn, eight.versusOwnStarts], [10, 1]);
+  it("reads the number worn from the lineup", () => {
+    assert.deepEqual(
+      starts("Mover").starts.map((s) => [s.round, s.number, s.points]),
+      [[1, 6, 10]],
+    );
   });
 
   it("counts starts it cannot find in the lineup", () => {
-    const r = getShirtNumberStats([makePlayer(3, "Missing", [game(1, 1)])], lineups);
-    assert.equal(r.unmatched, 1);
+    assert.equal(starts("Missing").unmatched, 1);
   });
 });
 

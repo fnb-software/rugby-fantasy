@@ -2,8 +2,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   getMarginCalls,
-  getRatingMargins,
   getUsualHomeMargin,
+  summarizeBigMargins,
   summarizeMargins,
 } from "./margins";
 
@@ -21,22 +21,6 @@ const fixtures = {
   3: [match("Pau", "Lyon", [0, 50]), match("Toulon", "Vannes", [9, 9])],
   4: [match("Pau", "Lyon")],
 };
-
-describe("getRatingMargins", () => {
-  it("expects more of the stronger club at home than of the weaker", () => {
-    // Pau won both earlier meetings, one of them away
-    const atHome = (home: string, away: string) =>
-      getRatingMargins({ ...fixtures, 3: [match(home, away)] }, 3)[home]!;
-    assert.ok(atHome("Pau", "Lyon") > atHome("Lyon", "Pau"));
-  });
-
-  it("ignores the round predicted and later ones", () => {
-    assert.deepEqual(
-      getRatingMargins(fixtures, 3),
-      getRatingMargins({ 1: fixtures[1], 2: fixtures[2], 3: fixtures[3] }, 3),
-    );
-  });
-});
 
 describe("getUsualHomeMargin", () => {
   it("averages earlier home margins, away wins counting against", () => {
@@ -81,5 +65,27 @@ describe("summarizeMargins", () => {
 
   it("averages the size of the miss", () => {
     assert.equal(summary.averageMiss, 10);
+  });
+});
+
+describe("summarizeBigMargins", () => {
+  const record = summarizeBigMargins(
+    [
+      { predicted: 20, actual: 12 },
+      // an away favourite who won narrowly
+      { predicted: -15, actual: -3 },
+      { predicted: 16, actual: -1 },
+      // below the threshold
+      { predicted: 9, actual: 40 },
+    ],
+    15,
+  );
+
+  it("counts wins of the favoured side, away too", () => {
+    assert.deepEqual([record.matches, record.won], [3, 2]);
+  });
+
+  it("counts the wins by 10 or more", () => {
+    assert.equal(record.wonBig, 1);
   });
 });

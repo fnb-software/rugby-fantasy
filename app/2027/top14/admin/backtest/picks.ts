@@ -12,7 +12,6 @@ export type Pick = { id: number; points: number };
 
 export type PickResult = {
   current: Pick | null;
-  blended: Pick | null;
   shirt: Pick | null;
   venue: Pick | null;
   thin: Pick | null;
@@ -89,7 +88,6 @@ export const getPickPoints = (p: Prediction, role: PickRole): number =>
 export const comparePicks = ({
   role,
   current,
-  blended,
   shirt,
   venue,
   thin,
@@ -100,7 +98,6 @@ export const comparePicks = ({
 }: {
   role: PickRole;
   current: Prediction[];
-  blended: Prediction[];
   shirt: Prediction[];
   venue: Prediction[];
   thin: Prediction[];
@@ -126,7 +123,6 @@ export const comparePicks = ({
 
   return {
     current: choose(current, expected),
-    blended: choose(blended, expected),
     shirt: choose(shirt, expected),
     venue: choose(venue, expected),
     thin: choose(thin, expected),

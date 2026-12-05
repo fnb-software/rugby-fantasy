@@ -3,9 +3,6 @@ import assert from "node:assert/strict";
 import {
   applyMinAppearances,
   blendAverage,
-  getActualMargins,
-  getPredictionErrors,
-  getTopPredictions,
   getTypicalScores,
   predictRound,
   scoreTeam,
@@ -66,17 +63,6 @@ describe("predictRound", () => {
   });
 });
 
-describe("getActualMargins", () => {
-  it("gives each club its own side of the margin", () => {
-    assert.deepEqual(getActualMargins([match]), { Pau: 7, Lyon: -7 });
-  });
-
-  it("returns null instead of treating an unplayed fixture as a draw", () => {
-    const unplayed = { ...match, but_dom: "", but_ext: "", statut: "lib_match_a_venir" };
-    assert.equal(getActualMargins([match, unplayed]), null);
-  });
-});
-
 describe("scoreTeam", () => {
   // slots: 0 captain, 1 starter, 15 supersub, 16 sub
   const score = (supersub: any) => {
@@ -108,16 +94,6 @@ describe("applyMinAppearances", () => {
       3,
     );
     assert.deepEqual([p.expectedStarterPoints, p.expectedSubPoints], [20, 0]);
-  });
-});
-
-describe("getPredictionErrors", () => {
-  it("separates size of error from direction of error", () => {
-    const errors = getPredictionErrors([
-      makePrediction(1, { actual: 10 }),
-      makePrediction(2, { actual: 30 }),
-    ]);
-    assert.deepEqual(errors["3+"], { count: 2, actual: 20, meanError: 10, bias: 0 });
   });
 });
 
@@ -153,21 +129,5 @@ describe("getTypicalScores", () => {
       "lib_pilier:starter": 15,
       "lib_pilier:sub": 4,
     });
-  });
-});
-
-describe("getTopPredictions", () => {
-  it("takes the highest predictions of each role", () => {
-    const sub = { isTeamsheetStarter: false, isTeamsheetSub: true };
-    const top = getTopPredictions(
-      [
-        makePrediction(1, { expectedStarterPoints: 5 }),
-        makePrediction(2, { expectedStarterPoints: 30 }),
-        makePrediction(3, { ...sub, expectedSubPoints: 1 }),
-        makePrediction(4, { ...sub, expectedSubPoints: 9 }),
-      ],
-      { starters: 1, subs: 1 },
-    );
-    assert.deepEqual(top.map((p) => p.id), [2, 4]);
   });
 });

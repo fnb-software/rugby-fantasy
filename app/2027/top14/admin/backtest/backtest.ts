@@ -41,18 +41,6 @@ export const getTestableRounds = (players: any[]): number[] => {
   return [...rounds].sort((a, b) => a - b);
 };
 
-// null when any fixture of the round has no result yet
-export const getActualMargins = (matches: Match[]): Margins | null => {
-  const margins: Margins = {};
-  for (const m of matches) {
-    const margin = parseInt(String(m.but_dom)) - parseInt(String(m.but_ext));
-    if (m.statut === "lib_match_a_venir" || Number.isNaN(margin)) return null;
-    margins[m.clubdom] = margin;
-    margins[m.clubext] = -margin;
-  }
-  return margins;
-};
-
 export type Role = "starter" | "sub";
 
 // Typical individual points, keyed by position and role
@@ -229,67 +217,6 @@ export const scoreTeam = ({
         : 1;
     return total + weight * player.actual;
   }, 0);
-};
-
-// What the player was predicted to score in the role they actually had
-const expectedInRole = (p: Prediction) =>
-  p.isTeamsheetStarter ? p.expectedStarterPoints : p.expectedSubPoints;
-
-// The highest predictions of one round, which is where a solver shops
-export const getTopPredictions = (
-  predictions: Prediction[],
-  { starters, subs }: { starters: number; subs: number },
-): Prediction[] => {
-  const top = (isStarter: boolean, count: number) =>
-    predictions
-      .filter((p) => p.isTeamsheetStarter === isStarter)
-      .sort((a, b) => expectedInRole(b) - expectedInRole(a))
-      .slice(0, count);
-  return [...top(true, starters), ...top(false, subs)];
-};
-
-export const APPEARANCE_BUCKETS = ["0", "1", "2", "3+", "All"] as const;
-
-export type ErrorStats = {
-  count: number;
-  // average points really scored
-  actual: number | null;
-  // average distance between prediction and result
-  meanError: number | null;
-  // positive when predictions are too high
-  bias: number | null;
-};
-
-// Prediction error for the role each player actually had, grouped by how many
-// earlier appearances in that role the prediction was built on
-export const getPredictionErrors = (
-  predictions: Prediction[],
-): Record<(typeof APPEARANCE_BUCKETS)[number], ErrorStats> => {
-  const diffs = predictions.map((p) => {
-    const appearances = p.isTeamsheetStarter ? p.startCount : p.subCount;
-    return {
-      bucket: appearances >= 3 ? "3+" : String(appearances),
-      actual: p.actual,
-      diff: expectedInRole(p) - p.actual,
-    };
-  });
-  return Object.fromEntries(
-    APPEARANCE_BUCKETS.map((bucket) => {
-      const inBucket = diffs.filter(
-        (d) => bucket === "All" || d.bucket === bucket,
-      );
-      const values = inBucket.map((d) => d.diff);
-      return [
-        bucket,
-        {
-          count: values.length,
-          actual: mean(inBucket.map((d) => d.actual)),
-          meanError: mean(values.map(Math.abs)),
-          bias: mean(values),
-        },
-      ];
-    }),
-  ) as Record<(typeof APPEARANCE_BUCKETS)[number], ErrorStats>;
 };
 
 export const mean = (values: number[]): number | null =>
