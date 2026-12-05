@@ -4,6 +4,11 @@ import {
   getBaselines,
   getForm,
 } from '../../team-builder/shortlist';
+import {
+  getSupersubChecks,
+  orderSupersubs,
+  type SupersubCheck,
+} from '../../team-builder/supersubChecks';
 import type { Margins, Match, Prediction } from './backtest';
 
 export type PickRole = 'captain' | 'supersub';
@@ -17,6 +22,8 @@ export type PickResult = {
   thin: Pick | null;
   all: Pick | null;
   rate: Pick | null;
+  // supersub only: the first of the shortlist's "checklist" order
+  checklist: Pick | null;
   you: Pick | null;
   best: Pick | null;
 };
@@ -33,13 +40,7 @@ export const getRateEstimates = ({
   round: number;
   margins: Margins;
 }): Map<number, number> => {
-  const history = players.map((p) => ({
-    ...p,
-    stats: {
-      ...p.stats,
-      detail: (p.stats?.detail ?? []).filter((r: any) => r.numero < round),
-    },
-  }));
+  const history = getHistory(players, round);
   const baselines = getBaselines(history);
   const estimates = new Map<number, number>();
   history.forEach((p, i) => {
@@ -76,6 +77,50 @@ export const getRateEstimates = ({
   return estimates;
 };
 
+// The supersub checklist of every player who came off the bench that round,
+// from earlier rounds only. They stand in for the teamsheet benches.
+export const getBenchChecks = ({
+  players,
+  matches,
+  round,
+  margins,
+}: {
+  players: any[];
+  matches: Match[];
+  round: number;
+  margins: Margins;
+}): Map<number, SupersubCheck[]> => {
+  const rates = getRateEstimates({ players, matches, round, margins });
+  const history = getHistory(players, round);
+  const baselines = getBaselines(history);
+  const bench = history.flatMap((p, i) => {
+    const played = players[i].stats?.detail?.find(
+      (r: any) => r.numero === round,
+    );
+    const rate = rates.get(p.id);
+    return played?.remplacant && !played.titulaire && rate !== undefined
+      ? [{ player: p, rate }]
+      : [];
+  });
+  return new Map(
+    bench.map(({ player, rate }) => {
+      const form = getForm(player, baselines[player.position]!);
+      return [
+        player.id,
+        getSupersubChecks({
+          isHome: matches.some((m) => m.clubdom === player.club),
+          margin: margins[player.club],
+          rateRank: 1 + bench.filter((other) => other.rate > rate).length,
+          rateCount: bench.length,
+          triesPer80: form.triesPer80,
+          minutesPlayed: form.minutes,
+          position: player.position,
+        }),
+      ];
+    }),
+  );
+};
+
 // What a captain or supersub choice was worth, with the game's weights
 export const getPickPoints = (p: Prediction, role: PickRole): number =>
   role === 'captain'
@@ -93,6 +138,7 @@ export const comparePicks = ({
   thin,
   all,
   rate,
+  checks,
   yourId,
   squad,
 }: {
@@ -103,6 +149,7 @@ export const comparePicks = ({
   thin: Prediction[];
   all: Prediction[];
   rate: Map<number, number>;
+  checks?: Map<number, SupersubCheck[]>;
   yourId?: number;
   squad?: number[];
 }): PickResult => {
@@ -120,6 +167,25 @@ export const comparePicks = ({
       : null;
   };
   const yours = current.find((p) => p.id === yourId);
+  const chooseByChecklist = () => {
+    if (role !== 'supersub' || !checks) return null;
+    const rows = current.filter(eligible).flatMap((prediction) => {
+      const playerChecks = checks.get(prediction.id);
+      return playerChecks
+        ? [
+            {
+              prediction,
+              current: prediction.expectedSubPoints,
+              checks: playerChecks,
+            },
+          ]
+        : [];
+    });
+    const first = orderSupersubs(rows, 'checklist', 1)[0]?.prediction;
+    return first
+      ? { id: first.id, points: getPickPoints(first, role) }
+      : null;
+  };
 
   return {
     current: choose(current, expected),
@@ -128,6 +194,7 @@ export const comparePicks = ({
     thin: choose(thin, expected),
     all: choose(all, expected),
     rate: choose(current, (p) => rate.get(p.id) ?? 0),
+    checklist: chooseByChecklist(),
     you:
       yourId === undefined
         ? null
@@ -136,3 +203,15 @@ export const comparePicks = ({
     best: choose(current, (p) => getPickPoints(p, role)),
   };
 };
+
+// --- helpers ---
+
+// Players as they stood before the round
+const getHistory = (players: any[], round: number): any[] =>
+  players.map((p) => ({
+    ...p,
+    stats: {
+      ...p.stats,
+      detail: (p.stats?.detail ?? []).filter((r: any) => r.numero < round),
+    },
+  }));

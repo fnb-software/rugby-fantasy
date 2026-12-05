@@ -10,6 +10,7 @@ import {
 } from './backtest';
 import {
   comparePicks,
+  getBenchChecks,
   getRateEstimates,
   type PickResult,
   type PickRole,
@@ -34,6 +35,7 @@ const SUPERSUB_COLUMNS: Column[] = [
   { key: 'current', label: 'Current' },
   { key: 'all', label: 'Builder' },
   { key: 'rate', label: 'By rate' },
+  { key: 'checklist', label: 'Checklist' },
   { key: 'you', label: 'You' },
   { key: 'best', label: 'Best' },
 ];
@@ -75,6 +77,7 @@ const ROLES: RoleSection[] = [
       'It chooses from everyone because your squad usually holds only one player who comes off the bench, leaving nothing to compare.',
       'So compare the methods with each other. "You" is your real pick, from a much smaller choice: not like for like.',
       '"Current" is the plain formula, which orders the supersub shortlist. "Builder" adds the thin-record adjustment (the home and shirt ones only change starters). "By rate" is points per minute over the expected minutes, also shown in the shortlist.',
+      '"Checklist" picks among the players passing the most checks (then back row, then "Current"), as the shortlist\'s "Checklist" order does. The checklist was drawn up from rounds 2–10, so those rounds flatter it: judge it from round 11.',
       'Bench scores are far less predictable than starters\', so expect big swings between rounds. A big favourite still gives the best odds.',
     ],
   },
@@ -84,16 +87,17 @@ export const PicksSections = ({
   players,
   rounds,
   fixtures,
-  savedMargins,
+  margins: byRound,
   myTeams,
   adjusted,
 }: {
   players: any[];
   rounds: number[];
   fixtures: Record<number, Match[]>;
-  savedMargins: Record<string, Margins>;
+  // bookmaker margins by club, for the rounds that have odds
+  margins: Record<string, Margins>;
   myTeams: MyTeams;
-  // predictions with modifiers, by round, with your saved margins
+  // predictions with modifiers, by round, with the same margins
   adjusted: Record<
     number,
     Record<'shirt' | 'venue' | 'thin' | 'all', Prediction[] | null>
@@ -106,7 +110,7 @@ export const PicksSections = ({
   const perRound = useMemo(
     () =>
       rounds.flatMap((round) => {
-        const margins = savedMargins[String(round)];
+        const margins = byRound[String(round)];
         const mine = myTeams[String(round)];
         if (!margins) return [];
         const matches = fixtures[round] ?? [];
@@ -121,10 +125,11 @@ export const PicksSections = ({
             thin: adjusted[round]?.thin ?? current,
             all: adjusted[round]?.all ?? current,
             rate: getRateEstimates({ players, matches, round, margins }),
+            checks: getBenchChecks({ players, matches, round, margins }),
           },
         ];
       }),
-    [players, rounds, fixtures, savedMargins, myTeams, adjusted],
+    [players, rounds, fixtures, byRound, myTeams, adjusted],
   );
 
   // rounds where the app's weights do not reproduce the game's total
@@ -176,7 +181,7 @@ export const PicksSections = ({
           why={why}
           read={[
             ...read,
-            'Methods know who started and use your saved margins. Compare the averages in the bottom line.',
+            'Methods know who started and use the bookmakers\' margins. Compare the averages in the bottom line.',
             'A method is only ahead if it wins over many rounds: one big score can carry an average.',
           ]}
         />
@@ -184,7 +189,7 @@ export const PicksSections = ({
           <p>
             {fromSquad
               ? 'No saved teams. Use "Save my picks" in the extension.'
-              : 'No round with saved margins.'}
+              : 'No round with bookmaker odds.'}
           </p>
         )}
         {results.length > 0 && (

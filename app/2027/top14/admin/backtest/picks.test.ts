@@ -36,7 +36,28 @@ const compare = (overrides: any = {}) => {
   });
 };
 
+const makeChecks = (passes: number) =>
+  (["home", "margin", "rate", "tries"] as const).map((key, i) => ({
+    key,
+    status: i < passes ? ("pass" as const) : ("fail" as const),
+    label: key,
+    value: key,
+  }));
+
 describe("comparePicks", () => {
+  it("takes the player passing most checks over a higher projection", () => {
+    const checks = new Map([
+      [1, makeChecks(2)],
+      [2, makeChecks(3)],
+    ]);
+    assert.deepEqual(compare({ checks }).checklist, { id: 2, points: 90 });
+  });
+
+  it("has no checklist pick for the captain", () => {
+    const checks = new Map([[3, makeChecks(4)]]);
+    assert.equal(compare({ role: "captain", checks }).checklist, null);
+  });
+
   it("triples the bench player each method would have chosen", () => {
     const r = compare();
     assert.deepEqual([r.current, r.rate], [{ id: 1, points: 15 }, { id: 2, points: 90 }]);
