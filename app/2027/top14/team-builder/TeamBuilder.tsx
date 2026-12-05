@@ -84,6 +84,7 @@ const TeamBuilder = ({
   venueModel,
   usualHomeMargin,
   bookmakerOdds,
+  priceMargins,
 }: {
   players: any[];
   currentRound: number;
@@ -93,6 +94,7 @@ const TeamBuilder = ({
   venueModel: VenueModel;
   usualHomeMargin: number | null;
   bookmakerOdds: RoundOdds;
+  priceMargins: Record<string, number>;
 }) => {
   const allClubs = useMemo(() => CLUBS, [players]);
   const allPositions = useMemo(
@@ -654,6 +656,7 @@ const TeamBuilder = ({
             teamResultsExpected={teamResultsExpected}
             usualHomeMargin={usualHomeMargin}
             bookmakerOdds={bookmakerOdds}
+            priceMargins={priceMargins}
             onChange={(next) => {
               setTeamResultsExpected(next);
               setResultsSaveStatus('idle');
@@ -975,6 +978,7 @@ const TeamBuilder = ({
       <div>
         <SelectedPlayers
           players={selectedPlayers}
+          margins={teamResultsExpected}
           removePlayer={(player) => {
             setSelectedPlayerIds((ids) =>
               ids.map((id) => (id === player.id ? null : id)),

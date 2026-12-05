@@ -10,6 +10,7 @@ import NoPlayers from '../../NoPlayers';
 import BacktestRunner from './BacktestRunner';
 import { mergeLineups } from './shirtNumbers';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
+import { getPlayedPriceMargins } from '../../team-builder/priceMargin';
 
 const BacktestPage = async () => {
   const session = await auth();
@@ -49,6 +50,7 @@ const BacktestPage = async () => {
       lineups={mergeLineups(lineups as any, teamsheets)}
       myTeams={myTeams}
       bookMargins={bookMargins}
+      priceMargins={getPlayedPriceMargins(players, fixtures)}
     />
   );
 };

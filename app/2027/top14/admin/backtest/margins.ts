@@ -15,6 +15,8 @@ export type MarginCall = {
   homeAverage: number;
   // null when no bookmaker odds are saved for the fixture
   book: number | null;
+  // from the line-ups' player prices; null in the first rounds
+  price: number | null;
   actual: number;
 };
 
@@ -25,6 +27,7 @@ export const getMarginCalls = (
   savedMargins: Record<string, Margins>,
   // round -> home club -> bookmaker margin
   bookMargins: Record<string, Margins> = {},
+  priceMargins: Record<string, Margins> = {},
 ): MarginCall[] =>
   Object.entries(fixtures).flatMap(([key, matches]) => {
     const round = Number(key);
@@ -44,6 +47,7 @@ export const getMarginCalls = (
           rating: rating[m.clubdom] ?? homeAverage,
           homeAverage,
           book: bookMargins[key]?.[m.clubdom] ?? null,
+          price: priceMargins[key]?.[m.clubdom] ?? null,
           actual,
         },
       ];

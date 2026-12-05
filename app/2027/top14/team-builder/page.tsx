@@ -13,6 +13,7 @@ import {
 } from '../admin/backtest/shirtNumbers';
 import { getShirtModel } from './shirtModifier';
 import { getVenueModel } from './venueModifier';
+import { getPriceMargins } from './priceMargin';
 import { getUsualHomeMargin } from '../admin/backtest/margins';
 import TeamBuilder from './TeamBuilder';
 
@@ -49,6 +50,12 @@ const Fantasy = async () => {
       venueModel={venueModel}
       usualHomeMargin={getUsualHomeMargin(fixtures, currentRound)}
       bookmakerOdds={await getRoundOdds(currentRound)}
+      priceMargins={getPriceMargins({
+        players,
+        fixtures,
+        round: currentRound,
+        teamsheets,
+      })}
     />
   );
 };

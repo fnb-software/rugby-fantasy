@@ -35,6 +35,7 @@ import {
 } from '../../team-builder/venueModifier';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { MyTeams } from '../../myTeam';
+import TableScroll from './TableScroll';
 
 type Mode = 'none' | 'saved' | 'actual';
 type Method = 'current' | 'blended' | 'shirt' | 'venue' | 'thin' | 'all';
@@ -70,6 +71,7 @@ const BacktestRunner = ({
   lineups = {},
   myTeams = {},
   bookMargins = {},
+  priceMargins = {},
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
@@ -77,6 +79,7 @@ const BacktestRunner = ({
   lineups?: Lineups;
   myTeams?: MyTeams;
   bookMargins?: Record<string, Margins>;
+  priceMargins?: Record<string, Margins>;
 }) => {
   const [minAppearances, setMinAppearances] = useState(0);
   const [blendWeight, setBlendWeight] = useState(3);
@@ -280,7 +283,12 @@ const BacktestRunner = ({
   };
 
   return (
-    <div ref={pageRef} className="p-6 flex flex-col gap-6 text-sm">
+    <div
+      ref={pageRef}
+      // a set width: the centring layouts would otherwise grow with the widest
+      // table and push the page off the left edge
+      className="w-[calc(100vw-4rem)] lg:w-[calc(100vw-13rem)] p-6 flex flex-col gap-6 text-sm"
+    >
       <h1 className="text-xl font-bold">Backtest</h1>
       <div className="flex items-center gap-2">
         <button
@@ -340,7 +348,12 @@ const BacktestRunner = ({
       </div>
 
       <MarginsSections
-        calls={getMarginCalls(fixtures, savedMargins, bookMargins)}
+        calls={getMarginCalls(
+          fixtures,
+          savedMargins,
+          bookMargins,
+          priceMargins,
+        )}
       />
 
       <ErrorTable
@@ -413,73 +426,75 @@ const BacktestRunner = ({
             : 'Run backtest'}
         </button>
         {scores.length > 0 && (
-          <table className="text-right">
-            <thead>
-              <tr>
-                <th></th>
-                {METHODS.map(({ method, label }) => (
-                  <th key={method} colSpan={MODES.length} className="px-4">
-                    {label}
-                  </th>
-                ))}
-                <th></th>
-                <th></th>
-              </tr>
-              <tr>
-                <th className="text-left">Round</th>
-                {METHODS.flatMap(({ method }) =>
-                  MODES.map(({ mode, label }) => (
-                    <th key={`${method}:${mode}`} className="pl-4">
+          <TableScroll>
+            <table className="text-right">
+              <thead>
+                <tr>
+                  <th></th>
+                  {METHODS.map(({ method, label }) => (
+                    <th key={method} colSpan={MODES.length} className="px-4">
                       {label}
                     </th>
-                  )),
-                )}
-                <th className="pl-4">Best possible</th>
-                <th className="pl-4">Your team</th>
-              </tr>
-            </thead>
-            <tbody>
-              {scores.map((s) => (
-                <tr key={s.round}>
-                  <td className="text-left">
-                    {s.round} {s.error}
-                  </td>
+                  ))}
+                  <th></th>
+                  <th></th>
+                </tr>
+                <tr>
+                  <th className="text-left">Round</th>
+                  {METHODS.flatMap(({ method }) =>
+                    MODES.map(({ mode, label }) => (
+                      <th key={`${method}:${mode}`} className="pl-4">
+                        {label}
+                      </th>
+                    )),
+                  )}
+                  <th className="pl-4">Best possible</th>
+                  <th className="pl-4">Your team</th>
+                </tr>
+              </thead>
+              <tbody>
+                {scores.map((s) => (
+                  <tr key={s.round}>
+                    <td className="text-left">
+                      {s.round} {s.error}
+                    </td>
+                    {METHODS.flatMap(({ method }) =>
+                      MODES.map(({ mode }) => (
+                        <td key={`${method}:${mode}`}>
+                          {format(s.teams[`${method}:${mode}`])}
+                        </td>
+                      )),
+                    )}
+                    <td>{format(s.best)}</td>
+                    <td>{format(myTeams[String(s.round)]?.gamePoints)}</td>
+                  </tr>
+                ))}
+                <tr className="font-bold">
+                  <td className="text-left">Average share of best</td>
                   {METHODS.flatMap(({ method }) =>
                     MODES.map(({ mode }) => (
                       <td key={`${method}:${mode}`}>
-                        {format(s.teams[`${method}:${mode}`])}
+                        {averageShare(`${method}:${mode}`)}
                       </td>
                     )),
                   )}
-                  <td>{format(s.best)}</td>
-                  <td>{format(myTeams[String(s.round)]?.gamePoints)}</td>
+                  <td></td>
+                  <td>
+                    {percent(
+                      mean(
+                        scores.flatMap((s) => {
+                          const mine = myTeams[String(s.round)];
+                          return mine && s.best
+                            ? [mine.gamePoints / s.best]
+                            : [];
+                        }),
+                      ),
+                    )}
+                  </td>
                 </tr>
-              ))}
-              <tr className="font-bold">
-                <td className="text-left">Average share of best</td>
-                {METHODS.flatMap(({ method }) =>
-                  MODES.map(({ mode }) => (
-                    <td key={`${method}:${mode}`}>
-                      {averageShare(`${method}:${mode}`)}
-                    </td>
-                  )),
-                )}
-                <td></td>
-                <td>
-                  {percent(
-                    mean(
-                      scores.flatMap((s) => {
-                        const mine = myTeams[String(s.round)];
-                        return mine && s.best
-                          ? [mine.gamePoints / s.best]
-                          : [];
-                      }),
-                    ),
-                  )}
-                </td>
-              </tr>
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </TableScroll>
         )}
         {scores.length > 0 && (
           <p className="text-gray-600">
@@ -506,57 +521,59 @@ const ErrorTable = ({
   <section className="flex flex-col gap-2">
     <h2 className="font-bold">{title}</h2>
     <p className="text-gray-600 max-w-2xl">{description}</p>
-    <table className="text-right">
-      <thead>
-        <tr>
-          <th></th>
-          <th></th>
-          {METHODS.map(({ method, label }) => (
-            <th key={method} colSpan={4} className="px-4">
-              {label}
-            </th>
-          ))}
-        </tr>
-        <tr>
-          <th className="pr-4 text-left">Margins</th>
-          <th className="pr-4 text-left">Earlier appearances</th>
-          {METHODS.flatMap(({ method }) =>
-            ['Players', 'Actual', 'Error', 'Bias'].map((heading) => (
-              <th key={`${method}-${heading}`} className="pl-4">
-                {heading}
+    <TableScroll>
+      <table className="text-right">
+        <thead>
+          <tr>
+            <th></th>
+            <th></th>
+            {METHODS.map(({ method, label }) => (
+              <th key={method} colSpan={4} className="px-4">
+                {label}
               </th>
-            )),
-          )}
-        </tr>
-      </thead>
-      <tbody>
-        {MODES.flatMap(({ mode, label }) => {
-          const errors = METHODS.map(({ method }) =>
-            getPredictionErrors(
-              tested.flatMap((t) => {
-                const predictions = t[method][mode];
-                return predictions ? select(predictions) : [];
-              }),
-            ),
-          );
-          return APPEARANCE_BUCKETS.map((bucket) => (
-            <tr key={`${mode}-${bucket}`}>
-              <td className="pr-4 text-left">{label}</td>
-              <td className="pr-4 text-left">{bucket}</td>
-              {errors.flatMap((byBucket, i) => {
-                const stats = byBucket[bucket];
-                return [
-                  <td key={`${i}-n`}>{stats.count}</td>,
-                  <td key={`${i}-actual`}>{format(stats.actual)}</td>,
-                  <td key={`${i}-error`}>{format(stats.meanError)}</td>,
-                  <td key={`${i}-bias`}>{format(stats.bias)}</td>,
-                ];
-              })}
-            </tr>
-          ));
-        })}
-      </tbody>
-    </table>
+            ))}
+          </tr>
+          <tr>
+            <th className="pr-4 text-left">Margins</th>
+            <th className="pr-4 text-left">Earlier appearances</th>
+            {METHODS.flatMap(({ method }) =>
+              ['Players', 'Actual', 'Error', 'Bias'].map((heading) => (
+                <th key={`${method}-${heading}`} className="pl-4">
+                  {heading}
+                </th>
+              )),
+            )}
+          </tr>
+        </thead>
+        <tbody>
+          {MODES.flatMap(({ mode, label }) => {
+            const errors = METHODS.map(({ method }) =>
+              getPredictionErrors(
+                tested.flatMap((t) => {
+                  const predictions = t[method][mode];
+                  return predictions ? select(predictions) : [];
+                }),
+              ),
+            );
+            return APPEARANCE_BUCKETS.map((bucket) => (
+              <tr key={`${mode}-${bucket}`}>
+                <td className="pr-4 text-left">{label}</td>
+                <td className="pr-4 text-left">{bucket}</td>
+                {errors.flatMap((byBucket, i) => {
+                  const stats = byBucket[bucket];
+                  return [
+                    <td key={`${i}-n`}>{stats.count}</td>,
+                    <td key={`${i}-actual`}>{format(stats.actual)}</td>,
+                    <td key={`${i}-error`}>{format(stats.meanError)}</td>,
+                    <td key={`${i}-bias`}>{format(stats.bias)}</td>,
+                  ];
+                })}
+              </tr>
+            ));
+          })}
+        </tbody>
+      </table>
+    </TableScroll>
   </section>
 );
 

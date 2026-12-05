@@ -17,6 +17,7 @@ import {
   type PickRole,
 } from './picks';
 import { getShirtNumberStats, type Lineups } from './shirtNumbers';
+import TableScroll from './TableScroll';
 
 // fewer starts than this say nothing
 const MIN_STARTS = 5;
@@ -112,45 +113,47 @@ export const PicksSections = ({
     return (
       <section key={title}>
         <h2 className="font-bold">{title}</h2>
-        <table className="text-right">
-          <thead>
-            <tr>
-              <th className="text-left">Round</th>
-              {COLUMNS.map(({ key, label }) => (
-                <th key={key} className="pl-4">
-                  {label}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {results.map(({ round, result }) => (
-              <tr key={round}>
-                <td className="text-left">{round}</td>
-                {COLUMNS.map(({ key }) => {
-                  const pick = result[key];
-                  return (
-                    <td key={key} className="pl-4">
-                      {pick
-                        ? `${names.get(pick.id) ?? pick.id} ${pick.points.toFixed(0)}`
-                        : '-'}
-                    </td>
-                  );
-                })}
+        <TableScroll>
+          <table className="text-right">
+            <thead>
+              <tr>
+                <th className="text-left">Round</th>
+                {COLUMNS.map(({ key, label }) => (
+                  <th key={key} className="pl-4">
+                    {label}
+                  </th>
+                ))}
               </tr>
-            ))}
-            <tr className="font-bold">
-              <td className="text-left">Average ({complete.length} rounds)</td>
-              {COLUMNS.map(({ key }) => (
-                <td key={key} className="pl-4">
-                  {mean(
-                    complete.map(({ result }) => result[key]!.points),
-                  )?.toFixed(1) ?? '-'}
-                </td>
+            </thead>
+            <tbody>
+              {results.map(({ round, result }) => (
+                <tr key={round}>
+                  <td className="text-left">{round}</td>
+                  {COLUMNS.map(({ key }) => {
+                    const pick = result[key];
+                    return (
+                      <td key={key} className="pl-4">
+                        {pick
+                          ? `${names.get(pick.id) ?? pick.id} ${pick.points.toFixed(0)}`
+                          : '-'}
+                      </td>
+                    );
+                  })}
+                </tr>
               ))}
-            </tr>
-          </tbody>
-        </table>
+              <tr className="font-bold">
+                <td className="text-left">Average ({complete.length} rounds)</td>
+                {COLUMNS.map(({ key }) => (
+                  <td key={key} className="pl-4">
+                    {mean(
+                      complete.map(({ result }) => result[key]!.points),
+                    )?.toFixed(1) ?? '-'}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </TableScroll>
       </section>
     );
   };
@@ -180,24 +183,26 @@ export const PicksSections = ({
               The two columns should agree. If not, the app weighs slots
               differently from the game.
             </p>
-            <table className="text-right">
-              <thead>
-                <tr>
-                  <th className="text-left">Round</th>
-                  <th className="pl-4">App scoring</th>
-                  <th className="pl-4">Game total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {teams.map(({ round, mine, score }) => (
-                  <tr key={round}>
-                    <td className="text-left">{round}</td>
-                    <td>{score.toFixed(1)}</td>
-                    <td>{mine.gamePoints.toFixed(1)}</td>
+            <TableScroll>
+              <table className="text-right">
+                <thead>
+                  <tr>
+                    <th className="text-left">Round</th>
+                    <th className="pl-4">App scoring</th>
+                    <th className="pl-4">Game total</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {teams.map(({ round, mine, score }) => (
+                    <tr key={round}>
+                      <td className="text-left">{round}</td>
+                      <td>{score.toFixed(1)}</td>
+                      <td>{mine.gamePoints.toFixed(1)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableScroll>
           </>
         )}
       </section>
@@ -239,40 +244,42 @@ export const ShirtNumberSection = ({
             just better players wearing a number. {unmatched} starts could not be matched to
             a lineup.
           </p>
-          <table className="text-right">
-            <thead>
-              <tr>
-                <th className="text-left">Position</th>
-                <th className="pl-4">Shirt</th>
-                <th className="pl-4">Starts</th>
-                <th className="pl-4">Players</th>
-                <th className="pl-4">Points /80</th>
-                <th className="pl-4">Same players</th>
-                <th className="pl-4">Their starts</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows
-                .filter((r) => r.starts >= MIN_STARTS)
-                .map((r) => (
-                  <tr key={`${r.position}:${r.number}`}>
-                    <td className="text-left">
-                      {POSITION_LABELS[r.position] ?? r.position}
-                    </td>
-                    <td>{r.number}</td>
-                    <td>{r.starts}</td>
-                    <td>{r.players}</td>
-                    <td>{r.per80.toFixed(1)}</td>
-                    <td>
-                      {r.versusOwn === null
-                        ? '-'
-                        : `${r.versusOwn > 0 ? '+' : ''}${r.versusOwn.toFixed(1)}`}
-                    </td>
-                    <td>{r.versusOwnStarts}</td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+          <TableScroll>
+            <table className="text-right">
+              <thead>
+                <tr>
+                  <th className="text-left">Position</th>
+                  <th className="pl-4">Shirt</th>
+                  <th className="pl-4">Starts</th>
+                  <th className="pl-4">Players</th>
+                  <th className="pl-4">Points /80</th>
+                  <th className="pl-4">Same players</th>
+                  <th className="pl-4">Their starts</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows
+                  .filter((r) => r.starts >= MIN_STARTS)
+                  .map((r) => (
+                    <tr key={`${r.position}:${r.number}`}>
+                      <td className="text-left">
+                        {POSITION_LABELS[r.position] ?? r.position}
+                      </td>
+                      <td>{r.number}</td>
+                      <td>{r.starts}</td>
+                      <td>{r.players}</td>
+                      <td>{r.per80.toFixed(1)}</td>
+                      <td>
+                        {r.versusOwn === null
+                          ? '-'
+                          : `${r.versusOwn > 0 ? '+' : ''}${r.versusOwn.toFixed(1)}`}
+                      </td>
+                      <td>{r.versusOwnStarts}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </TableScroll>
         </>
       )}
     </section>

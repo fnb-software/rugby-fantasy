@@ -12,6 +12,8 @@ type Props = {
   // offered as a starting point for every fixture
   usualHomeMargin?: number | null;
   bookmakerOdds?: RoundOdds;
+  // home margin from the teamsheets' player prices, keyed by home club
+  priceMargins?: Record<string, number>;
 };
 
 const ALLRUGBY_SLUGS: Record<string, string> = {
@@ -75,6 +77,7 @@ const TeamResultsEditor = ({
   onChange,
   usualHomeMargin,
   bookmakerOdds,
+  priceMargins,
 }: Props) => {
   const unset = getFixturesWithoutMargin(matches, teamResultsExpected);
   const homeMargin =
@@ -146,6 +149,7 @@ const TeamResultsEditor = ({
         // empty, not 0, so an unset match can be told from a predicted draw
         const homeResult = teamResultsExpected[match.clubdom] ?? "";
         const odds = bookmakerOdds?.[match.clubdom];
+        const priceMargin = priceMargins?.[match.clubdom];
         return (
           <div
             key={match.clubdom}
@@ -169,6 +173,14 @@ const TeamResultsEditor = ({
                 title="Bookmaker margin for the home side"
               >
                 book {formatMargin(odds.margin)}
+              </span>
+            )}
+            {priceMargin !== undefined && (
+              <span
+                className="text-slate-400"
+                title="Home side's margin from the player prices on both teamsheets. A cross-check: it has not improved on the bookmakers."
+              >
+                price {formatMargin(Math.round(priceMargin))}
               </span>
             )}
           </div>

@@ -1,4 +1,13 @@
 import { useState } from "react";
+import { getMarginTone, type MarginTone } from "./marginChip";
+
+const MARGIN_CHIPS: Record<MarginTone, { icon: string; className: string }> = {
+  check: { icon: "✅", className: "bg-green-100 text-green-800 font-medium" },
+  ok: { icon: "👍", className: "bg-sky-100 text-sky-800" },
+  danger: { icon: "⚠️", className: "bg-red-100 text-red-800 font-medium" },
+  plain: { icon: "", className: "bg-slate-100 text-slate-600" },
+  unset: { icon: "", className: "bg-slate-100 text-slate-400" },
+};
 
 const getSlotPosition = ({ slotIndex }: { slotIndex: number }) => {
   if (slotIndex < 15) return 15 - slotIndex;
@@ -27,6 +36,8 @@ const getSlotScore = ({
 
 const SelectedPlayers = ({
   players,
+  // predicted margin by club name
+  margins,
   removePlayer,
   onSolveTeam,
   excludeStarter,
@@ -143,6 +154,7 @@ const SelectedPlayers = ({
             <th></th>
             <th></th>
             <th></th>
+            <th>Margin</th>
             <th>Owner</th>
             <th>Sheets</th>
             <th>Score</th>
@@ -154,6 +166,7 @@ const SelectedPlayers = ({
             <Player
               key={player?.id ?? `slot-${slotIndex}`}
               player={player}
+              margin={player ? margins[player.club] : undefined}
               slotIndex={slotIndex}
               removePlayer={removePlayer}
               excludePlayer={slotIndex === 15 ? excludeSub : excludeStarter}
@@ -260,6 +273,7 @@ const SelectedPlayers = ({
 
 const Player = ({
   player,
+  margin,
   slotIndex,
   removePlayer,
   excludePlayer,
@@ -308,6 +322,9 @@ const Player = ({
       )}
     </td>
     <td className="pl-5">{player?.trgclub}</td>
+    <td className="pl-5 text-xs">
+      {player && <MarginChip margin={margin} />}
+    </td>
     <td className="pl-5 text-xs">
       {player ? (
         player.proprietaire?.id === "" ? (
@@ -410,5 +427,18 @@ const Player = ({
     </td>
   </tr>
 );
+
+const MarginChip = ({ margin }: { margin: number | undefined }) => {
+  const { icon, className } = MARGIN_CHIPS[getMarginTone(margin)];
+  return (
+    <span
+      className={`px-1.5 py-0.5 rounded whitespace-nowrap ${className}`}
+      title="Predicted margin for the player's club"
+    >
+      {icon && `${icon} `}
+      {margin === undefined ? "?" : margin > 0 ? `+${margin}` : margin}
+    </span>
+  );
+};
 
 export default SelectedPlayers;

@@ -105,6 +105,7 @@ Its `robots.txt` blocks AI crawlers. Agents must not fetch the site. The importe
 - Top-down layout: entry point at the top, helpers at the bottom. Move helpers to a sibling `*Util.ts` / `utils.ts` once they grow or are reused.
 - Search for an existing helper before writing one. Player-name matching goes through `matchesName` in [statsUtil.ts](app/2027/top14/statsUtil.ts).
 - Keep `app/2027/top14/CLAUDE.md` up to date when you change routes, components or APIs there.
+- Bump the extension version with any change that alters its build, including changes to `app/` files it imports: `cd extension && npm version patch --no-git-tag-version`. Once per unreleased change is enough.
 
 ## Tests
 
