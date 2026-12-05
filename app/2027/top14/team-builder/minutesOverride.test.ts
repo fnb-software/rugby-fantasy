@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { getMinutesFactor, parseStoredMinutes } from "./minutesOverride";
+import {
+  getMinutesFactor,
+  getSquadMinutesRole,
+  parseStoredMinutes,
+} from "./minutesOverride";
 
 describe("getMinutesFactor", () => {
   it("leaves an untouched player alone", () => {
@@ -39,6 +43,37 @@ describe("parseStoredMinutes", () => {
     assert.deepEqual(
       [parseStoredMinutes("{"), parseStoredMinutes(null)],
       [{}, {}],
+    );
+  });
+});
+
+describe("getSquadMinutesRole", () => {
+  const bench = {
+    isSupersubSlot: false,
+    filterByTeamsheet: true,
+    isTeamsheetStarter: false,
+    isTeamsheetSub: true,
+  };
+
+  it("edits bench minutes for a bench player", () => {
+    assert.equal(getSquadMinutesRole(bench), "sub");
+  });
+
+  it("edits starting minutes for a bench player scored as a starter", () => {
+    assert.equal(getSquadMinutesRole({ ...bench, filterByTeamsheet: false }), "starter");
+  });
+
+  it("keeps bench minutes in the supersub slot without the filter", () => {
+    assert.equal(
+      getSquadMinutesRole({ ...bench, filterByTeamsheet: false, isSupersubSlot: true }),
+      "sub",
+    );
+  });
+
+  it("edits starting minutes for a named starter, supersub slot included", () => {
+    assert.equal(
+      getSquadMinutesRole({ ...bench, isTeamsheetSub: false, isTeamsheetStarter: true, isSupersubSlot: true }),
+      "starter",
     );
   });
 });

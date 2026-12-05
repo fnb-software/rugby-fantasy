@@ -23,6 +23,7 @@ import { assignPlayerToSlot } from '../slots';
 import { getEffectiveStarterPoints } from './getEffectiveStarterPoints';
 import { getSolverPool } from './getSolverPool';
 import { projectPlayer } from './projectPlayer';
+import { getBenchSplit } from './benchSplit';
 import Shortlists from './Shortlists';
 import { getSupersubChecker } from './supersubChecks';
 import { getBaselines, getDefaultMinutes } from './shortlist';
@@ -175,6 +176,12 @@ const TeamBuilder = ({
     setShortlistMinutes(next);
     localStorage.setItem(minutesKey, JSON.stringify(next));
   };
+  const setTypedMinutes = (key: string, value: number | undefined) => {
+    const next = { ...shortlistMinutes };
+    if (value === undefined) delete next[key];
+    else next[key] = value;
+    saveShortlistMinutes(next);
+  };
   const baselines = useMemo(() => getBaselines(players), [players]);
   const [filterByTeamsheet, setFilterByTeamsheet] = useState(true);
   // off: it has not picked better teams in the backtest
@@ -298,6 +305,16 @@ const TeamBuilder = ({
     );
   }
 
+  const benchSplits = Object.fromEntries(
+    Object.entries(teamsheets).map(([name, sheet]) => [
+      name,
+      getBenchSplit(
+        sheet,
+        players.filter((p) => p.club === name),
+      ),
+    ]),
+  );
+
   const allPlayersWithPoints = players.map((p) => {
     const getRoundOnlyPoints = getRoundPlayerOnlyPoints(p);
     const match = roundInfo?.journee.matchs.find(
@@ -399,14 +416,21 @@ const TeamBuilder = ({
       ? undefined
       : shortlistMinutes[`sub:${p.id}`];
     const usual = { ...p, ...projection };
+    const defaultStarterMinutes = getDefaultMinutes(
+      usual,
+      'starter',
+      baselines[p.position],
+    );
+    const defaultSubMinutes = getDefaultMinutes(
+      usual,
+      'sub',
+      baselines[p.position],
+    );
     const starterFactor = getMinutesFactor(
       typedStarterMinutes,
-      getDefaultMinutes(usual, 'starter', baselines[p.position]),
+      defaultStarterMinutes,
     );
-    const subFactor = getMinutesFactor(
-      typedSubMinutes,
-      getDefaultMinutes(usual, 'sub', baselines[p.position]),
-    );
+    const subFactor = getMinutesFactor(typedSubMinutes, defaultSubMinutes);
 
     const totalMinutes = p.stats.detail.reduce(
       (sum: number, r: any) => sum + (r.minutes ?? 0),
@@ -445,9 +469,12 @@ const TeamBuilder = ({
       isProbableSheet: !!entry && !shirtNumber,
       isTeamsheetUncertain,
       hasTeamsheet,
+      benchSplit: benchSplits[p.club],
       ...projection,
       typedStarterMinutes,
       typedSubMinutes,
+      defaultStarterMinutes,
+      defaultSubMinutes,
       starterFactor,
       subFactor,
       expectedSubPoints: subPoints * subFactor,
@@ -1042,12 +1069,7 @@ const TeamBuilder = ({
         availablePlayers={filteredOwner}
         margins={teamResultsExpected}
         minutes={shortlistMinutes}
-        onMinutes={(key, value) => {
-          const next = { ...shortlistMinutes };
-          if (value === undefined) delete next[key];
-          else next[key] = value;
-          saveShortlistMinutes(next);
-        }}
+        onMinutes={setTypedMinutes}
         checkSupersub={checkSupersub}
         selectedSupersubId={supersub?.id}
         excludedStarterIds={excludedStarterPlayers}
@@ -1075,6 +1097,10 @@ const TeamBuilder = ({
           players={selectedPlayers}
           margins={teamResultsExpected}
           supersubChecks={supersub ? checkSupersub(supersub) : undefined}
+          filterByTeamsheet={filterByTeamsheet}
+          onMinutes={setTypedMinutes}
+          // a past round keeps its own figures
+          minutesDisabled={!!maxRound}
           removePlayer={(player) => {
             setSelectedPlayerIds((ids) =>
               ids.map((id) => (id === player.id ? null : id)),

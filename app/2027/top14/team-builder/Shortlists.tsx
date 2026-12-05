@@ -1,9 +1,11 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { blendAverage, getTypicalScores } from '../admin/backtest/backtest';
 import TableScroll from '../admin/backtest/TableScroll';
+import BenchSplitBadge from '../BenchSplitBadge';
 import MarginBadge from '../MarginBadge';
 import { POSITION_LABELS } from '../statsUtil';
 import LatestGames from './LatestGames';
+import MinutesInput from './MinutesInput';
 import {
   estimatePoints,
   getBaselines,
@@ -357,7 +359,8 @@ const PlayerCell = ({
     </div>
     <div className="text-slate-500">
       {player.shirtNumber ? `#${player.shirtNumber} · ` : ''}
-      {POSITION_LABELS[player.position] ?? player.position} · {player.trgclub}
+      {POSITION_LABELS[player.position] ?? player.position} · {player.trgclub}{' '}
+      <BenchSplitBadge split={player.benchSplit} />
     </div>
     {children}
   </td>
@@ -396,25 +399,12 @@ const MinutesCell = ({
   const key = `${role}:${player.id}`;
   return (
     <td className="px-1 text-center">
-      <input
-        type="number"
-        min={0}
-        max={80}
-        aria-label={`Expected minutes for ${player.nom}`}
-        // applied on leaving the box, so rows don't jump mid-typing
-        key={`${key}:${minutes[key] ?? defaultMinutes}`}
-        defaultValue={minutes[key] ?? defaultMinutes}
-        onBlur={(e) => {
-          const value = parseInt(e.target.value);
-          onMinutes(
-            key,
-            Number.isNaN(value) || value === defaultMinutes ? undefined : value,
-          );
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur();
-        }}
-        className="w-12 rounded border border-slate-300 px-1 text-center"
+      <MinutesInput
+        name={player.nom}
+        storageKey={key}
+        typed={minutes[key]}
+        defaultMinutes={defaultMinutes}
+        onMinutes={onMinutes}
       />
       <div className="whitespace-nowrap text-[10px] text-slate-500">
         {count} game{count === 1 ? '' : 's'}

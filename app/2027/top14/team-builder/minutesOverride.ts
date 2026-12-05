@@ -11,6 +11,25 @@ export const getMinutesFactor = (
   usual: number,
 ): number => (typed === undefined || usual <= 0 ? 1 : typed / usual);
 
+// The role whose minutes make the score of a squad row. A bench player outside
+// the supersub slot is only scored on bench minutes with the teamsheet filter on
+// (see getEffectiveStarterPoints).
+export const getSquadMinutesRole = ({
+  isSupersubSlot,
+  filterByTeamsheet,
+  isTeamsheetStarter,
+  isTeamsheetSub,
+}: {
+  isSupersubSlot: boolean;
+  filterByTeamsheet: boolean;
+  isTeamsheetStarter: boolean;
+  isTeamsheetSub: boolean;
+}): 'starter' | 'sub' => {
+  if (isTeamsheetStarter) return 'starter';
+  if (isSupersubSlot) return 'sub';
+  return isTeamsheetSub && filterByTeamsheet ? 'sub' : 'starter';
+};
+
 // Reads what the browser kept, dropping anything that is not a match's minutes
 export const parseStoredMinutes = (text: string | null): TypedMinutes => {
   try {

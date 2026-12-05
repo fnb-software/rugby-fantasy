@@ -1,5 +1,8 @@
 import { useState } from "react";
+import BenchSplitBadge from "./BenchSplitBadge";
 import MarginBadge from "./MarginBadge";
+import MinutesInput from "./team-builder/MinutesInput";
+import { getSquadMinutesRole } from "./team-builder/minutesOverride";
 import { PassBadge, SupersubChips } from "./team-builder/SupersubChips";
 
 const getSlotPosition = ({ slotIndex }: { slotIndex: number }) => {
@@ -33,6 +36,10 @@ const SelectedPlayers = ({
   margins,
   // checklist of the player in the supersub slot
   supersubChecks,
+  filterByTeamsheet,
+  // typed expected minutes, shared with the shortlists
+  onMinutes,
+  minutesDisabled,
   removePlayer,
   onSolveTeam,
   excludeStarter,
@@ -150,9 +157,15 @@ const SelectedPlayers = ({
             <th className="pl-2 text-left">Player</th>
             <th className="pl-5 text-left">Club</th>
             <th className="pl-5 text-left">Margin</th>
+            <th className="pl-3 text-left" title="Forwards / backs on the club's bench">
+              Bench
+            </th>
             <th className="pl-5 text-left">Owner</th>
             <th className="pl-7 text-right" title="Starts / bench games">
               Sheets
+            </th>
+            <th className="pl-5 text-left" title="Expected minutes. Typing changes the score">
+              Minutes
             </th>
             <th className="pl-5 text-right">Score</th>
             <th className="pl-5 text-left">Actions</th>
@@ -165,6 +178,17 @@ const SelectedPlayers = ({
               player={player}
               margin={player ? margins[player.club] : undefined}
               slotIndex={slotIndex}
+              minutesRole={
+                player &&
+                getSquadMinutesRole({
+                  isSupersubSlot: slotIndex === 15,
+                  filterByTeamsheet,
+                  isTeamsheetStarter: player.isTeamsheetStarter,
+                  isTeamsheetSub: player.isTeamsheetSub,
+                })
+              }
+              onMinutes={onMinutes}
+              minutesDisabled={minutesDisabled}
               removePlayer={removePlayer}
               excludePlayer={slotIndex === 15 ? excludeSub : excludeStarter}
               isLocked={player ? lockedPlayerIds.includes(player.id) : false}
@@ -300,6 +324,9 @@ const Player = ({
   player,
   margin,
   slotIndex,
+  minutesRole,
+  onMinutes,
+  minutesDisabled,
   removePlayer,
   excludePlayer,
   isLocked,
@@ -338,7 +365,12 @@ const Player = ({
           ["start", player.typedStarterMinutes],
           ["bench", player.typedSubMinutes],
         ]
-          .filter(([, minutes]) => minutes !== undefined)
+          .filter(
+            ([role, minutes]) =>
+              minutes !== undefined &&
+              // the box already shows the role it edits
+              role !== (minutesRole === "sub" ? "bench" : "start"),
+          )
           .map(([role, minutes]) => (
             <span
               key={role}
@@ -365,6 +397,9 @@ const Player = ({
     <td className="pl-5 text-xs">
       {player && <MarginBadge margin={margin} />}
     </td>
+    <td className="pl-3 text-xs">
+      <BenchSplitBadge split={player?.benchSplit} />
+    </td>
     <td className="pl-5 text-xs">
       {player ? (
         player.proprietaire?.id === "" ? (
@@ -384,6 +419,31 @@ const Player = ({
     </td>
     <td className="pl-7 text-right">
       {player ? `${player.startCount}/${player.subCount}` : ""}
+    </td>
+    <td className="pl-5 whitespace-nowrap text-xs">
+      {player && (
+        <>
+          <MinutesInput
+            name={player.nom}
+            storageKey={`${minutesRole}:${player.id}`}
+            typed={
+              minutesRole === "sub"
+                ? player.typedSubMinutes
+                : player.typedStarterMinutes
+            }
+            defaultMinutes={
+              minutesRole === "sub"
+                ? player.defaultSubMinutes
+                : player.defaultStarterMinutes
+            }
+            onMinutes={onMinutes}
+            disabled={minutesDisabled}
+          />
+          <span className="ml-1 text-slate-400">
+            {minutesRole === "sub" ? "bench" : "start"}
+          </span>
+        </>
+      )}
     </td>
     <td className="text-right pl-5">
       {player
