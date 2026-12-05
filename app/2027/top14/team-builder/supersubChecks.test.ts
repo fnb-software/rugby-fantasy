@@ -94,6 +94,11 @@ describe("orderSupersubs", () => {
     assert.deepEqual(ids(orderSupersubs(rows, "current", 1)), [1, 3]);
   });
 
+  it("keeps a row it is told to keep beyond the cut", () => {
+    const kept = orderSupersubs(rows, "current", 1, (row) => row.id === 2);
+    assert.deepEqual(ids(kept), [1, 2, 3]);
+  });
+
   it("uses the back row to settle equal checks", () => {
     const tied = [makeRow(1, 30, { position: "lib_pilier" }), makeRow(2, 10)];
     assert.deepEqual(ids(orderSupersubs(tied, "checklist", 2)), [2, 1]);

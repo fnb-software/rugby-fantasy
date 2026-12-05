@@ -320,6 +320,21 @@ const Player = ({
           {player.venueModifier.toFixed(1)}
         </span>
       )}
+      {player &&
+        [
+          ["start", player.typedStarterMinutes],
+          ["bench", player.typedSubMinutes],
+        ]
+          .filter(([, minutes]) => minutes !== undefined)
+          .map(([role, minutes]) => (
+            <span
+              key={role}
+              className="ml-1 text-xs text-amber-700"
+              title="Expected minutes you typed. Included in the score"
+            >
+              your {role}: {minutes}&apos;
+            </span>
+          ))}
       {player && player.thinModifier !== 0 && (
         <span className="ml-1 text-xs text-slate-500" title="Included in the score">
           {player.thinCount} game{player.thinCount === 1 ? "" : "s"}:{" "}

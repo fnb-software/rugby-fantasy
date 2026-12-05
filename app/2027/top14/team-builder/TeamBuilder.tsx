@@ -25,6 +25,13 @@ import { getSolverPool } from './getSolverPool';
 import { projectPlayer } from './projectPlayer';
 import Shortlists from './Shortlists';
 import { getSupersubChecker } from './supersubChecks';
+import { getBaselines, getDefaultMinutes } from './shortlist';
+import {
+  getMinutesFactor,
+  getMinutesStorageKey,
+  parseStoredMinutes,
+  type TypedMinutes,
+} from './minutesOverride';
 import { getShirtModifier, type ShirtModel } from './shirtModifier';
 import { getVenueModifier, type VenueModel } from './venueModifier';
 import { getTypicalScores } from '../admin/backtest/backtest';
@@ -157,10 +164,18 @@ const TeamBuilder = ({
     position: any;
   }>({ visible: false, position: null });
   const [searchQuery, setSearchQuery] = useState('');
-  // expected minutes typed in the shortlists, by `role:id`
-  const [shortlistMinutes, setShortlistMinutes] = useState<
-    Record<string, number>
-  >({});
+  // expected minutes typed in the shortlists, kept in this browser by round
+  const [shortlistMinutes, setShortlistMinutes] = useState<TypedMinutes>({});
+  const minutesKey = getMinutesStorageKey(currentRound);
+  // after mounting: the server has no storage to render from
+  useEffect(() => {
+    setShortlistMinutes(parseStoredMinutes(localStorage.getItem(minutesKey)));
+  }, [minutesKey]);
+  const saveShortlistMinutes = (next: TypedMinutes) => {
+    setShortlistMinutes(next);
+    localStorage.setItem(minutesKey, JSON.stringify(next));
+  };
+  const baselines = useMemo(() => getBaselines(players), [players]);
   const [filterByTeamsheet, setFilterByTeamsheet] = useState(true);
   // off: it has not picked better teams in the backtest
   const [useShirtModifier, setUseShirtModifier] = useState(false);
@@ -376,6 +391,22 @@ const TeamBuilder = ({
     const subPoints =
       projection.expectedSubPoints +
       (thinRole === 'sub' ? thinModifier : 0);
+    // a past round keeps its own figures
+    const typedStarterMinutes = maxRound
+      ? undefined
+      : shortlistMinutes[`starter:${p.id}`];
+    const typedSubMinutes = maxRound
+      ? undefined
+      : shortlistMinutes[`sub:${p.id}`];
+    const usual = { ...p, ...projection };
+    const starterFactor = getMinutesFactor(
+      typedStarterMinutes,
+      getDefaultMinutes(usual, 'starter', baselines[p.position]),
+    );
+    const subFactor = getMinutesFactor(
+      typedSubMinutes,
+      getDefaultMinutes(usual, 'sub', baselines[p.position]),
+    );
 
     const totalMinutes = p.stats.detail.reduce(
       (sum: number, r: any) => sum + (r.minutes ?? 0),
@@ -415,14 +446,18 @@ const TeamBuilder = ({
       isTeamsheetUncertain,
       hasTeamsheet,
       ...projection,
-      expectedSubPoints: subPoints,
+      typedStarterMinutes,
+      typedSubMinutes,
+      starterFactor,
+      subFactor,
+      expectedSubPoints: subPoints * subFactor,
       expectedStarterPoints: getEffectiveStarterPoints({
         filterByTeamsheet,
         hasTeamsheet,
         isTeamsheetStarter,
         isTeamsheetSub,
-        expectedStarterPoints: starterPoints,
-        expectedSubPoints: subPoints,
+        expectedStarterPoints: starterPoints * starterFactor,
+        expectedSubPoints: subPoints * subFactor,
       }),
       actualTeamPoints,
       starterNextRoundPoints,
@@ -550,9 +585,9 @@ const TeamBuilder = ({
       {label}
     </label>
   );
-  const exclusions = (label: string, count: number, reset: () => void) => (
+  const resettable = (text: string, count: number, reset: () => void) => (
     <span className="flex items-center gap-1">
-      {count} {label} excluded
+      {count} {text}
       <button
         className="rounded bg-slate-200 px-2 py-0.5 hover:bg-slate-300 disabled:opacity-40"
         disabled={count === 0}
@@ -659,11 +694,18 @@ const TeamBuilder = ({
             setUseThinModifier,
             'Mixes the average of a player with 0 or 1 appearance in their role with the typical score for their position',
           )}
-          {exclusions('starters', excludedStarterPlayers.length, () =>
-            setExcludedStarterPlayers([]),
+          {resettable(
+            'starters excluded',
+            excludedStarterPlayers.length,
+            () => setExcludedStarterPlayers([]),
           )}
-          {exclusions('subs', excludedSubPlayers.length, () =>
+          {resettable('subs excluded', excludedSubPlayers.length, () =>
             setExcludedSubPlayers([]),
+          )}
+          {resettable(
+            'with typed minutes',
+            Object.keys(shortlistMinutes).length,
+            () => saveShortlistMinutes({}),
           )}
         </div>
       </div>
@@ -780,14 +822,14 @@ const TeamBuilder = ({
                   {
                     label: 'Starter player points',
                     data: sortedStarterPoints.map(
-                      (p) => p.starterPlayerAverage,
+                      (p) => p.starterPlayerAverage * p.starterFactor,
                     ),
                     borderWidth: 1,
                   },
                   {
                     label: 'Expected team points',
                     data: sortedStarterPoints.map(
-                      (p) => p.expectedStarterTeamPoints,
+                      (p) => p.expectedStarterTeamPoints * p.starterFactor,
                     ),
                     borderWidth: 1,
                     backgroundColor: 'yellow',
@@ -802,20 +844,24 @@ const TeamBuilder = ({
                   },
                   {
                     label: 'Shirt number modifier',
-                    data: sortedStarterPoints.map((p) => p.shirtModifier),
+                    data: sortedStarterPoints.map(
+                      (p) => p.shirtModifier * p.starterFactor,
+                    ),
                     borderWidth: 1,
                     backgroundColor: 'green',
                   },
                   {
                     label: 'Home and margin modifier',
-                    data: sortedStarterPoints.map((p) => p.venueModifier),
+                    data: sortedStarterPoints.map(
+                      (p) => p.venueModifier * p.starterFactor,
+                    ),
                     borderWidth: 1,
                     backgroundColor: 'orange',
                   },
                   {
                     label: 'Thin record modifier',
                     data: sortedStarterPoints.map((p) =>
-                      p.isTeamsheetStarter ? p.thinModifier : 0,
+                      p.isTeamsheetStarter ? p.thinModifier * p.starterFactor : 0,
                     ),
                     borderWidth: 1,
                     backgroundColor: 'gray',
@@ -909,12 +955,16 @@ const TeamBuilder = ({
               : [
                   {
                     label: 'Sub player points',
-                    data: sortedSubPoints.map((p) => p.subPlayerAverage),
+                    data: sortedSubPoints.map(
+                      (p) => p.subPlayerAverage * p.subFactor,
+                    ),
                     borderWidth: 1,
                   },
                   {
                     label: 'Expected team points',
-                    data: sortedSubPoints.map((p) => p.expectedSubTeamPoints),
+                    data: sortedSubPoints.map(
+                      (p) => p.expectedSubTeamPoints * p.subFactor,
+                    ),
                     borderWidth: 1,
                     backgroundColor: 'yellow',
                   },
@@ -929,7 +979,7 @@ const TeamBuilder = ({
                   {
                     label: 'Thin record modifier',
                     data: sortedSubPoints.map((p) =>
-                      p.isTeamsheetStarter ? 0 : p.thinModifier,
+                      p.isTeamsheetStarter ? 0 : p.thinModifier * p.subFactor,
                     ),
                     borderWidth: 1,
                     backgroundColor: 'gray',
@@ -992,14 +1042,12 @@ const TeamBuilder = ({
         availablePlayers={filteredOwner}
         margins={teamResultsExpected}
         minutes={shortlistMinutes}
-        onMinutes={(key, value) =>
-          setShortlistMinutes((previous) => {
-            const next = { ...previous };
-            if (value === undefined) delete next[key];
-            else next[key] = value;
-            return next;
-          })
-        }
+        onMinutes={(key, value) => {
+          const next = { ...shortlistMinutes };
+          if (value === undefined) delete next[key];
+          else next[key] = value;
+          saveShortlistMinutes(next);
+        }}
         checkSupersub={checkSupersub}
         selectedSupersubId={supersub?.id}
         excludedStarterIds={excludedStarterPlayers}

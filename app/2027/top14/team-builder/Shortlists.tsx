@@ -101,19 +101,28 @@ const Shortlists = ({
       }) +
       (isSub ? p.expectedSubTeamPoints : p.expectedStarterTeamPoints) +
       modifiers;
+    const typed = minutes[`${role}:${p.id}`];
+    // typed minutes move "current" and "blended" as they do the solver's score
+    const factor: number = isSub ? p.subFactor : p.starterFactor;
+    const current = isSub
+      ? p.subPlayerAverage + p.expectedSubTeamPoints + thin
+      : p.starterPlayerAverage +
+        p.expectedStarterTeamPoints +
+        modifiers +
+        thin;
     return {
       player: p,
       form,
       count,
       defaultMinutes,
-      current: isSub
-        ? p.subPlayerAverage + p.expectedSubTeamPoints + thin
-        : p.starterPlayerAverage +
-          p.expectedStarterTeamPoints +
-          modifiers +
-          thin,
-      blended,
-      estimate: estimate(minutes[`${role}:${p.id}`] ?? defaultMinutes),
+      typed: typed !== undefined,
+      current: current * factor,
+      blended: blended * factor,
+      estimate: estimate(typed ?? defaultMinutes),
+      // set when the minutes were typed over
+      defaultEstimate:
+        typed === undefined ? undefined : estimate(defaultMinutes),
+      defaultCurrent: typed === undefined ? undefined : current,
     };
   };
 
@@ -123,12 +132,14 @@ const Shortlists = ({
       .map((p) => ({ ...toRow(p, 'sub'), checks: checkSupersub(p) })),
     order,
     SUPERSUB_COUNT,
+    (row) => row.typed,
   );
   const captains = availablePlayers
     .filter((p) => p.isTeamsheetStarter && !excludedStarterIds.includes(p.id))
     .map((p) => toRow(p, 'starter'))
     .sort((a, b) => b.current - a.current)
-    .slice(0, CAPTAIN_COUNT);
+    // typed minutes keep a player listed, so they can be changed back
+    .filter((row, i) => i < CAPTAIN_COUNT || row.typed);
 
   const inputProps = { minutes, onMinutes };
 
@@ -138,7 +149,8 @@ const Shortlists = ({
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
           <h2 className="text-base font-bold">Supersub</h2>
           <span className="text-slate-500">
-            Teamsheet bench. Scores are before the ×3.
+            Teamsheet bench. Scores are before the ×3. Minutes you type also go
+            to the solver, and are kept in this browser for this round.
           </span>
           <span className="flex items-center gap-1">
             Order by
@@ -179,6 +191,11 @@ const Shortlists = ({
               same role. In the latest games, grey is a start, amber a bench
               game, and T counts tries.
             </p>
+            <p>
+              Typing minutes scales &quot;Current&quot; and &quot;Blended&quot;
+              (player and team points alike) by your minutes over the usual
+              ones, and works &quot;By rate&quot; and the rate rank over them.
+            </p>
             <SupersubGuide />
           </div>
         </details>
@@ -198,7 +215,6 @@ const Shortlists = ({
                       {label}
                     </th>
                   ))}
-                  <th className="px-1">Minutes</th>
                   <th className="px-1 text-left">Latest games</th>
                   <ScoreHeaders />
                 </tr>
@@ -239,10 +255,10 @@ const Shortlists = ({
                           </td>
                         );
                       })}
-                      <MinutesCell role="sub" row={row} {...inputProps} />
                       <td className="px-1 py-1">
                         <LatestGames games={row.form.recent} />
                       </td>
+                      <MinutesCell role="sub" row={row} {...inputProps} />
                       <ScoreCells row={row}>
                         <ActionButton
                           primary
@@ -269,6 +285,8 @@ const Shortlists = ({
           <h2 className="text-base font-bold">Captain</h2>
           <span className="text-slate-500">
             Teamsheet starters, ordered by current. Scores are before the ×2.
+            Minutes you type also go to the solver, and are kept in this browser
+            for this round.
           </span>
         </div>
         {captains.length === 0 ? (
@@ -281,7 +299,6 @@ const Shortlists = ({
                   <th className="px-2 py-1 text-left">Player</th>
                   <th className="px-1">Margin</th>
                   <th className="px-1">Per 80</th>
-                  <th className="px-1">Minutes</th>
                   <th className="px-1 text-left">Latest games</th>
                   <ScoreHeaders />
                 </tr>
@@ -298,10 +315,10 @@ const Shortlists = ({
                     <td className="px-1 text-center">
                       <PerEighty form={row.form} />
                     </td>
-                    <MinutesCell role="starter" row={row} {...inputProps} />
                     <td className="px-1 py-1">
                       <LatestGames games={row.form.recent} />
                     </td>
+                    <MinutesCell role="starter" row={row} {...inputProps} />
                     <ScoreCells row={row}>
                       <ActionButton
                         onClick={() => onExcludeStarter(row.player)}
@@ -388,6 +405,9 @@ const MinutesCell = ({
             Number.isNaN(value) || value === defaultMinutes ? undefined : value,
           );
         }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur();
+        }}
         className="w-12 rounded border border-slate-300 px-1 text-center"
       />
       <div className="whitespace-nowrap text-[10px] text-slate-500">
@@ -399,6 +419,9 @@ const MinutesCell = ({
 
 const ScoreHeaders = () => (
   <>
+    <th className="px-1" title="Your expected minutes">
+      Minutes →
+    </th>
     <th className="px-1" title="Points per minute over the expected minutes">
       By rate
     </th>
@@ -416,18 +439,39 @@ const ScoreCells = ({
   row,
   children,
 }: {
-  row: { estimate: number; current: number; blended: number };
+  row: {
+    estimate: number;
+    defaultEstimate?: number;
+    current: number;
+    defaultCurrent?: number;
+    blended: number;
+  };
   children: ReactNode;
 }) => (
   <>
-    <td className="px-1 text-right">{row.estimate.toFixed(1)}</td>
+    <td className="px-1 text-right">
+      <Score value={row.estimate} was={row.defaultEstimate} />
+    </td>
     <td className="px-1 text-right text-sm font-bold">
-      {row.current.toFixed(1)}
+      <Score value={row.current} was={row.defaultCurrent} />
     </td>
     <td className="px-1 text-right text-slate-500">{row.blended.toFixed(1)}</td>
     <td className="whitespace-nowrap px-2 text-right">{children}</td>
   </>
 );
+
+// Highlighted, with the old figure, once typed minutes changed it
+const Score = ({ value, was }: { value: number; was?: number }) =>
+  was === undefined ? (
+    <>{value.toFixed(1)}</>
+  ) : (
+    <>
+      <span className="rounded bg-amber-100 px-1">{value.toFixed(1)}</span>
+      <div className="text-[10px] font-normal text-slate-500">
+        was {was.toFixed(1)}
+      </div>
+    </>
+  );
 
 const ActionButton = ({
   children,

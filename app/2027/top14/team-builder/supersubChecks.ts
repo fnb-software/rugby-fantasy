@@ -89,13 +89,14 @@ export const countPasses = (checks: SupersubCheck[]): number =>
 export type SupersubOrder = 'current' | 'checklist';
 
 // The first `count` in the chosen order, then anyone further down who passes
-// the whole checklist, so that a good candidate is never left out
+// the whole checklist or must stay listed, so that none is lost from view
 export const orderSupersubs = <
   Row extends { current: number; checks: SupersubCheck[] },
 >(
   rows: Row[],
   order: SupersubOrder,
   count: number,
+  keep: (row: Row) => boolean = () => false,
 ): Row[] => {
   const tieBreaks = (row: Row) =>
     row.checks.filter((c) => c.tieBreak && c.status === 'pass').length;
@@ -107,7 +108,7 @@ export const orderSupersubs = <
             tieBreaks(b) - tieBreaks(a)
           : 0) || b.current - a.current,
     )
-    .filter((row, i) => i < count || passesAll(row.checks));
+    .filter((row, i) => i < count || passesAll(row.checks) || keep(row));
 };
 
 // Checks any player against the bench players on the teamsheets
