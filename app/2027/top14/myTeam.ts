@@ -237,6 +237,31 @@ export const getLeaderPoints = (
     ),
   );
 
+// The best team of each round among the top LEADER_COUNT of the leaders' group,
+// by game points; yours is left out like in getLeaderPoints
+export const getLeaderTeams = (
+  top: TopPicks[],
+  mine?: TeamSheets,
+): MyTeams => {
+  const groupId = getGroups(top).leaders;
+  const teams: MyTeams = {};
+  for (const leader of top.filter(
+    (t) =>
+      t.groupId === groupId &&
+      t.rank <= LEADER_COUNT &&
+      !(mine && isSameTeam(t.sheets, mine)),
+  )) {
+    for (const [round, team] of Object.entries(
+      readMyTeams(leader.sheets).teams,
+    )) {
+      if (!teams[round] || team.gamePoints > teams[round].gamePoints) {
+        teams[round] = team;
+      }
+    }
+  }
+  return teams;
+};
+
 // Best game points per round among the saved top players of the league. Only the
 // top of its general ranking is saved (10), so a better round may exist outside
 // it.

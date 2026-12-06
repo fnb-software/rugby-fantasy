@@ -1,12 +1,18 @@
 "use client";
 import { useState } from "react";
+import RoundComparison, { type Comparison } from "./RoundComparison";
 
 const TeamsOfTheRound = ({
   teams,
   defaultRound = 1,
+  bestIds = [],
+  comparison,
 }: {
   teams: any[];
   defaultRound?: number;
+  // the best team's player ids by round, and what to compare it with (past rounds)
+  bestIds?: number[][];
+  comparison?: Comparison;
 }) => {
   const [round, setRound] = useState(defaultRound);
 
@@ -25,6 +31,14 @@ const TeamsOfTheRound = ({
         ))}
       </div>
       {teams[round - 1]}
+      {comparison && round < defaultRound && bestIds[round - 1] && (
+        <RoundComparison
+          key={round}
+          round={round}
+          bestIds={bestIds[round - 1]}
+          comparison={comparison}
+        />
+      )}
     </div>
   );
 };

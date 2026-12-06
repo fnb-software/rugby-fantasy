@@ -3,6 +3,7 @@ import 'server-only';
 import { get, put } from '@vercel/blob';
 import {
   getLeaderPoints,
+  getLeaderTeams,
   getLeagueBestPoints,
   getStoredRounds,
   mergePicks,
@@ -51,6 +52,16 @@ export const getLeaders = async (
     leaders: getLeaderPoints(top, mine as TeamSheets),
     league: getLeagueBestPoints(top, mine as TeamSheets),
   };
+};
+
+// The best team of the top 3 leaders for each round, yours left out
+export const getLeaderTeamsOf = async (userId: string): Promise<MyTeams> => {
+  const result = await get(myTeamsBlobKey(userId), { access: 'public' });
+  if (!result || result.statusCode !== 200) return {};
+  const { top = [], ...mine } = JSON.parse(
+    await new Response(result.stream).text(),
+  ) as StoredPicks;
+  return getLeaderTeams(top, mine as TeamSheets);
 };
 
 // Adds what the extension sent to what is stored. A read-modify-write over a

@@ -2,6 +2,9 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { getPlayers } from '@/app/lib/players';
 import { getAdminData } from '@/app/lib/adminData';
+import { getLeaderTeamsOf, getMyTeams } from '@/app/lib/myTeams';
+import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
+import rounds from '@/2027/top14/data/rounds';
 import NoPlayers from './NoPlayers';
 import Team from './Team';
 import TeamsOfTheRound from './TeamsOfTheRound';
@@ -14,11 +17,22 @@ const Fantasy = async () => {
   const admin = await getAdminData();
   const { teams, teamsNoClubLimit, teamsSecondNoClubLimit, currentRound } =
     admin;
+  // the rounds already played: what you picked, the leaders, the bookmakers
+  const [myTeams, leaderTeams, bookMargins] = await Promise.all([
+    getMyTeams(session.user.id),
+    getLeaderTeamsOf(session.user.id),
+    getBookMargins(currentRound),
+  ]);
+  const fixtures = Object.fromEntries(
+    rounds.map((r) => [parseInt(String(r.journee.numero)), r.journee.matchs]),
+  );
 
   return (
     <div className="w-full">
       <TeamsOfTheRound
         defaultRound={currentRound}
+        bestIds={teams.map((team) => team?.teamIds ?? [])}
+        comparison={{ players, fixtures, bookMargins, myTeams, leaderTeams }}
         teams={teams.map((team, i) =>
           team?.teamIds ? (
             <div className="flex gap-7">
@@ -40,6 +54,21 @@ const Fantasy = async () => {
     </div>
   );
 };
+
+const getBookMargins = async (currentRound: number) =>
+  Object.fromEntries(
+    await Promise.all(
+      Array.from({ length: currentRound }, async (_, i) => [
+        String(i + 1),
+        Object.fromEntries(
+          Object.entries(await getRoundOdds(i + 1)).map(([home, o]) => [
+            home,
+            o.margin,
+          ]),
+        ),
+      ]),
+    ),
+  );
 
 const EmptyTeam = (props: { round: number }) => 'Awaiting round';
 

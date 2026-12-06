@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   getLeaderPoints,
+  getLeaderTeams,
   getLeagueBestPoints,
   isSameTeam,
   getStoredRounds,
@@ -169,6 +170,34 @@ describe("getLeaderPoints", () => {
 
   it("is empty without leaders", () => {
     assert.deepEqual(getLeaderPoints([]), {});
+  });
+});
+
+describe("getLeaderTeams", () => {
+  const sheetOf = (id: number, points: number) => ({
+    "3": makeSlots().map((s) => ({ ...s, id: (s.id ?? 0) + id, points })),
+  });
+  const leader = (groupId: number, rank: number, points: number) => ({
+    groupId,
+    rank,
+    idjg: rank + groupId * 100,
+    sheets: sheetOf(rank * 1000, points),
+  });
+
+  it("keeps the best team of the top 3 of group 1 for each round", () => {
+    const result = getLeaderTeams([leader(1, 1, 10), leader(1, 2, 30), leader(1, 3, 20)]);
+    assert.equal(result["3"].teamIds[0], (makeSlots()[0].id ?? 0) + 2000);
+  });
+
+  it("leaves out ranks below 3 and the other groups", () => {
+    const result = getLeaderTeams([leader(1, 1, 10), leader(1, 4, 99), leader(3, 1, 99)]);
+    assert.equal(result["3"].gamePoints, getLeaderPoints([leader(1, 1, 10)])["3"]);
+  });
+
+  it("leaves out your own team", () => {
+    const mine = leader(1, 1, 99).sheets;
+    const result = getLeaderTeams([leader(1, 1, 99), leader(1, 2, 10)], mine);
+    assert.equal(result["3"].teamIds[0], (makeSlots()[0].id ?? 0) + 2000);
   });
 });
 

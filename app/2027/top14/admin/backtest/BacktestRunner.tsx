@@ -32,6 +32,7 @@ import Explanation from './Explanation';
 import TableScroll from './TableScroll';
 import ExperimentRunner from './ExperimentRunner';
 import { format, percent, solveAndScore } from './teamScore';
+import { toClubMargins } from '../../team-builder/builderPrediction';
 
 type Method =
   | 'current'
@@ -519,21 +520,4 @@ const BacktestRunner = ({
 
 // Bookmaker margins by club, from margins keyed by home club. A fixture without
 // odds takes the usual home margin; a round without any gives null.
-const toClubMargins = (
-  matches: Match[],
-  byHomeClub: Margins | undefined,
-  fallback: number,
-): Margins | null => {
-  if (!byHomeClub || !Object.keys(byHomeClub).length) return null;
-  return Object.fromEntries(
-    matches.flatMap((m) => {
-      const margin = byHomeClub[m.clubdom] ?? fallback;
-      return [
-        [m.clubdom, margin],
-        [m.clubext, -margin],
-      ];
-    }),
-  );
-};
-
 export default BacktestRunner;

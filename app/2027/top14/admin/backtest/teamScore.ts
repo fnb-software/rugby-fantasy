@@ -4,12 +4,9 @@ import { solve } from '../../solve';
 import { getSolverPool } from '../../team-builder/getSolverPool';
 import { scoreTeam, type Prediction } from './backtest';
 
-// What the team solved from `pool` really scored under `predictions`
-export const solveAndScore = async (
-  pool: Prediction[],
-  predictions: Prediction[],
-) => {
-  const { teamIds, captainId } = await solve({
+// The team the solver picks from `pool`
+export const solveTeam = (pool: Prediction[]) =>
+  solve({
     fantasyModel,
     dznString: getDznFromStats({
       players: getSolverPool({
@@ -25,6 +22,13 @@ export const solveAndScore = async (
       maxCost: undefined,
     }),
   });
+
+// What the team solved from `pool` really scored under `predictions`
+export const solveAndScore = async (
+  pool: Prediction[],
+  predictions: Prediction[],
+) => {
+  const { teamIds, captainId } = await solveTeam(pool);
   return scoreTeam({ teamIds, captainId, predictions });
 };
 
