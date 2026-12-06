@@ -15,7 +15,8 @@ export type Group = {
   key: string;
   label: string;
   role: 'starter' | 'sub';
-  // the best N of the reference's predictions; everyone when omitted
+  // the best N by each variant's own predictions, the players it would pick;
+  // everyone when omitted (then the same players for every variant)
   top?: number;
   // only players of this position (the game's position id)
   positionId?: number;
@@ -23,8 +24,11 @@ export type Group = {
   shirt?: number;
 };
 
-// The predicted and real points of the group's players. The players are chosen
-// from the reference, so every variant is measured on the same ones.
+// The predicted and real points of the group's players. Without `top` they are
+// the reference's, so every variant is measured on the same ones. With `top`
+// each variant is measured on its own best: choosing them from the reference
+// would favour the variants that rank the way it does and handicap it, since its
+// own errors are what put those players at the top.
 export const getPairs = ({
   reference,
   variant,
@@ -40,7 +44,7 @@ export const getPairs = ({
   const isStarter = group.role === 'starter';
   const predicted = (p: Prediction) =>
     isStarter ? p.expectedStarterPoints : p.expectedSubPoints;
-  const chosen = reference
+  const chosen = (group.top === undefined ? reference : variant)
     .filter((p) => (isStarter ? p.isTeamsheetStarter : p.isTeamsheetSub))
     .filter(
       (p) => group.positionId === undefined || p.id_position === group.positionId,

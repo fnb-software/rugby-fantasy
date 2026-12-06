@@ -44,14 +44,14 @@ const EXPERIMENTS: Variant[] = [
 ];
 
 // Whose predictions are compared with what they really scored. The players are
-// the reference's best, the ones the picks come from.
+// each column's own best, the ones it would pick.
 const GROUPS: Group[] = [
   { key: 'starters', label: 'All starters', role: 'starter' },
   { key: 'topStarters', label: 'Top 30 starters', role: 'starter', top: 30 },
   { key: 'topBench', label: 'Top 15 bench players', role: 'sub', top: 15 },
 ];
 
-// Starters of each position, all of them and the reference's best of each round
+// Starters of each position, all of them and each column's own best of each round
 const POSITIONS: { id: number; label: string }[] = [
   { id: 5, label: 'Fullback' },
   { id: 6, label: 'Wing' },
@@ -331,7 +331,7 @@ const ExperimentRunner = ({
         read={[
           'The first four columns are the full backtest’s methods, to compare the experiments with. Each cell is "error · correlation", by round and overall; the lowest error and the highest correlation of each row are highlighted in green. Each prediction is the expected points of a player in the role he played that round (individual and team points), against the points the game gave him. Rounds start at "From round" above.',
           '"Error" is the average gap in points: lower is better. "Correlation" is how well the predictions order players the way the results did: higher is better, and it is what picking cares about, since only the ranking matters.',
-          '"Top 30 starters" and "Top 15 bench players" are the reference\'s best predictions of each round, the players picks come from. Every column is measured on the same players.',
+          '"Top 30 starters" and "Top 15 bench players" are each column\'s own best predictions of each round, the players it would pick, so no column is handicapped by another\'s choice. "All starters" are the same players for every column.',
           'Differences in the second decimal of the correlation, or a point of error, are noise.',
         ]}
       />
@@ -405,7 +405,7 @@ const ExperimentRunner = ({
           <h3 className="font-bold mt-4">Prediction accuracy by position</h3>
           <p className="max-w-2xl text-gray-600">
             Starters only, all rounds together, cells as above. &quot;Top{' '}
-            {POSITION_TOP}&quot; is the reference&apos;s best {POSITION_TOP} of
+            {POSITION_TOP}&quot; is each column&apos;s own best {POSITION_TOP} of
             the position in each round.
           </p>
           <PooledTable
@@ -420,7 +420,7 @@ const ExperimentRunner = ({
             The number a starter really wore (1 to 8 forwards, 9 to 15 backs),
             from the lineups, so a back row at 6, 7 or 8 or a centre at 12 or 13
             is told apart. Rounds without a lineup are missing. &quot;Top{' '}
-            {SHIRT_TOP}&quot; is the reference&apos;s best {SHIRT_TOP} of the
+            {SHIRT_TOP}&quot; is each column&apos;s own best {SHIRT_TOP} of the
             number in each round.
           </p>
           <PooledTable

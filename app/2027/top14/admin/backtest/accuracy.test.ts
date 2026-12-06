@@ -46,19 +46,24 @@ describe('getPairs', () => {
     makePrediction(4, { isTeamsheetStarter: false, isTeamsheetSub: true }),
   ];
 
-  it('keeps the best of the reference, measured on the variant', () => {
-    const variant: any[] = [
-      makePrediction(1, { expectedStarterPoints: 5, actual: 8 }),
-      makePrediction(2, { expectedStarterPoints: 40, actual: 9 }),
-      makePrediction(3, { expectedStarterPoints: 50, actual: 9 }),
-    ];
+  const variant: any[] = [
+    makePrediction(1, { expectedStarterPoints: 5, actual: 8 }),
+    makePrediction(2, { expectedStarterPoints: 40, actual: 9 }),
+    makePrediction(3, { expectedStarterPoints: 50, actual: 7 }),
+  ];
+
+  it('keeps the best of the variant itself when asked for a top', () => {
     assert.deepEqual(
       getPairs({ reference, variant, group: { ...starters, top: 2 } }),
       [
-        { predicted: 5, actual: 8 },
+        { predicted: 50, actual: 7 },
         { predicted: 40, actual: 9 },
       ],
     );
+  });
+
+  it('measures the same players for every variant without a top', () => {
+    assert.deepEqual(getPairs({ reference, variant, group: starters }).length, 3);
   });
 
   it('keeps one position', () => {
