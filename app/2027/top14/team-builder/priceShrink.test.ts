@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   getPriceBefore,
   getPriceModels,
+  getPriceShrinkModifier,
   getPricePrior,
 } from './priceShrink';
 
@@ -69,6 +70,19 @@ describe('getPriceModels', () => {
     const models = getPriceModels(players, 2);
     assert.equal(
       getPricePrior(models, { ...makePlayer(99, 15, 0), position: 'lib_pilier' }, 3),
+      undefined,
+    );
+  });
+});
+
+describe('getPriceShrinkModifier', () => {
+  it('pulls the average toward the price with a weight of 5 matches', () => {
+    assert.equal(getPriceShrinkModifier({ average: 10, count: 5, prior: 5 }), -2.5);
+  });
+
+  it('is undefined without a price line', () => {
+    assert.equal(
+      getPriceShrinkModifier({ average: 10, count: 5, prior: undefined }),
       undefined,
     );
   });

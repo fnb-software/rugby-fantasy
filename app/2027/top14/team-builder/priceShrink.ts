@@ -1,8 +1,13 @@
 // A player's average is partly luck, most for a cheap player doing well. The game's
 // price, set before the round, says what a player of that position is worth: the
 // average is pulled toward it, as if the price counted for `weight` matches.
-// Starters only: what was measured. Backtest experiment, not used by the builder.
+// Starters only: what was measured. On by default in the team builder, replacing
+// the thin-record blend for starters.
 import { getRoundPlayerOnlyPoints } from '../statsUtil';
+import { blendAverage } from '../admin/backtest/backtest';
+
+// The price counts as this many matches
+export const PRICE_WEIGHT = 5;
 
 // individual points by price, for each position: average = a + b * price
 export type PriceModels = Record<string, { a: number; b: number }>;
@@ -75,3 +80,18 @@ export const getPricePrior = (
   const price = getPriceBefore(player, round);
   return model && price > 0 ? model.a + model.b * price : undefined;
 };
+
+// What to add to a starter's individual average; undefined without a price line
+export const getPriceShrinkModifier = ({
+  average,
+  count,
+  prior,
+}: {
+  average: number;
+  count: number;
+  prior: number | undefined;
+}): number | undefined =>
+  prior === undefined
+    ? undefined
+    : blendAverage({ average, count, typical: prior, weight: PRICE_WEIGHT }) -
+      average;

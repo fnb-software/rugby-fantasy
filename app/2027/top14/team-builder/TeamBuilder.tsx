@@ -39,6 +39,11 @@ import { getShirtModifier, type ShirtModel } from './shirtModifier';
 import { getVenueModifier, type VenueModel } from './venueModifier';
 import { getTypicalScores } from '../admin/backtest/backtest';
 import { getThinRecordModifier } from './thinRecord';
+import {
+  getPriceModels,
+  getPricePrior,
+  getPriceShrinkModifier,
+} from './priceShrink';
 import { filterByOwner } from './filterByOwner';
 import {
   entryName,
@@ -192,7 +197,14 @@ const TeamBuilder = ({
   const [useThinModifier, setUseThinModifier] = useState(true);
   // on: it ranked players slightly better in the backtest
   const [useTryCap, setUseTryCap] = useState(true);
+  // off: it ranked players better but its team scores were better only because
+  // of one round
+  const [usePriceShrink, setUsePriceShrink] = useState(false);
   const maxTries = useTryCap ? MAX_TRIES : undefined;
+  const priceModels = useMemo(
+    () => getPriceModels(players, currentRound, { maxTries }),
+    [players, currentRound, maxTries],
+  );
   const typicalScores = useMemo(
     () => getTypicalScores(players, currentRound, { maxTries }),
     [players, currentRound, maxTries],
@@ -396,8 +408,19 @@ const TeamBuilder = ({
       : undefined;
     const thinCount =
       thinRole === 'starter' ? projection.startCount : projection.subCount;
+    // a starter with a price line is pulled toward his price instead
+    const priceModifier =
+      usePriceShrink && thinRole === 'starter' && !maxRound
+        ? getPriceShrinkModifier({
+            average: projection.starterPlayerAverage,
+            count: thinCount,
+            prior: getPricePrior(priceModels, p, currentRound),
+          })
+        : undefined;
     const thinModifier =
-      useThinModifier && thinRole && !maxRound
+      priceModifier !== undefined
+        ? priceModifier
+        : useThinModifier && thinRole && !maxRound
         ? getThinRecordModifier({
             average:
               thinRole === 'starter'
@@ -729,6 +752,12 @@ const TeamBuilder = ({
             'Counts no more than one try per match in a player’s average: more than one is mostly luck. Team points are unchanged',
           )}
           {toggle(
+            'Pull starters toward their price',
+            usePriceShrink,
+            setUsePriceShrink,
+            'Mixes a starter’s average with what his price implies for his position, counted as 5 matches: a cheap player doing well is mostly luck. Replaces the thin-record mix for starters with a price',
+          )}
+          {toggle(
             'Temper thin records',
             useThinModifier,
             setUseThinModifier,
@@ -899,7 +928,7 @@ const TeamBuilder = ({
                     backgroundColor: 'orange',
                   },
                   {
-                    label: 'Thin record modifier',
+                    label: 'Price / thin record modifier',
                     data: sortedStarterPoints.map((p) =>
                       p.isTeamsheetStarter ? p.thinModifier * p.starterFactor : 0,
                     ),
