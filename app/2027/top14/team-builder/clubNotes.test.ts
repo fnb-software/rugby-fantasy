@@ -84,7 +84,55 @@ describe('getClubNotes: missing usual starters', () => {
   });
 
   it('ignores a player with few starts', () => {
+    // the club has played 8 matches: 2 starts is not a regular
     const rare = { ...main, stats: { detail: starts(2) } };
-    assert.deepEqual(getClubNotes([rare, stand], 'Pau', true).missing, []);
+    const busy = makePlayer({
+      id: 3,
+      position: 'lib_pilier',
+      isTeamsheetStarter: true,
+      stats: { detail: starts(8) },
+    });
+    assert.deepEqual(getClubNotes([rare, stand, busy], 'Pau', true).missing, []);
+  });
+});
+
+describe('getClubNotes: regular starters', () => {
+  const inXv = (id: number, nStarts: number) =>
+    makePlayer({
+      id,
+      isTeamsheetStarter: true,
+      stats: { detail: starts(nStarts) },
+    });
+  // the club's matches are the rounds anyone appeared in
+  const longest = (matches: number) => inXv(99, matches);
+
+  it('counts the XV players who started half of the club matches', () => {
+    // 6 matches: 3 starts make a regular
+    const players = [longest(6), inXv(2, 4), inXv(3, 3), inXv(4, 2)];
+    assert.deepEqual(getClubNotes(players, 'Pau', true).regulars, {
+      count: 3,
+      of: 4,
+      starts: 3,
+      matches: 6,
+    });
+  });
+
+  it('asks for more starts as the season goes on', () => {
+    const players = [longest(20), inXv(2, 10), inXv(3, 9)];
+    assert.equal(getClubNotes(players, 'Pau', true).regulars?.count, 2);
+  });
+
+  it('needs at least 2 starts early in the season', () => {
+    const players = [longest(2), inXv(2, 1)];
+    assert.equal(getClubNotes(players, 'Pau', true).regulars?.count, 1);
+  });
+
+  it('leaves out players who are not in the XV', () => {
+    const bench = makePlayer({ id: 9, stats: { detail: starts(8) } });
+    assert.equal(getClubNotes([inXv(1, 8), bench], 'Pau', true).regulars?.of, 1);
+  });
+
+  it('says nothing without a teamsheet', () => {
+    assert.equal(getClubNotes([inXv(1, 5)], 'Pau', false).regulars, null);
   });
 });

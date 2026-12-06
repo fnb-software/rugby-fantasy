@@ -14,6 +14,8 @@ import {
   PRIOR_MINUTES,
 } from './shortlist';
 import { CheckChip, PassBadge, SupersubGuide } from './SupersubChips';
+import { StarterChips } from './StarterChips';
+import { getStarterChecks } from './starterChecks';
 import {
   isValidChoice,
   MIN_PASSES,
@@ -42,6 +44,7 @@ const ORDERS: { key: SupersubOrder; label: string }[] = [
 type Role = 'starter' | 'sub';
 
 const Shortlists = ({
+  round,
   players,
   availablePlayers,
   margins,
@@ -55,6 +58,8 @@ const Shortlists = ({
   onExcludeStarter,
   onExcludeSub,
 }: {
+  // the round being picked
+  round: number;
   // everyone, for position baselines
   players: any[];
   // those the owner filter allows
@@ -308,6 +313,9 @@ const Shortlists = ({
                   <th className="px-1">Margin</th>
                   <th className="px-1">Per 80</th>
                   <th className="px-1 text-left">Latest games</th>
+                  <th className="px-1 text-left" title="Information only: none beat the expected points consistently in the backtest">
+                    Checks
+                  </th>
                   <ScoreHeaders withPlain />
                 </tr>
               </thead>
@@ -325,6 +333,15 @@ const Shortlists = ({
                     </td>
                     <td className="px-1 py-1">
                       <LatestGames games={row.form.recent} />
+                    </td>
+                    <td className="px-1 py-1">
+                      <StarterChips
+                        checks={getStarterChecks({
+                          player: row.player,
+                          margin: margins[row.player.club],
+                          round,
+                        })}
+                      />
                     </td>
                     <MinutesCell role="starter" row={row} {...inputProps} />
                     <ScoreCells row={row} withPlain>

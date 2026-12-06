@@ -12,8 +12,14 @@ export type NotedPlayer = {
   stats: { detail: any[] };
 };
 
-// A usual starter has at least this many starts at the position
-export const USUAL_STARTS = 4;
+// A regular starter started at least this share of his club's matches so far (a
+// fixed count of starts means little early on, and everyone has it late), and at
+// least MIN_REGULAR_STARTS times so one early start does not count
+export const REGULAR_SHARE = 0.5;
+export const MIN_REGULAR_STARTS = 2;
+
+export const getRegularStarts = (clubMatches: number): number =>
+  Math.max(MIN_REGULAR_STARTS, Math.ceil(clubMatches * REGULAR_SHARE));
 
 export type ClubNotes = {
   club: string;
@@ -28,6 +34,14 @@ export type ClubNotes = {
   } | null;
   // kick points the club scores in a match on average
   clubKickPerMatch: number;
+  // how many of the XV are regular starters (null without a teamsheet)
+  // `starts` of the club's `matches` make a regular
+  regulars: {
+    count: number;
+    of: number;
+    starts: number;
+    matches: number;
+  } | null;
   // usual starters (by position) missing from the XV, with who is there instead
   missing: {
     position: string;
@@ -103,12 +117,13 @@ export const getClubNotes = (
       ) / rounds.size
     : 0;
 
+  const regularStarts = getRegularStarts(rounds.size);
   const missing: ClubNotes['missing'] = [];
   if (hasTeamsheet) {
     for (const position of new Set(own.map((p) => p.position))) {
       const atPosition = own.filter((p) => p.position === position);
       const usualStarters = atPosition
-        .filter((p) => starts(p).length >= USUAL_STARTS)
+        .filter((p) => starts(p).length >= regularStarts)
         .sort((a, b) => starts(b).length - starts(a).length);
       // the most used player of the position, when he is not in the XV
       const main = usualStarters[0];
@@ -128,5 +143,14 @@ export const getClubNotes = (
       });
     }
   }
-  return { club, kicker, clubKickPerMatch, missing };
+  const xv = hasTeamsheet ? own.filter((p) => p.isTeamsheetStarter) : [];
+  const regulars = hasTeamsheet
+    ? {
+        count: xv.filter((p) => starts(p).length >= regularStarts).length,
+        of: xv.length,
+        starts: regularStarts,
+        matches: rounds.size,
+      }
+    : null;
+  return { club, kicker, clubKickPerMatch, regulars, missing };
 };

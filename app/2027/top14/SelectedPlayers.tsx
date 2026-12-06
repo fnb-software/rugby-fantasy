@@ -32,6 +32,8 @@ const getSlotScore = ({
 
 const SelectedPlayers = ({
   players,
+  // each player's rank among his position's teamsheet players
+  ranks,
   // predicted margin by club name
   margins,
   // checklist of the player in the supersub slot
@@ -156,6 +158,12 @@ const SelectedPlayers = ({
             <th className="text-left">No</th>
             <th className="pl-2 text-left">Player</th>
             <th className="pl-5 text-left">Club</th>
+            <th
+              className="pl-5 text-left"
+              title="Rank among the teamsheet starters of his position by expected points"
+            >
+              Rank
+            </th>
             <th className="pl-5 text-left">Margin</th>
             <th className="pl-3 text-left" title="Forwards / backs on the club's bench">
               Bench
@@ -177,6 +185,7 @@ const SelectedPlayers = ({
               key={player?.id ?? `slot-${slotIndex}`}
               player={player}
               margin={player ? margins[player.club] : undefined}
+              rank={player ? ranks?.get(player.id) : undefined}
               slotIndex={slotIndex}
               minutesRole={
                 player &&
@@ -323,6 +332,7 @@ const SelectedPlayers = ({
 const Player = ({
   player,
   margin,
+  rank,
   slotIndex,
   minutesRole,
   onMinutes,
@@ -394,6 +404,9 @@ const Player = ({
       )}
     </td>
     <td className="pl-5">{player?.trgclub}</td>
+    <td className="pl-5 text-xs whitespace-nowrap" title={rank ? `${rank.rank} of ${rank.of} starters of his position on the teamsheets` : undefined}>
+      {rank ? `${rank.rank}/${rank.of}` : ""}
+    </td>
     <td className="pl-5 text-xs">
       {player && <MarginBadge margin={margin} />}
     </td>

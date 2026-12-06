@@ -9,6 +9,7 @@ import { getUsualHomeMargin } from '../admin/backtest/margins';
 import { MAX_TRIES } from './projectPlayer';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from './thinRecord';
 import { getVenueModel, getVenueModifier } from './venueModifier';
+import { getPriceModels, PRICE_WEIGHT } from './priceShrink';
 
 // Club -> margin from that club's point of view, from the home margins by home
 // club (a fixture without one gets `fallback`). Null with no margins at all.
@@ -29,19 +30,59 @@ export const toClubMargins = (
   );
 };
 
-// What the team builder predicts for a past round with its defaults (home and
-// margin, thin records, at most one try a match), from the earlier rounds only
-// and the bookmakers' margins. Null without odds. The backtest's "Team builder".
+// The builder's switches that the page can compare. The defaults are the
+// builder's own.
+export type BuilderOptions = {
+  // home and margin modifier
+  venue: boolean;
+  // at most one try a match
+  tries: boolean;
+  // thin records mixed with the position's typical score
+  thin: boolean;
+  // starters pulled toward their price
+  price: boolean;
+};
+
+export const DEFAULT_OPTIONS: BuilderOptions = {
+  venue: true,
+  tries: true,
+  thin: true,
+  price: false,
+};
+
+export const OPTION_LABELS: Record<keyof BuilderOptions, string> = {
+  venue: 'Home and margin',
+  tries: 'Max 1 try',
+  thin: 'Thin records',
+  price: 'Price',
+};
+
+// A short name for a set of options, e.g. "home, 1 try, thin" ("plain" for none)
+export const describeOptions = (o: BuilderOptions): string =>
+  [
+    o.venue && 'home',
+    o.tries && '1 try',
+    o.thin && 'thin',
+    o.price && 'price',
+  ]
+    .filter(Boolean)
+    .join(', ') || 'plain';
+
+// What the team builder predicts for a past round with the options (its defaults
+// unless given), from the earlier rounds only and the bookmakers' margins. Null
+// without odds. With the defaults, the backtest's "Team builder".
 export const getBuilderPrediction = ({
   players,
   fixtures,
   bookMargins,
   round,
+  options = DEFAULT_OPTIONS,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
   bookMargins: Margins | undefined;
   round: number;
+  options?: BuilderOptions;
 }): Prediction[] | null => {
   const matches = fixtures[round] ?? [];
   const margins = toClubMargins(
@@ -50,19 +91,32 @@ export const getBuilderPrediction = ({
     getUsualHomeMargin(fixtures, round) ?? 0,
   );
   if (!margins) return null;
-  const venueModel = getVenueModel(players, fixtures, round);
+  const venueModel = options.venue
+    ? getVenueModel(players, fixtures, round)
+    : undefined;
+  const maxTries = options.tries ? MAX_TRIES : undefined;
   return predictRound({
     players,
     matches,
     round,
     margins,
-    maxTries: MAX_TRIES,
-    blend: {
-      typical: getTypicalScores(players, round, { maxTries: MAX_TRIES }),
-      weight: THIN_WEIGHT,
-      maxCount: THIN_MAX_COUNT,
-    },
-    starterAdjustment: (p, _minutes, fixture) =>
-      getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
+    maxTries,
+    price: options.price
+      ? {
+          models: getPriceModels(players, round, { maxTries }),
+          weight: PRICE_WEIGHT,
+        }
+      : undefined,
+    blend: options.thin
+      ? {
+          typical: getTypicalScores(players, round, { maxTries }),
+          weight: THIN_WEIGHT,
+          maxCount: THIN_MAX_COUNT,
+        }
+      : undefined,
+    starterAdjustment: venueModel
+      ? (p, _minutes, fixture) =>
+          getVenueModifier({ model: venueModel, playerId: p.id, ...fixture })
+      : undefined,
   });
 };

@@ -11,7 +11,7 @@ const STATUS_LABEL = {
 const ClubNotesPanel = ({ notes }: { notes: ClubNotes[] }) => (
   <details className="rounded border border-slate-200 bg-white p-2 text-xs">
     <summary className="cursor-pointer text-sm font-bold">
-      Team notes: kickers and missing usual starters
+      Team notes: regular starters, kickers and missing usual starters
     </summary>
     <p className="mt-1 max-w-3xl text-slate-500">
       Kick points are conversions, penalties and drops. In the backtest, a
@@ -23,6 +23,13 @@ const ClubNotesPanel = ({ notes }: { notes: ClubNotes[] }) => (
       {notes.map((n) => (
         <div key={n.club} className="rounded border border-slate-100 p-2">
           <div className="font-semibold">{n.club}</div>
+          {n.regulars && (
+            <div
+              title={`Regular: ${n.regulars.starts} or more starts in the club's ${n.regulars.matches} matches (half of them, at least 2)`}
+            >
+              Regular starters in the XV: {n.regulars.count} of {n.regulars.of}
+            </div>
+          )}
           <div>
             {n.kicker ? (
               <>

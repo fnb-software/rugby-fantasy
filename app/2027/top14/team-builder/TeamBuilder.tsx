@@ -25,6 +25,9 @@ import { getSolverPool } from './getSolverPool';
 import { MAX_TRIES, projectPlayer } from './projectPlayer';
 import { getBenchSplit } from './benchSplit';
 import ClubNotesPanel from './ClubNotesPanel';
+import PositionShortlists from './PositionShortlists';
+import { getPlayersBefore } from './playersBefore';
+import { getPositionRanks } from './positionRanks';
 import { getClubNotes } from './clubNotes';
 import Shortlists from './Shortlists';
 import { getSupersubChecker } from './supersubChecks';
@@ -92,7 +95,7 @@ const POSITION_ORDER = [
 Chart.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 
 const TeamBuilder = ({
-  players,
+  players: snapshot,
   currentRound,
   initialResultsForRound,
   teamsheets,
@@ -102,6 +105,7 @@ const TeamBuilder = ({
   bookmakerOdds,
   priceMargins,
 }: {
+  // the whole snapshot: may hold the current round and later ones
   players: any[];
   currentRound: number;
   initialResultsForRound: Record<string, number> | null;
@@ -112,6 +116,7 @@ const TeamBuilder = ({
   bookmakerOdds: RoundOdds;
   priceMargins: Record<string, number>;
 }) => {
+  const players = snapshot;
   const allClubs = useMemo(() => CLUBS, [players]);
   const allPositions = useMemo(
     () =>
@@ -148,6 +153,13 @@ const TeamBuilder = ({
   const [position, setPosition] = useState('');
   const [owner, setOwner] = useState('');
   const [maxRound, setMaxRound] = useState(0);
+  // The coming round is picked from what came before it, even when the snapshot
+  // already holds that round (or later ones). A past round viewed with "Count
+  // stats until" needs the rounds after it, to show what happened.
+  const seen = useMemo(
+    () => (maxRound ? players : getPlayersBefore(players, currentRound)),
+    [players, maxRound, currentRound],
+  );
   const [player, setPlayer] = useState<any>(undefined);
   const [excludedStarterPlayers, setExcludedStarterPlayers] = useState<
     number[]
@@ -189,7 +201,7 @@ const TeamBuilder = ({
     else next[key] = value;
     saveShortlistMinutes(next);
   };
-  const baselines = useMemo(() => getBaselines(players), [players]);
+  const baselines = useMemo(() => getBaselines(seen), [seen]);
   const [filterByTeamsheet, setFilterByTeamsheet] = useState(true);
   // off: it has not picked better teams in the backtest
   const [useShirtModifier, setUseShirtModifier] = useState(false);
@@ -202,12 +214,12 @@ const TeamBuilder = ({
   const [usePriceShrink, setUsePriceShrink] = useState(false);
   const maxTries = useTryCap ? MAX_TRIES : undefined;
   const priceModels = useMemo(
-    () => getPriceModels(players, currentRound, { maxTries }),
-    [players, currentRound, maxTries],
+    () => getPriceModels(seen, currentRound, { maxTries }),
+    [seen, currentRound, maxTries],
   );
   const typicalScores = useMemo(
-    () => getTypicalScores(players, currentRound, { maxTries }),
-    [players, currentRound, maxTries],
+    () => getTypicalScores(seen, currentRound, { maxTries }),
+    [seen, currentRound, maxTries],
   );
   const [teamResultsExpected, setTeamResultsExpected] = useState<
     Record<string, number>
@@ -327,12 +339,12 @@ const TeamBuilder = ({
       name,
       getBenchSplit(
         sheet,
-        players.filter((p) => p.club === name),
+        seen.filter((p) => p.club === name),
       ),
     ]),
   );
 
-  const allPlayersWithPoints = players.map((p) => {
+  const allPlayersWithPoints = seen.map((p) => {
     const getRoundOnlyPoints = getRoundPlayerOnlyPoints(p);
     const match = roundInfo?.journee.matchs.find(
       (match) => p.club === match.clubdom || p.club === match.clubext,
@@ -1119,7 +1131,18 @@ const TeamBuilder = ({
             )}
         />
       )}
+      {!maxRound && (
+        <PositionShortlists
+          players={filteredOwner.filter(
+            (p) => !excludedStarterPlayers.includes(p.id),
+          )}
+          margins={teamResultsExpected}
+          selectedIds={selectedPlayerIds}
+          round={currentRound}
+        />
+      )}
       <Shortlists
+        round={currentRound}
         players={allPlayersWithPoints}
         availablePlayers={filteredOwner}
         margins={teamResultsExpected}
@@ -1150,6 +1173,7 @@ const TeamBuilder = ({
         <h2 className="text-base font-bold">Squad</h2>
         <SelectedPlayers
           players={selectedPlayers}
+          ranks={getPositionRanks(allPlayersWithPoints)}
           margins={teamResultsExpected}
           supersubChecks={supersub ? checkSupersub(supersub) : undefined}
           filterByTeamsheet={filterByTeamsheet}

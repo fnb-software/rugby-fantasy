@@ -1,7 +1,13 @@
 'use client';
 import { useMemo, useState } from 'react';
 import type { Margins, Match } from './admin/backtest/backtest';
-import { getBuilderPrediction } from './team-builder/builderPrediction';
+import {
+  DEFAULT_OPTIONS,
+  describeOptions,
+  getBuilderPrediction,
+  OPTION_LABELS,
+  type BuilderOptions,
+} from './team-builder/builderPrediction';
 import { solveTeam } from './admin/backtest/teamScore';
 import type { MyTeam, MyTeams } from './myTeam';
 import { inShirtOrder } from './inShirtOrder';
@@ -16,11 +22,12 @@ export type Comparison = {
   leaderTeams: MyTeams;
 };
 
-type Shown = { title: string; team?: MyTeam; note?: string };
+type Solved = { label: string; team?: MyTeam; error?: string };
 
-// Under a past round's best team: what you picked, what the solver picks with
-// the builder's defaults from the earlier rounds, and the best of the top 3
-// leaders. All are scored the same way, on the points the players really made.
+// Under a past round's best team: what you picked, what the solver picks from the
+// earlier rounds with the builder options you tick (each solve adds a team, to
+// compare options) and the best of the top 3 leaders. All are scored the same
+// way, on the points the players really made.
 const RoundComparison = ({
   round,
   bestIds,
@@ -31,87 +38,102 @@ const RoundComparison = ({
   comparison: Comparison;
 }) => {
   const { players, fixtures, bookMargins, myTeams, leaderTeams } = comparison;
-  const [solved, setSolved] = useState<Record<number, MyTeam | string>>({});
+  const [solved, setSolved] = useState<Solved[]>([]);
+  const [options, setOptions] = useState<BuilderOptions>(DEFAULT_OPTIONS);
   const [solving, setSolving] = useState(false);
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const hasOdds = Object.keys(bookMargins[String(round)] ?? {}).length > 0;
+  const label = describeOptions(options);
 
   const solveRound = async () => {
     setSolving(true);
+    let result: Solved;
     try {
       const predictions = getBuilderPrediction({
         players,
         fixtures,
         bookMargins: bookMargins[String(round)],
         round,
+        options,
       });
       if (!predictions) throw new Error('No margins');
       const { teamIds, captainId } = await solveTeam(predictions);
-      setSolved((s) => ({
-        ...s,
-        [round]: { teamIds, captainId, gamePoints: 0 },
-      }));
+      result = { label, team: { teamIds, captainId, gamePoints: 0 } };
     } catch (e) {
       console.error(`Solver for round ${round} failed`, e);
-      setSolved((s) => ({ ...s, [round]: 'No team found' }));
+      result = { label, error: 'No team found' };
     }
+    // the same options again replace their team
+    setSolved((s) => [...s.filter((x) => x.label !== label), result]);
     setSolving(false);
   };
 
-  const result = solved[round];
-  const shown: Shown[] = [
-    {
-      title: 'Your team',
-      team: myTeams[String(round)],
-      note: 'Not saved by the extension',
-    },
-    {
-      title: 'Solver, builder defaults',
-      team: typeof result === 'object' ? result : undefined,
-    },
-    {
-      title: 'Best of the top 3 leaders',
-      team: leaderTeams[String(round)],
-      note: 'Not saved by the extension',
-    },
-  ];
   const best = new Set(bestIds);
+  const mine = myTeams[String(round)];
+  const leader = leaderTeams[String(round)];
 
   return (
-    <div className="flex flex-wrap gap-7 justify-center">
-      {shown.map(({ title, team, note }) => (
-        <div key={title}>
-          <h3 className="font-bold">{title}</h3>
-          {team ? (
-            <TeamColumn
-              team={team}
-              round={round}
-              byId={byId}
-              best={best}
-              showGamePoints={title !== 'Solver, builder defaults'}
+    <div className="flex flex-col items-center gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm">
+        <span className="font-bold">Solver with the builder options:</span>
+        {(Object.keys(OPTION_LABELS) as (keyof BuilderOptions)[]).map((key) => (
+          <label key={key} className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              checked={options[key]}
+              onChange={(e) =>
+                setOptions((o) => ({ ...o, [key]: e.target.checked }))
+              }
             />
-          ) : title.startsWith('Solver') ? (
-            <div className="text-sm">
-              <button
-                className="border rounded px-2 py-1 disabled:opacity-50"
-                disabled={solving || !hasOdds || round < 2}
-                onClick={solveRound}
-              >
-                {solving ? 'Solving...' : 'Solve this round'}
-              </button>
-              <p className="mt-1 text-gray-500 max-w-56">
-                {typeof result === 'string'
-                  ? result
-                  : !hasOdds
-                    ? 'No bookmaker margins saved for this round.'
-                    : 'Predicts from the earlier rounds and the bookmakers’ margins.'}
-              </p>
-            </div>
+            {OPTION_LABELS[key]}
+          </label>
+        ))}
+        <button
+          className="border rounded px-2 py-1 disabled:opacity-50"
+          disabled={solving || !hasOdds || round < 2}
+          onClick={solveRound}
+        >
+          {solving ? 'Solving...' : 'Solve this round'}
+        </button>
+        {solved.length > 0 && (
+          <button className="underline" onClick={() => setSolved([])}>
+            Clear solver teams
+          </button>
+        )}
+        <span className="basis-full text-center text-gray-500">
+          {!hasOdds
+            ? 'No bookmaker margins saved for this round.'
+            : 'Predicts from the earlier rounds and the bookmakers’ margins. Solve with other options to add a team and compare.'}
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-7 justify-center">
+        <div>
+          <h3 className="font-bold">Your team</h3>
+          {mine ? (
+            <TeamColumn team={mine} round={round} byId={byId} best={best} showGamePoints />
           ) : (
-            <div className="text-sm text-gray-500">{note}</div>
+            <div className="text-sm text-gray-500">Not saved by the extension</div>
           )}
         </div>
-      ))}
+        {solved.map(({ label: name, team, error }) => (
+          <div key={name}>
+            <h3 className="font-bold">Solver: {name}</h3>
+            {team ? (
+              <TeamColumn team={team} round={round} byId={byId} best={best} showGamePoints={false} />
+            ) : (
+              <div className="text-sm text-gray-500">{error}</div>
+            )}
+          </div>
+        ))}
+        <div>
+          <h3 className="font-bold">Best of the top 3 leaders</h3>
+          {leader ? (
+            <TeamColumn team={leader} round={round} byId={byId} best={best} showGamePoints />
+          ) : (
+            <div className="text-sm text-gray-500">Not saved by the extension</div>
+          )}
+        </div>
+      </div>
     </div>
   );
 };
