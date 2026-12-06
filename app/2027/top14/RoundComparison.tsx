@@ -4,6 +4,7 @@ import type { Margins, Match } from './admin/backtest/backtest';
 import { getBuilderPrediction } from './team-builder/builderPrediction';
 import { solveTeam } from './admin/backtest/teamScore';
 import type { MyTeam, MyTeams } from './myTeam';
+import { inShirtOrder } from './inShirtOrder';
 
 export type Comparison = {
   players: any[];
@@ -130,7 +131,7 @@ const TeamColumn = ({
   best: Set<number>;
   showGamePoints: boolean;
 }) => {
-  const rows = team.teamIds.map((id, i) => {
+  const rows = inShirtOrder(team.teamIds, byId).map((id, i) => {
     const player = byId.get(id);
     const detail = player?.stats?.detail?.find((r: any) => r.numero === round);
     const points = parseFloat(detail?.points || '0') || 0;
