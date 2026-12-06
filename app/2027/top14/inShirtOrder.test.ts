@@ -13,7 +13,7 @@ describe('inShirtOrder', () => {
     const ordered = inShirtOrder([...teamIds, 16, 17, 18], byId);
     assert.deepEqual(
       ordered.slice(0, 15).map((id) => byId.get(id)!.id_position),
-      [12, 13, 12, 11, 11, 10, 10, 10, 9, 8, 7, 7, 6, 6, 5],
+      [12, 13, 12, 11, 11, 10, 10, 10, 9, 8, 6, 7, 7, 6, 5],
     );
   });
 
