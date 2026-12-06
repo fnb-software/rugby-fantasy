@@ -24,6 +24,8 @@ import { getEffectiveStarterPoints } from './getEffectiveStarterPoints';
 import { getSolverPool } from './getSolverPool';
 import { MAX_TRIES, projectPlayer } from './projectPlayer';
 import { getBenchSplit } from './benchSplit';
+import ClubNotesPanel from './ClubNotesPanel';
+import { getClubNotes } from './clubNotes';
 import Shortlists from './Shortlists';
 import { getSupersubChecker } from './supersubChecks';
 import { getBaselines, getDefaultMinutes } from './shortlist';
@@ -1075,6 +1077,19 @@ const TeamBuilder = ({
         />
       </div>
       </section>
+      {!maxRound && (
+        <ClubNotesPanel
+          notes={roundInfo.journee.matchs
+            .flatMap((m: any) => [m.clubdom, m.clubext])
+            .map((club: string) =>
+              getClubNotes(
+                allPlayersWithPoints as any,
+                club,
+                hasEntries(teamsheets[club]),
+              ),
+            )}
+        />
+      )}
       <Shortlists
         players={allPlayersWithPoints}
         availablePlayers={filteredOwner}

@@ -13,6 +13,7 @@ import {
 import { getVenueModel, getVenueModifier } from '../../team-builder/venueModifier';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { ShirtStart } from './shirtNumbers';
+import { getPriceModels } from '../../team-builder/priceShrink';
 import {
   MAX_TRIES,
   type Fade,
@@ -42,6 +43,9 @@ type Variant = {
   form?: Form;
   // thin records: how many earlier appearances still blend, and the weight
   thin?: { maxCount: number; weight: number };
+  // a starter's average pulled toward what his price implies, counted as that
+  // many matches (replaces the thin blend for starters)
+  price?: { weight: number };
 };
 
 // The latest three results weigh almost the same, then each older one halves:
@@ -53,6 +57,8 @@ const REFERENCE: Variant = { key: 'reference', label: 'Team builder' };
 const EXPERIMENTS: Variant[] = [
   // the team builder counts one try a match: this is how it did without
   { key: 'uncapped', label: 'No try cap', uncapped: true },
+  { key: 'price5', label: 'Price: average pulled toward the price, weight 5', price: { weight: 5 } },
+  { key: 'price8', label: 'Price: average pulled toward the price, weight 8', price: { weight: 8 } },
   { key: 'fade90', label: 'Fade 0.9', fade: 0.9 },
   { key: 'plateau', label: 'Fade: last 3 flat, then halving', fade: PLATEAU_FADE },
   { key: 'form50', label: 'Form: half last 3', form: { games: 3, weight: 0.5 } },
@@ -652,7 +658,7 @@ const predictVariant = ({
   round,
   margins,
   venueModel,
-  variant: { maxTries: variantTries, uncapped, fade, form, thin },
+  variant: { maxTries: variantTries, uncapped, fade, form, thin, price },
 }: {
   players: any[];
   matches: Match[];
@@ -670,6 +676,10 @@ const predictVariant = ({
     maxTries,
     fade,
     form,
+    price: price && {
+      models: getPriceModels(players, round, { maxTries }),
+      weight: price.weight,
+    },
     blend: {
       typical: getTypicalScores(players, round, { maxTries }),
       weight: thin?.weight ?? THIN_WEIGHT,

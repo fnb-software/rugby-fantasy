@@ -1,5 +1,6 @@
 import { getRoundPlayerOnlyPoints } from "../../statsUtil";
 import { projectPlayer, type Fade, type Form } from "../../team-builder/projectPlayer";
+import { getPricePrior, type PriceModels } from "../../team-builder/priceShrink";
 
 export type Match = {
   clubdom: string;
@@ -99,6 +100,7 @@ export const predictRound = ({
   maxTries,
   fade,
   form,
+  price,
 }: {
   players: any[];
   matches: Match[];
@@ -117,6 +119,10 @@ export const predictRound = ({
   maxTries?: number;
   fade?: Fade;
   form?: Form;
+  // experiment: a starter's average is pulled toward what his price implies for
+  // his position, counted as `weight` matches. It replaces the thin-record blend
+  // for starters; a player without a price line keeps that blend.
+  price?: { models: PriceModels; weight: number };
 }): Prediction[] =>
   players.flatMap((p) => {
     const played = p.stats?.detail?.find((r: any) => r.numero === round);
@@ -143,8 +149,12 @@ export const predictRound = ({
         ? projection.starterPlayerAverage
         : projection.subPlayerAverage;
       const count = isStarter ? projection.startCount : projection.subCount;
+      const prior =
+        price && isStarter ? getPricePrior(price.models, p, round) : undefined;
       const individual =
-        blend && count <= (blend.maxCount ?? Infinity)
+        prior !== undefined
+          ? blendAverage({ average, count, typical: prior, weight: price!.weight })
+          : blend && count <= (blend.maxCount ?? Infinity)
           ? blendAverage({
               average,
               count,

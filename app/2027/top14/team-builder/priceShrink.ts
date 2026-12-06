@@ -1,0 +1,77 @@
+// A player's average is partly luck, most for a cheap player doing well. The game's
+// price, set before the round, says what a player of that position is worth: the
+// average is pulled toward it, as if the price counted for `weight` matches.
+// Starters only: what was measured. Backtest experiment, not used by the builder.
+import { getRoundPlayerOnlyPoints } from '../statsUtil';
+
+// individual points by price, for each position: average = a + b * price
+export type PriceModels = Record<string, { a: number; b: number }>;
+
+// Players per position needed to trust a line
+const MIN_PLAYERS = 8;
+
+// The price a player had before a round, from the game's history; the current
+// price when there is none
+export const getPriceBefore = (
+  player: { valeur?: unknown; stats?: { detail?: any[] } },
+  round: number,
+): number => {
+  const detail = player.stats?.detail ?? [];
+  const current = detail.find(
+    (r) => r.numero === round && r.valeuravant != null,
+  );
+  if (current) return Number(current.valeuravant);
+  const previous = detail
+    .filter((r) => r.numero < round && r.valeurapres != null)
+    .sort((a, b) => b.numero - a.numero)[0];
+  return previous ? Number(previous.valeurapres) : Number(player.valeur) || 0;
+};
+
+// Fitted on the starts before `round`, with the prices of the time
+export const getPriceModels = (
+  players: any[],
+  round: number,
+  { maxTries }: { maxTries?: number } = {},
+): PriceModels => {
+  const byPosition = new Map<string, { price: number; average: number }[]>();
+  for (const p of players) {
+    const points = getRoundPlayerOnlyPoints(p, { maxTries });
+    const starts = (p.stats?.detail ?? []).filter(
+      (r: any) => r.numero < round && r.titulaire,
+    );
+    const price = getPriceBefore(p, round);
+    if (!starts.length || !(price > 0)) continue;
+    const average =
+      starts.reduce((sum: number, r: any) => sum + points(r), 0) /
+      starts.length;
+    const list = byPosition.get(p.position) ?? [];
+    list.push({ price, average });
+    byPosition.set(p.position, list);
+  }
+  const models: PriceModels = {};
+  for (const [position, list] of byPosition) {
+    if (list.length < MIN_PLAYERS) continue;
+    const meanPrice = list.reduce((s, x) => s + x.price, 0) / list.length;
+    const meanAverage = list.reduce((s, x) => s + x.average, 0) / list.length;
+    const spread = list.reduce((s, x) => s + (x.price - meanPrice) ** 2, 0);
+    if (!spread) continue;
+    const b =
+      list.reduce(
+        (s, x) => s + (x.price - meanPrice) * (x.average - meanAverage),
+        0,
+      ) / spread;
+    models[position] = { a: meanAverage - b * meanPrice, b };
+  }
+  return models;
+};
+
+// undefined when the position has no line or the player no price
+export const getPricePrior = (
+  models: PriceModels,
+  player: { position: string; valeur?: unknown; stats?: { detail?: any[] } },
+  round: number,
+): number | undefined => {
+  const model = models[player.position];
+  const price = getPriceBefore(player, round);
+  return model && price > 0 ? model.a + model.b * price : undefined;
+};
