@@ -426,12 +426,6 @@ const BacktestRunner = ({
         players={players}
         fixtures={fixtures}
         clubMargins={clubMargins}
-        proven={Object.fromEntries(
-          tested.map((t) => [
-            t.round,
-            { current: t.current, venue: t.venue, thin: t.thin, shirt: t.shirt },
-          ]),
-        )}
       />
     </div>
   );

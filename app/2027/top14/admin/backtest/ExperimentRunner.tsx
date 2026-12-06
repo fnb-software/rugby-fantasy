@@ -51,19 +51,6 @@ const GROUPS: Group[] = [
 ];
 const VARIANTS = [REFERENCE, ...EXPERIMENTS];
 
-// The full backtest's methods, predicted there, shown beside the experiments in
-// the accuracy table
-const PROVEN: { key: string; label: string }[] = [
-  { key: 'current', label: 'Plain' },
-  { key: 'venue', label: 'Plain + home' },
-  { key: 'thin', label: 'Plain + thin' },
-  { key: 'shirt', label: 'Plain + shirt' },
-];
-export type ProvenPredictions = Record<
-  number,
-  Record<string, Prediction[] | null>
->;
-const ACCURACY_COLUMNS = [...PROVEN, ...VARIANTS];
 
 type Result = {
   round: number;
@@ -76,14 +63,11 @@ const ExperimentRunner = ({
   players,
   fixtures,
   clubMargins,
-  proven,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
   // bookmaker margins by club, per round (rounds without odds are missing)
   clubMargins: Record<string, Margins>;
-  // the full backtest's predictions per round, by method
-  proven: ProvenPredictions;
 }) => {
   const [fromRound, setFromRound] = useState(4);
   const [results, setResults] = useState<Result[]>([]);
@@ -144,13 +128,9 @@ const ExperimentRunner = ({
           predictVariant({ players, matches, round, margins, venueModel, variant }),
         ]),
       );
-      for (const { key } of PROVEN) {
-        const predictions = proven[round]?.[key];
-        if (predictions) byVariant[key] = predictions;
-      }
       pairs[round] = Object.fromEntries(
         GROUPS.flatMap((group) =>
-          ACCURACY_COLUMNS.filter(({ key }) => byVariant[key]).map(({ key }) => [
+          VARIANTS.map(({ key }) => [
             `${group.key}:${key}`,
             getPairs({
               reference: byVariant[REFERENCE.key],
@@ -281,7 +261,7 @@ const ExperimentRunner = ({
       <Explanation
         why="A steadier test than team scores: one different pick can swing a round by 50 points, but every player's prediction counts here. It shows whether an idea predicts individual players better, whatever team the solver then picks."
         read={[
-          'The first four columns are the full backtest’s methods, to see what the experiments are compared with. Each cell is "error · correlation", by round and overall. Each prediction is the expected points of a player in the role he played that round (individual and team points), against the points the game gave him. Rounds start at "From round" above.',
+          'Each cell is "error · correlation", by round and overall. Each prediction is the expected points of a player in the role he played that round (individual and team points), against the points the game gave him. Rounds start at "From round" above.',
           '"Error" is the average gap in points: lower is better. "Correlation" is how well the predictions order players the way the results did: higher is better, and it is what picking cares about, since only the ranking matters.',
           '"Top 30 starters" and "Top 15 bench players" are the reference\'s best predictions of each round, the players picks come from. Every column is measured on the same players.',
           'Differences in the second decimal of the correlation, or a point of error, are noise.',
@@ -300,7 +280,7 @@ const ExperimentRunner = ({
             <thead>
               <tr>
                 <th className="text-left">Players</th>
-                {ACCURACY_COLUMNS.map(({ key, label }) => (
+                {VARIANTS.map(({ key, label }) => (
                   <th key={key} className="pl-4">
                     {label}
                   </th>
@@ -320,7 +300,7 @@ const ExperimentRunner = ({
                 const id = (key: string) => `${group.key}:${key}`;
                 return [
                   <tr key={group.key} className="font-bold">
-                    <td className="text-left pt-2" colSpan={ACCURACY_COLUMNS.length + 1}>
+                    <td className="text-left pt-2" colSpan={VARIANTS.length + 1}>
                       {group.label}
                     </td>
                   </tr>,
@@ -329,7 +309,7 @@ const ExperimentRunner = ({
                     .map((round) => (
                       <tr key={`${group.key}:${round}`}>
                         <td className="text-left">Round {round}</td>
-                        {ACCURACY_COLUMNS.map(({ key }) => (
+                        {VARIANTS.map(({ key }) => (
                           <td key={key}>
                             {cell(key, accuracy[round][id(key)])}
                           </td>
@@ -346,7 +326,7 @@ const ExperimentRunner = ({
                       }
                       )
                     </td>
-                    {ACCURACY_COLUMNS.map(({ key }) => (
+                    {VARIANTS.map(({ key }) => (
                       <td key={key}>
                         {cell(
                           key,
