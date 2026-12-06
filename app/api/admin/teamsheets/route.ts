@@ -14,9 +14,15 @@ const normalizeEntry = (e: unknown): TeamsheetEntry | null => {
     if (!name) return null;
     const uncertain = !!(e as { uncertain?: unknown }).uncertain;
     const number = (e as { number?: unknown }).number;
-    return typeof number === 'number' && Number.isInteger(number)
-      ? { name, uncertain, number }
-      : { name, uncertain };
+    const forward = (e as { forward?: unknown }).forward;
+    return {
+      name,
+      uncertain,
+      ...(typeof number === 'number' && Number.isInteger(number)
+        ? { number }
+        : {}),
+      ...(typeof forward === 'boolean' ? { forward } : {}),
+    };
   }
   return null;
 };

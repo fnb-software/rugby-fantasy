@@ -360,7 +360,10 @@ const PlayerCell = ({
     <div className="text-slate-500">
       {player.shirtNumber ? `#${player.shirtNumber} · ` : ''}
       {POSITION_LABELS[player.position] ?? player.position} · {player.trgclub}{' '}
-      <BenchSplitBadge split={player.benchSplit} />
+      <BenchSplitBadge
+        split={player.benchSplit}
+        position={player.position}
+      />
     </div>
     {children}
   </td>

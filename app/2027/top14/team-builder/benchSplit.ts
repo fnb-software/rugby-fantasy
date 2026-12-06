@@ -1,6 +1,11 @@
 // Forwards and backs on a club's teamsheet bench, from the players' positions
 import { matchesName } from '../statsUtil';
-import { entryName, entryNumber, type Teamsheet } from '../teamsheets';
+import {
+  entryForward,
+  entryName,
+  entryNumber,
+  type Teamsheet,
+} from '../teamsheets';
 
 export const BENCH_SIZE = 8;
 export const USUAL_BENCH_FORWARDS = 5;
@@ -11,6 +16,22 @@ const FORWARD_POSITIONS = new Set([
   'lib_2emeligne',
   'lib_3emeligne',
 ]);
+
+export const isForwardPosition = (position: string): boolean =>
+  FORWARD_POSITIONS.has(position);
+
+// True / false when the players that name could be are all forwards / all backs
+export const getKnownForward = (
+  name: string,
+  clubPlayers: BenchPlayer[],
+): boolean | undefined => {
+  const kinds = new Set(
+    clubPlayers
+      .filter((p) => matchesName(p, name))
+      .map((p) => FORWARD_POSITIONS.has(p.position)),
+  );
+  return kinds.size === 1 ? [...kinds][0] : undefined;
+};
 
 // For a player missing from the stats: what each number nearly always is on past
 // lineups (true: forward). 20 goes either way, so it is never guessed.
@@ -53,6 +74,9 @@ export const getBenchSplit = (
     const kinds = places.get(place) ?? new Set<boolean>();
     if (found.length) {
       found.forEach((p) => kinds.add(FORWARD_POSITIONS.has(p.position)));
+    } else if (entryForward(entry) !== undefined) {
+      // set by hand on the admin page
+      kinds.add(entryForward(entry)!);
     } else {
       const usual = number === undefined ? undefined : USUAL_FORWARD[number];
       if (usual === undefined) return undefined;

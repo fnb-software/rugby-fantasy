@@ -1,7 +1,9 @@
 "use client";
 import { useMemo, useState } from "react";
 import { matchesName } from "../statsUtil";
+import { getKnownForward } from "../team-builder/benchSplit";
 import {
+  entryForward,
   entryName,
   entryNumber,
   entryUncertain,
@@ -9,7 +11,13 @@ import {
   type TeamsheetEntry,
 } from "../teamsheets";
 
-type EditableEntry = { name: string; uncertain: boolean; number?: number };
+type EditableEntry = {
+  name: string;
+  uncertain: boolean;
+  number?: number;
+  // set by hand, for a player missing from the stats
+  forward?: boolean;
+};
 type ClubTeamsheet = { starters: EditableEntry[]; subs: EditableEntry[] };
 type Editable = Record<string, ClubTeamsheet>;
 
@@ -23,6 +31,7 @@ const toEditable = (ts: Teamsheet): ClubTeamsheet => ({
     name: entryName(e),
     uncertain: entryUncertain(e),
     number: entryNumber(e),
+    forward: entryForward(e),
   })),
 });
 
@@ -46,7 +55,12 @@ const TeamsheetsEditor = ({
 }: {
   round: number;
   clubs: string[];
-  players: { nom: string; nomcomplet: string; club: string }[];
+  players: {
+    nom: string;
+    nomcomplet: string;
+    club: string;
+    position: string;
+  }[];
   initial: Record<string, Teamsheet>;
 }) => {
   const [data, setData] = useState<Editable>(() =>
@@ -86,6 +100,9 @@ const TeamsheetsEditor = ({
     const list = playersByClub.get(club) ?? [];
     return list.some((p) => matchesName(p, name));
   };
+
+  const getKind = (club: string, name: string): boolean | undefined =>
+    getKnownForward(name, playersByClub.get(club) ?? []);
 
   const updateEntry = (
     club: string,
@@ -286,8 +303,16 @@ const TeamsheetsEditor = ({
           .filter((e) => e.name.trim())
           .map((e): TeamsheetEntry => {
             const name = e.name.trim();
-            if (!e.uncertain && e.number === undefined) return name;
-            return { name, uncertain: e.uncertain, number: e.number };
+            // a known player's kind comes from the stats, so is not kept
+            const forward = isMatched(club, name) ? undefined : e.forward;
+            if (!e.uncertain && e.number === undefined && forward === undefined)
+              return name;
+            return {
+              name,
+              uncertain: e.uncertain,
+              number: e.number,
+              ...(forward === undefined ? {} : { forward }),
+            };
           });
       const starters = toEntries(ts.starters);
       const subs = toEntries(ts.subs);
@@ -407,6 +432,7 @@ const TeamsheetsEditor = ({
             club={club}
             data={data[club] ?? { starters: [], subs: [] }}
             isMatched={(name) => isMatched(club, name)}
+            getKind={(name) => getKind(club, name)}
             onChange={(section, index, patch) =>
               updateEntry(club, section, index, patch)
             }
@@ -439,6 +465,7 @@ const ClubCard = ({
   club,
   data,
   isMatched,
+  getKind,
   onChange,
   onAdd,
   onRemove,
@@ -446,6 +473,7 @@ const ClubCard = ({
   club: string;
   data: ClubTeamsheet;
   isMatched: (name: string) => boolean;
+  getKind: (name: string) => boolean | undefined;
   onChange: (
     section: "starters" | "subs",
     index: number,
@@ -468,6 +496,7 @@ const ClubCard = ({
       label="Subs"
       entries={data.subs}
       isMatched={isMatched}
+      getKind={getKind}
       onChange={(i, p) => onChange("subs", i, p)}
       onAdd={() => onAdd("subs")}
       onRemove={(i) => onRemove("subs", i)}
@@ -479,6 +508,7 @@ const Section = ({
   label,
   entries,
   isMatched,
+  getKind,
   onChange,
   onAdd,
   onRemove,
@@ -486,6 +516,8 @@ const Section = ({
   label: string;
   entries: EditableEntry[];
   isMatched: (name: string) => boolean;
+  // bench only: forward (true) or back of a known player
+  getKind?: (name: string) => boolean | undefined;
   onChange: (index: number, patch: Partial<EditableEntry>) => void;
   onAdd: () => void;
   onRemove: (index: number) => void;
@@ -502,6 +534,13 @@ const Section = ({
           <span className="w-6 text-right text-xs text-slate-500">
             {e.number}
           </span>
+          {getKind && (
+            <ForwardSelect
+              known={getKind(e.name)}
+              value={e.forward}
+              onChange={(forward) => onChange(i, { forward })}
+            />
+          )}
           <input
             type="text"
             value={e.name}
@@ -545,5 +584,40 @@ const Section = ({
     </button>
   </div>
 );
+
+// F or B. A known player's kind comes from their position and is fixed; for
+// another it is chosen by hand.
+const ForwardSelect = ({
+  known,
+  value,
+  onChange,
+}: {
+  known: boolean | undefined;
+  value: boolean | undefined;
+  onChange: (forward: boolean | undefined) => void;
+}) => {
+  const shown = known ?? value;
+  return (
+    <select
+      value={shown === undefined ? "" : shown ? "F" : "B"}
+      disabled={known !== undefined}
+      onChange={(ev) =>
+        onChange(ev.target.value === "" ? undefined : ev.target.value === "F")
+      }
+      title={
+        known !== undefined
+          ? "From the player's position"
+          : "Forward or back: not in the stats, so set it by hand"
+      }
+      className={`border rounded px-1 py-1 text-xs ${
+        shown === undefined ? "border-amber-400 bg-amber-50" : "border-slate-300"
+      }`}
+    >
+      <option value="">?</option>
+      <option value="F">F</option>
+      <option value="B">B</option>
+    </select>
+  );
+};
 
 export default TeamsheetsEditor;

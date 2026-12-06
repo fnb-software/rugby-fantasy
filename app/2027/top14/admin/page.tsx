@@ -32,6 +32,7 @@ const AdminPage = async () => {
     nom: string;
     nomcomplet: string;
     club: string;
+    position: string;
   }[];
   const savedTeamsheets = admin.teamsheets[String(currentRound)] ?? {};
   return (

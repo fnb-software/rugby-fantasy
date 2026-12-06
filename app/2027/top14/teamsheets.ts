@@ -6,7 +6,8 @@
 export type TeamsheetEntry =
   | string
   // number is the shirt number, when the source gives it
-  | { name: string; uncertain?: boolean; number?: number };
+  // forward: set by hand for a bench player missing from the stats
+  | { name: string; uncertain?: boolean; number?: number; forward?: boolean };
 
 export type Teamsheet = {
   starters: TeamsheetEntry[];
@@ -21,6 +22,9 @@ export const entryUncertain = (e: TeamsheetEntry): boolean =>
 
 export const entryNumber = (e: TeamsheetEntry): number | undefined =>
   typeof e === "string" ? undefined : e.number;
+
+export const entryForward = (e: TeamsheetEntry): boolean | undefined =>
+  typeof e === "string" ? undefined : e.forward;
 
 export const hasEntries = (teamsheet?: Teamsheet): boolean =>
   (teamsheet?.starters.length ?? 0) > 0 || (teamsheet?.subs.length ?? 0) > 0;

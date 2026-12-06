@@ -398,7 +398,10 @@ const Player = ({
       {player && <MarginBadge margin={margin} />}
     </td>
     <td className="pl-3 text-xs">
-      <BenchSplitBadge split={player?.benchSplit} />
+      <BenchSplitBadge
+        split={player?.benchSplit}
+        position={player?.position}
+      />
     </td>
     <td className="pl-5 text-xs">
       {player ? (
