@@ -23,7 +23,9 @@ const makeGame = ({ failRankingOf = 0, unsavedRestores = 0 } = {}) => {
     }
     if (tokenGroup === failRankingOf) return new Response("", { status: 500 });
     return Response.json({
-      joueurs: [1, 2, 3, 4].map((n) => ({ idjg: tokenGroup * 10 + n })),
+      joueurs: Array.from({ length: 12 }, (_, i) => ({
+        idjg: tokenGroup * 100 + i + 1,
+      })),
     });
   }) as typeof fetch;
   return game;
@@ -34,12 +36,19 @@ describe("fetchLeaders", () => {
     globalThis.fetch = realFetch;
   });
 
-  it("ranks the top 3 of the first and last groups", async () => {
+  it("ranks the top 10 of the first and last groups", async () => {
     makeGame();
     const leaders = await fetchLeaders("token");
     assert.deepEqual(
       leaders.map((l) => l.idjg),
-      [11, 12, 13, 31, 32, 33],
+      [
+        ...Array.from({ length: 10 }, (_, i) => 101 + i),
+        ...Array.from({ length: 10 }, (_, i) => 301 + i),
+      ],
+    );
+    assert.deepEqual(
+      leaders.slice(0, 3).map((l) => [l.groupId, l.rank]),
+      [[1, 1], [1, 2], [1, 3]],
     );
   });
 

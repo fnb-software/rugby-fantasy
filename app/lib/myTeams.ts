@@ -2,11 +2,16 @@
 import 'server-only';
 import { get, put } from '@vercel/blob';
 import {
+  getLeaderPoints,
+  getLeagueBestPoints,
+  getStoredRounds,
+  mergePicks,
   readMyTeams,
+  type Picks,
+  type StoredRounds,
   type MyTeams,
   type StoredPicks,
   type TeamSheets,
-  type TopPicks,
 } from '../2027/top14/myTeam';
 
 const PREFIX = process.env.BLOB_PREFIX ?? '';
@@ -14,22 +19,47 @@ const PREFIX = process.env.BLOB_PREFIX ?? '';
 const myTeamsBlobKey = (userId: string): string =>
   `my-teams/2027/${PREFIX}${userId}.json`; // TODO dynamic year
 
-export const getMyTeams = async (userId: string): Promise<MyTeams> => {
+const readStored = async (userId: string): Promise<StoredPicks> => {
   const result = await get(myTeamsBlobKey(userId), { access: 'public' });
   if (!result || result.statusCode !== 200) return {};
-  const text = await new Response(result.stream).text();
-  const { top: _, ...sheets } = JSON.parse(text) as StoredPicks;
+  return JSON.parse(await new Response(result.stream).text()) as StoredPicks;
+};
+
+export const getMyTeams = async (userId: string): Promise<MyTeams> => {
+  const { top: _, ...sheets } = await readStored(userId);
   return readMyTeams(sheets as TeamSheets).teams;
 };
 
-// Replaces everything: the game is the source of truth and the extension sends
-// all rounds each time, so there is nothing to read back and merge.
+export const getStoredRoundsOf = async (
+  userId: string,
+): Promise<StoredRounds> => getStoredRounds(await readStored(userId));
+
+// What the leaders scored each round, on average, and the best of the league's
+// top players
+export const getLeaders = async (
+  userId: string,
+): Promise<{
+  leaders: Record<string, number>;
+  league: Record<string, number>;
+}> => {
+  const result = await get(myTeamsBlobKey(userId), { access: 'public' });
+  if (!result || result.statusCode !== 200) return { leaders: {}, league: {} };
+  const { top = [] } = JSON.parse(
+    await new Response(result.stream).text(),
+  ) as StoredPicks;
+  return {
+    leaders: getLeaderPoints(top),
+    league: getLeagueBestPoints(top),
+  };
+};
+
+// Adds what the extension sent to what is stored. A read-modify-write over a
+// cached blob: one save at a time, as the extension does.
 export const saveTeamSheets = async (
   userId: string,
-  sheets: TeamSheets,
-  top: TopPicks[],
-): Promise<void> => {
-  const stored = top.length ? { ...sheets, top } : sheets;
+  picks: Picks,
+): Promise<StoredPicks> => {
+  const stored = mergePicks(await readStored(userId), picks);
   await put(myTeamsBlobKey(userId), JSON.stringify(stored), {
     access: 'public',
     contentType: 'application/json',
@@ -37,4 +67,5 @@ export const saveTeamSheets = async (
     allowOverwrite: true,
     cacheControlMaxAge: 60,
   });
+  return stored;
 };

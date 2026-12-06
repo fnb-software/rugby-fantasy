@@ -1,12 +1,18 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  getLeaderPoints,
+  getLeagueBestPoints,
+  getStoredRounds,
+  mergePicks,
+  MAX_TOP,
   getMyTeam,
   parsePicks,
   parseTeamSheets,
   readMyTeams,
   trimSlot,
   type Slot,
+  type StoredPicks,
 } from "./myTeam";
 
 const slot = (
@@ -114,11 +120,12 @@ describe("parsePicks", () => {
     assert.deepEqual(parsePicks({ ...sheets, top: [makeTop()] }), {
       sheets,
       top: [makeTop()],
+      before: null,
     });
   });
 
   it("accepts the rounds alone, as older extensions send them", () => {
-    assert.deepEqual(parsePicks(sheets), { sheets, top: [] });
+    assert.deepEqual(parsePicks(sheets), { sheets, top: null, before: null });
   });
 
   it("drops anything else sent about a leader", () => {
@@ -128,5 +135,170 @@ describe("parsePicks", () => {
 
   it("refuses leaders without your own rounds", () => {
     assert.equal(parsePicks({ top: [makeTop()] }), null);
+  });
+});
+
+describe("getLeaderPoints", () => {
+  // every slot scores 10 times its multiplier: 15 x 10 + 10 extra for the captain
+  // + 5 + 30 + 5 on the bench
+  const sheetOf = (points: number) =>
+    Object.fromEntries([["3", makeSlots().map((s) => ({ ...s, points }))]]);
+  const leader = (groupId: number, rank: number, points: number) => ({
+    groupId,
+    rank,
+    idjg: 1,
+    sheets: sheetOf(points),
+  });
+  const total = (points: number) => getMyTeam(makeSlots().map((s) => ({ ...s, points })))!.gamePoints;
+
+  it("averages the leaders of group 1 by round", () => {
+    const result = getLeaderPoints([leader(1, 1, 10), leader(1, 2, 20), leader(1, 3, 30)]);
+    assert.equal(result["3"], total(20));
+  });
+
+  it("leaves out the other groups", () => {
+    const result = getLeaderPoints([leader(1, 1, 10), leader(3, 1, 99)]);
+    assert.equal(result["3"], total(10));
+  });
+
+  it("takes the first group when there is no group 1", () => {
+    const result = getLeaderPoints([leader(2, 1, 10), leader(3, 1, 99)]);
+    assert.equal(result["3"], total(10));
+  });
+
+  it("is empty without leaders", () => {
+    assert.deepEqual(getLeaderPoints([]), {});
+  });
+});
+
+describe("getLeagueBestPoints", () => {
+  const sheets = (points: number) => ({
+    "3": makeSlots().map((s) => ({ ...s, points })),
+  });
+  const player = (groupId: number, rank: number, points: number) => ({
+    groupId,
+    rank,
+    idjg: 1,
+    sheets: sheets(points),
+  });
+  const total = (points: number) =>
+    getMyTeam(makeSlots().map((s) => ({ ...s, points })))!.gamePoints;
+
+  it("takes the best of the last group, not the leaders' group", () => {
+    const result = getLeagueBestPoints([
+      player(1, 1, 99),
+      player(7, 1, 10),
+      player(7, 2, 30),
+      player(7, 3, 20),
+    ]);
+    assert.equal(result["3"], total(30));
+  });
+
+  it("is empty with only the leaders' group", () => {
+    assert.deepEqual(getLeagueBestPoints([player(1, 1, 10)]), {});
+  });
+});
+
+describe("saved top players", () => {
+  const sheets = { "3": makeSlots() };
+  const top = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      groupId: 1,
+      rank: i + 1,
+      idjg: i + 1,
+      sheets,
+    }));
+
+  it("accepts two groups of ten", () => {
+    assert.equal(parsePicks({ ...sheets, top: top(MAX_TOP) })!.top!.length, MAX_TOP);
+  });
+
+  it("refuses more than that", () => {
+    assert.equal(parsePicks({ ...sheets, top: top(MAX_TOP + 1) }), null);
+  });
+
+  it("counts only the first three as the leaders", () => {
+    const players = top(10).map((t, i) => ({
+      ...t,
+      sheets: { "3": makeSlots().map((s) => ({ ...s, points: i < 3 ? 10 : 99 })) },
+    }));
+    const expected = getMyTeam(makeSlots().map((s) => ({ ...s, points: 10 })))!.gamePoints;
+    assert.equal(getLeaderPoints(players)["3"], expected);
+  });
+});
+
+describe("saving only what is new", () => {
+  const slots = (n: number) => [{ id: n }] as unknown as Slot[];
+  const stored = (x: object) => x as StoredPicks;
+  const makeTop = (idjg: number, rounds: number[], overrides = {}) => ({
+    groupId: 1,
+    rank: 1,
+    idjg,
+    sheets: Object.fromEntries(rounds.map((r) => [r, slots(r)])),
+    ...overrides,
+  });
+  const own = (rounds: number[]) =>
+    Object.fromEntries(rounds.map((r) => [r, slots(r)]));
+
+  it("accepts nothing new once the round is known", () => {
+    assert.ok(parsePicks({ before: 5, top: [makeTop(2, [])] }));
+  });
+
+  it("refuses nothing new without the round", () => {
+    assert.equal(parsePicks({ top: [makeTop(2, [])] }), null);
+  });
+
+  it("refuses a round that is not a number", () => {
+    assert.equal(parsePicks({ ...own([1]), before: "5" }), null);
+  });
+
+  it("adds new rounds to the stored ones", () => {
+    const merged = mergePicks(stored(own([1, 2])), {
+      sheets: own([3]),
+      top: null,
+      before: 4,
+    });
+    assert.deepEqual(Object.keys(merged), ["1", "2", "3"]);
+  });
+
+  it("never keeps the current round or later, even stored", () => {
+    const merged = mergePicks(
+      stored({ ...own([1, 2, 3]), top: [makeTop(2, [1, 3])] }),
+      { sheets: own([3]), top: [makeTop(2, [3])], before: 3 },
+    );
+    assert.deepEqual(Object.keys(merged).filter((k) => k !== "top"), ["1", "2"]);
+    assert.deepEqual(Object.keys(merged.top![0].sheets), ["1"]);
+  });
+
+  it("completes a top player with the rounds stored for them", () => {
+    const merged = mergePicks(
+      stored({ ...own([1]), top: [makeTop(2, [1, 2], { rank: 5 })] }),
+      { sheets: {}, top: [makeTop(2, [3], { rank: 1 })], before: 4 },
+    );
+    assert.deepEqual(Object.keys(merged.top![0].sheets), ["1", "2", "3"]);
+    assert.equal(merged.top![0].rank, 1);
+  });
+
+  it("drops a player who left the top", () => {
+    const merged = mergePicks(
+      stored({ ...own([1]), top: [makeTop(2, [1]), makeTop(3, [1])] }),
+      { sheets: {}, top: [makeTop(3, [])], before: 2 },
+    );
+    assert.deepEqual(merged.top!.map((t) => t.idjg), [3]);
+  });
+
+  it("keeps the stored top players when none are sent", () => {
+    const merged = mergePicks(
+      stored({ ...own([1]), top: [makeTop(2, [1])] }),
+      { sheets: own([2]), top: null, before: 3 },
+    );
+    assert.equal(merged.top!.length, 1);
+  });
+
+  it("lists the stored rounds by player", () => {
+    assert.deepEqual(
+      getStoredRounds(stored({ ...own([1, 2]), top: [makeTop(7, [1])] })),
+      { own: [1, 2], top: { 7: [1] } },
+    );
   });
 });

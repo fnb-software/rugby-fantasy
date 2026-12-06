@@ -22,7 +22,7 @@ import WantedPlayers from '../WantedPlayers';
 import { assignPlayerToSlot } from '../slots';
 import { getEffectiveStarterPoints } from './getEffectiveStarterPoints';
 import { getSolverPool } from './getSolverPool';
-import { projectPlayer } from './projectPlayer';
+import { MAX_TRIES, projectPlayer } from './projectPlayer';
 import { getBenchSplit } from './benchSplit';
 import Shortlists from './Shortlists';
 import { getSupersubChecker } from './supersubChecks';
@@ -188,9 +188,12 @@ const TeamBuilder = ({
   const [useShirtModifier, setUseShirtModifier] = useState(false);
   const [useVenueModifier, setUseVenueModifier] = useState(true);
   const [useThinModifier, setUseThinModifier] = useState(true);
+  // on: it ranked players slightly better in the backtest
+  const [useTryCap, setUseTryCap] = useState(true);
+  const maxTries = useTryCap ? MAX_TRIES : undefined;
   const typicalScores = useMemo(
-    () => getTypicalScores(players, currentRound),
-    [players, currentRound],
+    () => getTypicalScores(players, currentRound, { maxTries }),
+    [players, currentRound, maxTries],
   );
   const [teamResultsExpected, setTeamResultsExpected] = useState<
     Record<string, number>
@@ -339,6 +342,8 @@ const TeamBuilder = ({
           parseInt(String(!isMatchHome ? match.but_dom : match.but_ext))
         : teamResultsExpected[p.club] ?? 0,
       maxRound: maxRound || undefined,
+      // a past round is shown without adjustments
+      maxTries: maxRound ? undefined : maxTries,
     });
     const nextRoundMinutes = nextRound?.minutes;
     const actualTeamPoints =
@@ -714,6 +719,12 @@ const TeamBuilder = ({
             useVenueModifier,
             setUseVenueModifier,
             'Adjusts starters for playing at home or away and your predicted margin, compared with their earlier starts',
+          )}
+          {toggle(
+            'Max 1 try a match',
+            useTryCap,
+            setUseTryCap,
+            'Counts no more than one try per match in a player’s average: more than one is mostly luck. Team points are unchanged',
           )}
           {toggle(
             'Temper thin records',

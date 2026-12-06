@@ -24,6 +24,7 @@ import {
   getVenueModel,
   getVenueModifier,
 } from '../../team-builder/venueModifier';
+import { MAX_TRIES } from '../../team-builder/projectPlayer';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { MyTeams } from '../../myTeam';
 import Explanation from './Explanation';
@@ -31,17 +32,16 @@ import TableScroll from './TableScroll';
 import ExperimentRunner from './ExperimentRunner';
 import { format, percent, solveAndScore } from './teamScore';
 
-type Method = 'current' | 'shirt' | 'venue' | 'thin' | 'all' | 'tries';
+type Method = 'current' | 'shirt' | 'venue' | 'thin' | 'all';
 
 const METHODS: { method: Method; label: string }[] = [
   { method: 'current', label: 'Plain' },
   { method: 'venue', label: 'Plain + home' },
   { method: 'thin', label: 'Plain + thin' },
   { method: 'shirt', label: 'Plain + shirt' },
-  // what the team builder does by default: home and thin, no shirt
+  // what the team builder does by default: home, thin and at most one try a
+  // match, no shirt
   { method: 'all', label: 'Team builder' },
-  // the same with at most one try counted per match (more is mostly luck)
-  { method: 'tries', label: 'Team builder + max 1 try' },
 ];
 type TeamScores = {
   round: number;
@@ -56,6 +56,8 @@ const BacktestRunner = ({
   savedMargins,
   lineups = {},
   myTeams = {},
+  leaders = {},
+  league = {},
   bookMargins = {},
   priceMargins = {},
 }: {
@@ -64,6 +66,10 @@ const BacktestRunner = ({
   savedMargins: Record<string, Margins>;
   lineups?: Lineups;
   myTeams?: MyTeams;
+  // average points of the leaders by round
+  leaders?: Record<string, number>;
+  // best points of the friends' league's top players by round
+  league?: Record<string, number>;
   bookMargins?: Record<string, Margins>;
   priceMargins?: Record<string, Margins>;
 }) => {
@@ -131,9 +137,9 @@ const BacktestRunner = ({
           venue: venueAdjustment,
           thin: undefined,
           all: venueAdjustment,
-          tries: venueAdjustment,
         };
-        const maxTries = (method: Method) => (method === 'tries' ? 1 : undefined);
+        const maxTries = (method: Method) =>
+          method === 'all' ? MAX_TRIES : undefined;
         const predict = (method: Method): Prediction[] | null =>
           margins
             ? predictRound({
@@ -143,11 +149,13 @@ const BacktestRunner = ({
                 margins,
                 maxTries: maxTries(method),
                 blend:
-                  method === 'thin' || method === 'all' || method === 'tries'
+                  method === 'thin' || method === 'all'
                     ? {
                         typical:
-                          method === 'tries'
-                            ? getTypicalScores(players, round, { maxTries: 1 })
+                          method === 'all'
+                            ? getTypicalScores(players, round, {
+                                maxTries: MAX_TRIES,
+                              })
                             : typical,
                         weight: THIN_WEIGHT,
                         maxCount: THIN_MAX_COUNT,
@@ -165,7 +173,6 @@ const BacktestRunner = ({
           venue: predict('venue'),
           thin: predict('thin'),
           all: predict('all'),
-          tries: predict('tries'),
         };
       }),
     [players, fixtures, clubMargins, shirtStarts],
@@ -389,6 +396,8 @@ const BacktestRunner = ({
                   ))}
                   <th className="pl-4">Best possible</th>
                   <th className="pl-4">Your team</th>
+                  <th className="pl-4">Leaders (average)</th>
+                  <th className="pl-4">League best</th>
                 </tr>
               </thead>
               <tbody>
@@ -402,6 +411,8 @@ const BacktestRunner = ({
                     ))}
                     <td>{format(s.best)}</td>
                     <td>{format(myTeams[String(s.round)]?.gamePoints)}</td>
+                    <td>{format(leaders[String(s.round)])}</td>
+                    <td>{format(league[String(s.round)])}</td>
                   </tr>
                 ))}
                 <tr className="font-bold">
@@ -419,6 +430,8 @@ const BacktestRunner = ({
                       (s) => myTeams[String(s.round)]?.gamePoints,
                     )}
                   </td>
+                  <td>{averageShare((s) => leaders[String(s.round)])}</td>
+                  <td>{averageShare((s) => league[String(s.round)])}</td>
                 </tr>
               </tbody>
             </table>
@@ -435,6 +448,8 @@ const BacktestRunner = ({
         players={players}
         fixtures={fixtures}
         clubMargins={clubMargins}
+        leaders={leaders}
+        league={league}
         shirtStarts={shirtStarts}
         proven={Object.fromEntries(
           tested.map((t) => [

@@ -178,12 +178,18 @@ Click **Save my picks**. The extension asks the game which team is yours,
 reads it for every round up to the current one and saves them in the app under your account, replacing what was there. The backtest compares
 them with the solver's picks.
 
-It also saves the teams of the top 3 players of the general ranking in the first
+It also saves the teams of the top 10 players of the general ranking in the first
 and in the last of your groups. The game only ranks a group once selected, so
 the extension selects each of the two in turn, then yours again. Keep the popup
 open: closing it meanwhile can leave another group selected on your account.
 If that part fails, your own picks are still
-saved, the top players saved before are removed, and the popup says why.
+saved, the top players saved before are kept, and the popup says why.
+
+Only rounds that are over are saved: the current round can still change, so it
+is never sent, and the app drops it if an earlier save held it. The app also
+keeps what it already holds: the extension asks it which rounds it has and
+requests only the others from the game, so a weekly save costs a few requests
+instead of hundreds.
 
 ---
 

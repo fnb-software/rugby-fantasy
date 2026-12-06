@@ -1,5 +1,9 @@
 import { getRoundPlayerOnlyPoints, getTeamPoints } from '../statsUtil';
 
+// The most tries counted in a match when averaging (the team builder's default;
+// the backtest's "max 1 try")
+export const MAX_TRIES = 1;
+
 // Used when a player has no appearance in a role, so team points still show.
 const DEFAULT_STARTER_MINUTES = 60;
 const DEFAULT_SUB_MINUTES = 20;

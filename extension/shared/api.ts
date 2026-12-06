@@ -85,7 +85,7 @@ const getJson = async (token: string, path: string): Promise<any> => {
 
 export type Leader = { groupId: number; rank: number; idjg: number };
 
-const LEADERS_PER_GROUP = 3;
+const LEADERS_PER_GROUP = 10;
 
 // The first players of the general ranking of the user's first and last groups.
 // The game ignores the id in the ranking's URL: it ranks the group of the token.

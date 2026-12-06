@@ -13,7 +13,11 @@ import {
 import { getVenueModel, getVenueModifier } from '../../team-builder/venueModifier';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { ShirtStart } from './shirtNumbers';
-import type { Fade, Form } from '../../team-builder/projectPlayer';
+import {
+  MAX_TRIES,
+  type Fade,
+  type Form,
+} from '../../team-builder/projectPlayer';
 import {
   getAccuracy,
   getCorrelationGap,
@@ -31,9 +35,13 @@ import { format, percent, solveAndScore } from './teamScore';
 type Variant = {
   key: string;
   label: string;
+  // the team builder's cap unless a column sets its own (0 or more) or `uncapped`
   maxTries?: number;
+  uncapped?: boolean;
   fade?: Fade;
   form?: Form;
+  // thin records: how many earlier appearances still blend, and the weight
+  thin?: { maxCount: number; weight: number };
 };
 
 // The latest three results weigh almost the same, then each older one halves:
@@ -43,18 +51,12 @@ const PLATEAU_FADE: Fade = (ago) =>
 
 const REFERENCE: Variant = { key: 'reference', label: 'Team builder' };
 const EXPERIMENTS: Variant[] = [
-  { key: 'tries1', label: 'Max 1 try a match', maxTries: 1 },
+  // the team builder counts one try a match: this is how it did without
+  { key: 'uncapped', label: 'No try cap', uncapped: true },
   { key: 'fade90', label: 'Fade 0.9', fade: 0.9 },
   { key: 'plateau', label: 'Fade: last 3 flat, then halving', fade: PLATEAU_FADE },
   { key: 'form50', label: 'Form: half last 3', form: { games: 3, weight: 0.5 } },
   { key: 'form100', label: 'Form: only last 3', form: { games: 3, weight: 1 } },
-  { key: 'both', label: 'Max 1 try + fade 0.9', maxTries: 1, fade: 0.9 },
-  {
-    key: 'triesPlateau',
-    label: 'Max 1 try + plateau fade',
-    maxTries: 1,
-    fade: PLATEAU_FADE,
-  },
 ];
 
 // Whose predictions are compared with what they really scored. The players are
@@ -132,6 +134,8 @@ const ExperimentRunner = ({
   players,
   fixtures,
   clubMargins,
+  leaders,
+  league,
   shirtStarts,
   proven,
 }: {
@@ -139,6 +143,10 @@ const ExperimentRunner = ({
   fixtures: Record<number, Match[]>;
   // bookmaker margins by club, per round (rounds without odds are missing)
   clubMargins: Record<string, Margins>;
+  // average points of the leaders by round
+  leaders: Record<string, number>;
+  // best points of the friends' league's top players by round
+  league: Record<string, number>;
   // shirt numbers worn by starters, where the lineups say
   shirtStarts: ShirtStart[];
   // the full backtest's predictions per round, by method
@@ -248,10 +256,10 @@ const ExperimentRunner = ({
     <section className="flex flex-col gap-2 items-start">
       <h2 className="font-bold">Experiments: solver team score</h2>
       <Explanation
-        why="Tries new ideas against the settled strategy without running the whole backtest. Only the ideas listed here are replayed, each with the team builder's defaults (bookmaker margins, home adjustment, thin records) underneath."
+        why="Tries new ideas against the settled strategy without running the whole backtest. Only the ideas listed here are replayed, each with the team builder's defaults (bookmaker margins, home adjustment, thin records, max 1 try a match) underneath."
         read={[
           '"Team builder" is the reference, the same column as in the full backtest above. Each other column changes one thing about the individual points projected.',
-          '"Max 1 try a match" counts no more than one try per match when averaging a player\'s points. Team points and the game\'s real scores are untouched.',
+          'The team builder counts no more than one try per match when averaging a player\'s points, as does every column here except "No try cap", which shows what that setting adds. Team points and the game\'s real scores are untouched.',
           '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
           '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
           '"Gain" is the average points per round against the reference, and "Rounds won" how many rounds beat it. A gain that comes from one round, or flips sign, is luck.',
@@ -292,6 +300,8 @@ const ExperimentRunner = ({
                   </th>
                 ))}
                 <th className="pl-4">Best possible</th>
+                <th className="pl-4">Leaders (average)</th>
+                <th className="pl-4">League best</th>
               </tr>
             </thead>
             <tbody>
@@ -304,6 +314,8 @@ const ExperimentRunner = ({
                     <td key={key}>{format(r.scores[key])}</td>
                   ))}
                   <td>{format(r.best)}</td>
+                  <td>{format(leaders[String(r.round)])}</td>
+                  <td>{format(league[String(r.round)])}</td>
                 </tr>
               ))}
               <tr className="font-bold">
@@ -314,6 +326,28 @@ const ExperimentRunner = ({
                   <td key={key}>{averageShare(key)}</td>
                 ))}
                 <td></td>
+                <td>
+                  {percent(
+                    mean(
+                      complete.flatMap((r) =>
+                        leaders[String(r.round)] === undefined
+                          ? []
+                          : [leaders[String(r.round)] / r.best!],
+                      ),
+                    ),
+                  )}
+                </td>
+                <td>
+                  {percent(
+                    mean(
+                      complete.flatMap((r) =>
+                        league[String(r.round)] === undefined
+                          ? []
+                          : [league[String(r.round)] / r.best!],
+                      ),
+                    ),
+                  )}
+                </td>
               </tr>
               <tr>
                 <td className="text-left">Gain on reference, per round</td>
@@ -322,6 +356,8 @@ const ExperimentRunner = ({
                     {key === REFERENCE.key ? '' : averageGain(key)}
                   </td>
                 ))}
+                <td></td>
+                <td></td>
                 <td></td>
               </tr>
               <tr>
@@ -333,6 +369,8 @@ const ExperimentRunner = ({
                       : `${wins(key)}/${complete.length}`}
                   </td>
                 ))}
+                <td></td>
+                <td></td>
                 <td></td>
               </tr>
             </tbody>
@@ -609,7 +647,7 @@ const PooledTable = ({
   </TableScroll>
 );
 
-// Same settings as the team builder (bookmaker margins, home adjustment, thin
+// Same settings as the team builder (bookmaker margins, home adjustment, max 1 try, thin
 // records) plus the variant's change
 const predictVariant = ({
   players,
@@ -617,7 +655,7 @@ const predictVariant = ({
   round,
   margins,
   venueModel,
-  variant: { maxTries, fade, form },
+  variant: { maxTries: variantTries, uncapped, fade, form, thin },
 }: {
   players: any[];
   matches: Match[];
@@ -625,8 +663,9 @@ const predictVariant = ({
   margins: Margins;
   venueModel: ReturnType<typeof getVenueModel>;
   variant: Variant;
-}): Prediction[] =>
-  predictRound({
+}): Prediction[] => {
+  const maxTries = uncapped ? undefined : variantTries ?? MAX_TRIES;
+  return predictRound({
     players,
     matches,
     round,
@@ -636,11 +675,12 @@ const predictVariant = ({
     form,
     blend: {
       typical: getTypicalScores(players, round, { maxTries }),
-      weight: THIN_WEIGHT,
-      maxCount: THIN_MAX_COUNT,
+      weight: thin?.weight ?? THIN_WEIGHT,
+      maxCount: thin?.maxCount ?? THIN_MAX_COUNT,
     },
     starterAdjustment: (p, _minutes, fixture) =>
       getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
   });
+};
 
 export default ExperimentRunner;

@@ -268,16 +268,20 @@ const run = async () => {
 };
 
 // A fantasy team of every round so far. The app does the reading.
+// Only the rounds that are over: the current one can still change. The ones the
+// app holds already are not asked for again.
 const fetchSheets = async (
   token: string,
   idjg: number,
   currentRound: number,
   label: string,
+  have: number[] = [],
 ) => {
   const sheets: Record<string, unknown[]> = {};
   const skipped: number[] = [];
-  for (let round = 1; round <= currentRound; round++) {
-    setProgress(round, currentRound, label);
+  for (let round = 1; round < currentRound; round++) {
+    if (have.includes(round)) continue;
+    setProgress(round, currentRound - 1, label);
     const { status, body } = await fetchTeamSheet(token, round, idjg);
     if (status === 401 || status === 403)
       throw new Error('lagrandemelee refused the token. Log in again.');
@@ -291,17 +295,23 @@ const fetchSheets = async (
 
 // The teams of the group leaders. A failure is returned, not thrown, so that
 // your own picks are still saved.
-const fetchTopPicks = async (token: string, currentRound: number) => {
+const fetchTopPicks = async (
+  token: string,
+  currentRound: number,
+  stored: StoredRounds,
+) => {
   try {
     const top = [];
     for (const leader of await fetchLeaders(token)) {
+      const have = stored.top[leader.idjg] ?? [];
       const { sheets } = await fetchSheets(
         token,
         leader.idjg,
         currentRound,
         `rounds, group ${leader.groupId} #${leader.rank}`,
+        have,
       );
-      if (!Object.keys(sheets).length)
+      if (!Object.keys(sheets).length && !have.length)
         throw new Error(
           `no team for group ${leader.groupId} #${leader.rank}`,
         );
@@ -309,8 +319,24 @@ const fetchTopPicks = async (token: string, currentRound: number) => {
     }
     return { top };
   } catch (err) {
-    return { top: [], error: (err as Error).message };
+    // sent without top, the app keeps the ones it has
+    return { top: null, error: (err as Error).message };
   }
+};
+
+type StoredRounds = { own: number[]; top: Record<string, number[]> };
+
+// An app that cannot say what it holds gets everything
+const fetchStoredRounds = async (): Promise<StoredRounds> => {
+  try {
+    const res = await fetch(`${APP_URL}/api/my-teams`, {
+      credentials: 'include',
+    });
+    if (res.ok) return (await res.json()) as StoredRounds;
+  } catch {
+    // ask for everything
+  }
+  return { own: [], top: {} };
 };
 
 // Saves your teams and the group leaders' in the app under your account.
@@ -327,21 +353,28 @@ const savePicks = async () => {
     if (!token)
       throw new Error('No auth token. Open lagrandemelee and log in.');
 
+    const inApp = await fetchStoredRounds();
     const { sheets, skipped } = await fetchSheets(
       token,
       idjg,
       currentRound,
       'rounds',
+      inApp.own,
     );
-    if (!Object.keys(sheets).length)
+    if (!Object.keys(sheets).length && !inApp.own.length)
       throw new Error('No team found for any round.');
-    const { top, error } = await fetchTopPicks(token, currentRound);
+    const { top, error } = await fetchTopPicks(token, currentRound, inApp);
 
     const res = await fetch(`${APP_URL}/api/my-teams`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(top.length ? { ...sheets, top } : sheets),
+      // `before`: the app drops the current round and later, even if stored
+      body: JSON.stringify({
+        ...sheets,
+        before: currentRound,
+        ...(top ? { top } : {}),
+      }),
     });
     if (!res.ok) throw new Error(`Save failed (HTTP ${res.status})`);
 

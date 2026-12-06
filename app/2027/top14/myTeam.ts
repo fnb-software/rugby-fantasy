@@ -75,32 +75,100 @@ export const parseTeamSheets = (body: unknown): TeamSheets | null => {
   return valid && entries.length ? (body as TeamSheets) : null;
 };
 
-export const parsePicks = (
-  body: unknown,
-): { sheets: TeamSheets; top: TopPicks[] } | null => {
+// Two groups of ten are saved at most
+export const MAX_TOP = 20;
+// How many of the first group's top count as "the leaders" in the backtest
+export const LEADER_COUNT = 3;
+
+// What the extension sends: the rounds it did not find stored yet, `before` (the
+// game's current round: it and later rounds are never kept, as the round is
+// still changing) and the top players. A top player may come with no rounds,
+// everything of theirs being stored already. Without `top`, the stored ones stay.
+export type Picks = {
+  sheets: TeamSheets;
+  top: TopPicks[] | null;
+  before: number | null;
+};
+
+export const parsePicks = (body: unknown): Picks | null => {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
-  const { top = [], ...rounds } = body as { top?: unknown };
-  const sheets = parseTeamSheets(rounds);
+  const { top = null, before = null, ...rounds } = body as {
+    top?: unknown;
+    before?: unknown;
+  };
+  const validBefore =
+    before === null || (Number.isInteger(before) && (before as number) >= 1);
+  // nothing new is fine once the round is known
+  const sheets = Object.keys(rounds).length === 0 && before !== null
+    ? {}
+    : parseTeamSheets(rounds);
   const validTop =
-    Array.isArray(top) &&
-    top.length <= 6 &&
-    top.every(
-      (t) =>
-        Number.isInteger(t?.groupId) &&
-        Number.isInteger(t?.rank) &&
-        Number.isInteger(t?.idjg) &&
-        parseTeamSheets(t?.sheets),
-    );
-  if (!sheets || !validTop) return null;
+    top === null ||
+    (Array.isArray(top) &&
+      top.length <= MAX_TOP &&
+      top.every(
+        (t) =>
+          Number.isInteger(t?.groupId) &&
+          Number.isInteger(t?.rank) &&
+          Number.isInteger(t?.idjg) &&
+          (Object.keys(t?.sheets ?? {}).length === 0 && before !== null
+            ? t.sheets && typeof t.sheets === "object"
+            : parseTeamSheets(t?.sheets)),
+      ));
+  if (!sheets || !validTop || !validBefore) return null;
   // keep nothing else about other people
   return {
     sheets,
-    top: (top as TopPicks[]).map(({ groupId, rank, idjg, sheets }) => ({
-      groupId,
-      rank,
-      idjg,
-      sheets,
-    })),
+    before: before as number | null,
+    top:
+      top === null
+        ? null
+        : (top as TopPicks[]).map(({ groupId, rank, idjg, sheets }) => ({
+            groupId,
+            rank,
+            idjg,
+            sheets,
+          })),
+  };
+};
+
+const keepBefore = (sheets: TeamSheets, before: number | null): TeamSheets =>
+  Object.fromEntries(
+    Object.entries(sheets).filter(
+      ([round]) => before === null || Number(round) < before,
+    ),
+  );
+
+// Adds what was sent to what is stored. The top players are the ones sent (who is
+// in the top changes), each with the rounds stored for them before.
+export const mergePicks = (stored: StoredPicks, picks: Picks): StoredPicks => {
+  const { top: storedTop = [], ...storedSheets } = stored;
+  const sheets = keepBefore({ ...storedSheets, ...picks.sheets }, picks.before);
+  const top = picks.top
+    ? picks.top.map((t) => ({
+        ...t,
+        sheets: keepBefore(
+          {
+            ...storedTop.find((s) => s.idjg === t.idjg)?.sheets,
+            ...t.sheets,
+          },
+          picks.before,
+        ),
+      }))
+    : storedTop.map((t) => ({ ...t, sheets: keepBefore(t.sheets, picks.before) }));
+  const withTeams = top.filter((t) => Object.keys(t.sheets).length);
+  return (withTeams.length ? { ...sheets, top: withTeams } : sheets) as StoredPicks;
+};
+
+// The rounds stored, so the extension asks the game for the others only
+export type StoredRounds = { own: number[]; top: Record<string, number[]> };
+
+export const getStoredRounds = (stored: StoredPicks): StoredRounds => {
+  const { top = [], ...sheets } = stored;
+  const rounds = (s: TeamSheets) => Object.keys(s).map(Number);
+  return {
+    own: rounds(sheets as TeamSheets),
+    top: Object.fromEntries(top.map((t) => [t.idjg, rounds(t.sheets)])),
   };
 };
 
@@ -117,6 +185,57 @@ export const readMyTeams = (
   }
   return { teams, unreadable };
 };
+
+// The leaders' group is group 1, or the first one saved when there is none; the
+// league is the last other group saved (the friends' league)
+const getGroups = (top: TopPicks[]) => {
+  const leaders = top.some((t) => t.groupId === 1) ? 1 : top[0]?.groupId;
+  const league = [...top].reverse().find((t) => t.groupId !== leaders)?.groupId;
+  return { leaders, league };
+};
+
+// Game points of each saved top player of a group, by round: the teams that are
+// readable in it
+const getGroupScores = (
+  top: TopPicks[],
+  groupId: number | undefined,
+  maxRank = Infinity,
+) => {
+  const scores: Record<string, number[]> = {};
+  for (const leader of top.filter(
+    (t) => t.groupId === groupId && t.rank <= maxRank,
+  )) {
+    for (const [round, team] of Object.entries(
+      readMyTeams(leader.sheets).teams,
+    )) {
+      (scores[round] ??= []).push(team.gamePoints);
+    }
+  }
+  return scores;
+};
+
+// Average game points of the top LEADER_COUNT of the leaders' group per round
+export const getLeaderPoints = (top: TopPicks[]): Record<string, number> =>
+  Object.fromEntries(
+    Object.entries(
+      getGroupScores(top, getGroups(top).leaders, LEADER_COUNT),
+    ).map(
+      ([round, points]) => [
+        round,
+        points.reduce((sum, p) => sum + p, 0) / points.length,
+      ],
+    ),
+  );
+
+// Best game points per round among the saved top players of the league. Only the
+// top of its general ranking is saved (10), so a better round may exist outside
+// it.
+export const getLeagueBestPoints = (top: TopPicks[]): Record<string, number> =>
+  Object.fromEntries(
+    Object.entries(getGroupScores(top, getGroups(top).league)).map(
+      ([round, points]) => [round, Math.max(...points)],
+    ),
+  );
 
 export const getMyTeam = (slots: Slot[]): MyTeam | null => {
   const starters = slots

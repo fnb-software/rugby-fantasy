@@ -2,7 +2,7 @@ import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { getPlayers } from '@/app/lib/players';
 import { getExpectedResults } from '@/app/lib/expectedResults';
-import { getMyTeams } from '@/app/lib/myTeams';
+import { getLeaders, getMyTeams } from '@/app/lib/myTeams';
 import { getAdminData } from '@/app/lib/adminData';
 import rounds from '@/2027/top14/data/rounds';
 import lineups from '@/2027/top14/data/lineups';
@@ -24,6 +24,7 @@ const BacktestPage = async () => {
   if (players.length === 0) return <NoPlayers />;
   const savedMargins = await getExpectedResults(session.user.id);
   const myTeams = await getMyTeams(session.user.id);
+  const { leaders, league } = await getLeaders(session.user.id);
   const { teamsheets, currentRound } = await getAdminData();
   const bookMargins = Object.fromEntries(
     await Promise.all(
@@ -49,6 +50,8 @@ const BacktestPage = async () => {
       savedMargins={savedMargins}
       lineups={mergeLineups(lineups as any, teamsheets)}
       myTeams={myTeams}
+      leaders={leaders}
+      league={league}
       bookMargins={bookMargins}
       priceMargins={getPlayedPriceMargins(players, fixtures)}
     />
