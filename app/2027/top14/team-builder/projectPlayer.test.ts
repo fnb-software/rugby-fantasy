@@ -71,3 +71,46 @@ describe("projectPlayer", () => {
     assert.equal(r.starterAverage, 17.5);
   });
 });
+
+describe("projectPlayer experiments", () => {
+  const tries = (n: number) => [{ libelle: "lib_essai", total: n }];
+
+  it("counts at most maxTries tries a match", () => {
+    // a prop's try is 15 points
+    const detail = [
+      makeRound(1, 0, { stats: tries(3) }),
+      makeRound(2, 0, { stats: tries(0) }),
+    ];
+    assert.equal(project(detail).starterPlayerAverage, 22.5);
+    assert.equal(project(detail, { maxTries: 1 }).starterPlayerAverage, 7.5);
+  });
+
+  it("weighs the latest appearance most when fading", () => {
+    const detail = [makeRound(1, 10), makeRound(2, 20)];
+    assert.equal(project(detail).starterPlayerAverage, 15);
+    // (10 * 0.5 + 20) / 1.5
+    const faded = project(detail, { fade: 0.5 }).starterPlayerAverage;
+    assert.ok(Math.abs(faded - 50 / 3) < 1e-9);
+  });
+
+  it("fades by appearance in the role, not by round", () => {
+    const detail = [
+      makeRound(1, 10),
+      makeRound(2, 99, asSub(20)),
+      makeRound(3, 20),
+    ];
+    const faded = project(detail, { fade: 0.5 }).starterPlayerAverage;
+    assert.ok(Math.abs(faded - 50 / 3) < 1e-9);
+  });
+
+  it("changes nothing at a fade of 1", () => {
+    const detail = [makeRound(1, 10), makeRound(2, 20), makeRound(3, 33)];
+    assert.ok(
+      Math.abs(
+        project(detail, { fade: 1 }).starterPlayerAverage -
+          project(detail).starterPlayerAverage,
+      ) < 1e-9,
+    );
+  });
+});
+

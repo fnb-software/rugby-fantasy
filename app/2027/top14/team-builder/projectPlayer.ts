@@ -14,6 +14,8 @@ export const projectPlayer = ({
   isMatchHome,
   margin,
   maxRound,
+  maxTries,
+  fade,
 }: {
   player: { position: string; stats: { detail: any[] } };
   isMatchHome: boolean;
@@ -21,20 +23,27 @@ export const projectPlayer = ({
   margin: number;
   // last round whose stats count; undefined counts all, 0 counts none
   maxRound?: number;
+  // experiments, off by default: count at most this many tries per match, and
+  // weight each earlier appearance of a role by `fade` per appearance since
+  // (1 = no fading). Team points are not affected.
+  maxTries?: number;
+  fade?: number;
 }) => {
   const rounds = player.stats.detail.filter(
     (round) => maxRound === undefined || round.numero <= maxRound,
   );
-  const getRoundOnlyPoints = getRoundPlayerOnlyPoints(player);
+  const getRoundOnlyPoints = getRoundPlayerOnlyPoints(player, { maxTries });
   const starter = averageAppearances(
     rounds.filter((round) => round.titulaire),
     getRoundOnlyPoints,
     DEFAULT_STARTER_MINUTES,
+    fade,
   );
   const sub = averageAppearances(
     rounds.filter((round) => round.remplacant),
     getRoundOnlyPoints,
     DEFAULT_SUB_MINUTES,
+    fade,
   );
 
   const expectedTeamPoints = getTeamPoints({ isMatchHome, result: margin });
@@ -66,6 +75,7 @@ const averageAppearances = (
   rounds: any[],
   getRoundOnlyPoints: (round: any) => number,
   defaultMinutes: number,
+  fade?: number,
 ) => {
   const count = rounds.length;
   let points = 0;
@@ -82,7 +92,26 @@ const averageAppearances = (
     // as scored by the game, team points included
     average: count ? points / count / 10 : 0,
     // individual points only
-    playerAverage: count ? playerPoints / count : 0,
+    playerAverage: fade === undefined
+      ? count ? playerPoints / count : 0
+      : getFadedAverage(rounds, getRoundOnlyPoints, fade),
     minutes: minutes ? minutes / count : defaultMinutes,
   };
+};
+
+// The latest appearance weighs 1, the one before `fade`, then `fade` squared...
+const getFadedAverage = (
+  rounds: any[],
+  getRoundOnlyPoints: (round: any) => number,
+  fade: number,
+) => {
+  const ordered = [...rounds].sort((a, b) => a.numero - b.numero);
+  let weighted = 0;
+  let weights = 0;
+  ordered.forEach((round, i) => {
+    const weight = fade ** (ordered.length - 1 - i);
+    weighted += weight * getRoundOnlyPoints(round);
+    weights += weight;
+  });
+  return weights ? weighted / weights : 0;
 };

@@ -52,10 +52,11 @@ const typicalKey = (position: string, role: Role) => `${position}:${role}`;
 export const getTypicalScores = (
   players: any[],
   round: number,
+  options: { maxTries?: number } = {},
 ): TypicalScores => {
   const totals: Record<string, { points: number; count: number }> = {};
   for (const p of players) {
-    const getPoints = getRoundPlayerOnlyPoints(p);
+    const getPoints = getRoundPlayerOnlyPoints(p, options);
     for (const r of p.stats?.detail ?? []) {
       if (r.numero >= round || !(r.titulaire || r.remplacant)) continue;
       const key = typicalKey(p.position, r.titulaire ? "starter" : "sub");
@@ -95,6 +96,8 @@ export const predictRound = ({
   margins,
   blend,
   starterAdjustment,
+  maxTries,
+  fade,
 }: {
   players: any[];
   matches: Match[];
@@ -109,6 +112,9 @@ export const predictRound = ({
     minutes: number,
     fixture: { isHome: boolean; margin: number },
   ) => number;
+  // experiments, see projectPlayer
+  maxTries?: number;
+  fade?: number;
 }): Prediction[] =>
   players.flatMap((p) => {
     const played = p.stats?.detail?.find((r: any) => r.numero === round);
@@ -125,6 +131,8 @@ export const predictRound = ({
       // same default as the team builder for a fixture left empty
       margin: margins[p.club] ?? 0,
       maxRound: round - 1,
+      maxTries,
+      fade,
     });
     const expected = (role: Role) => {
       const isStarter = role === "starter";

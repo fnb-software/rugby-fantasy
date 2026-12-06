@@ -10,7 +10,8 @@ export const POSITION_LABELS: Record<string, string> = {
   lib_talonneur: "Hooker",
 };
 
-export const getRoundPlayerOnlyPoints = (p) => {
+// maxTries counts no more tries than that in a match (more is mostly luck)
+export const getRoundPlayerOnlyPoints = (p, { maxTries = Infinity } = {}) => {
   const isForward = [
     "lib_3emeligne",
     "lib_2emeligne",
@@ -21,8 +22,9 @@ export const getRoundPlayerOnlyPoints = (p) => {
   return (r) => {
     return r.stats.reduce((totalPoints, stat) => {
       const multiplier = getPointsMultiplier(stat);
-      const points = multiplier * (stat?.total || 0);
-      return totalPoints + points;
+      const total = stat?.total || 0;
+      const counted = stat.libelle === "lib_essai" ? Math.min(total, maxTries) : total;
+      return totalPoints + multiplier * counted;
     }, 0);
   };
 };

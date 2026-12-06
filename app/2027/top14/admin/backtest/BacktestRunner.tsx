@@ -1,16 +1,11 @@
 'use client';
 import { useMemo, useRef, useState } from 'react';
-import fantasyModel from '../../../../../2027/top14/minizinc/fantasy_total.mzn';
-import getDznFromStats from '../../../../../2027/top14/minizinc/getDznFromStats';
-import { solve } from '../../solve';
-import { getSolverPool } from '../../team-builder/getSolverPool';
 import {
   applyMinAppearances,
   getTestableRounds,
   getTypicalScores,
   mean,
   predictRound,
-  scoreTeam,
   withHindsight,
   type Margins,
   type Match,
@@ -33,6 +28,8 @@ import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { MyTeams } from '../../myTeam';
 import Explanation from './Explanation';
 import TableScroll from './TableScroll';
+import ExperimentRunner from './ExperimentRunner';
+import { format, percent, solveAndScore } from './teamScore';
 
 type Method = 'current' | 'shirt' | 'venue' | 'thin' | 'all';
 
@@ -169,29 +166,6 @@ const BacktestRunner = ({
   const scoredRounds = tested.filter(
     (t) => t.round >= Math.max(fromRound, minAppearances + 1),
   );
-
-  const solveAndScore = async (
-    pool: Prediction[],
-    predictions: Prediction[],
-  ) => {
-    const { teamIds, captainId } = await solve({
-      fantasyModel,
-      dznString: getDznFromStats({
-        players: getSolverPool({
-          players: pool,
-          owner: '',
-          filterByTeamsheet: true,
-          lockedIds: [],
-          reserveIds: [],
-          excludedStarterIds: [],
-          excludedSubIds: [],
-        }),
-        lockedPlayers: [],
-        maxCost: undefined,
-      }),
-    });
-    return scoreTeam({ teamIds, captainId, predictions });
-  };
 
   const run = async () => {
     setRunning(true);
@@ -349,7 +323,7 @@ const BacktestRunner = ({
       />
 
       <section className="flex flex-col gap-2 items-start">
-        <h2 className="font-bold">Solver team score</h2>
+        <h2 className="font-bold">Solver team score (proven methods)</h2>
         <Explanation
           why="The test that counts: what the team the solver picks would really have scored. It shows whether an adjustment gets you more points."
           read={[
@@ -447,6 +421,12 @@ const BacktestRunner = ({
           </p>
         )}
       </section>
+
+      <ExperimentRunner
+        players={players}
+        fixtures={fixtures}
+        clubMargins={clubMargins}
+      />
     </div>
   );
 };
@@ -471,11 +451,5 @@ const toClubMargins = (
     }),
   );
 };
-
-const percent = (share: number | null) =>
-  share === null ? '-' : `${(share * 100).toFixed(0)}%`;
-
-const format = (value: number | null | undefined) =>
-  value === null || value === undefined ? '-' : value.toFixed(1);
 
 export default BacktestRunner;
