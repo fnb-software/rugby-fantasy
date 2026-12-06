@@ -17,6 +17,10 @@ export type Group = {
   role: 'starter' | 'sub';
   // the best N of the reference's predictions; everyone when omitted
   top?: number;
+  // only players of this position (the game's position id)
+  positionId?: number;
+  // only players who wore this shirt number (needs `numbers` in getPairs)
+  shirt?: number;
 };
 
 // The predicted and real points of the group's players. The players are chosen
@@ -25,16 +29,23 @@ export const getPairs = ({
   reference,
   variant,
   group,
+  numbers,
 }: {
   reference: Prediction[];
   variant: Prediction[];
   group: Group;
+  // shirt number worn this round, by player id
+  numbers?: Map<number, number>;
 }): Pair[] => {
   const isStarter = group.role === 'starter';
   const predicted = (p: Prediction) =>
     isStarter ? p.expectedStarterPoints : p.expectedSubPoints;
   const chosen = reference
     .filter((p) => (isStarter ? p.isTeamsheetStarter : p.isTeamsheetSub))
+    .filter(
+      (p) => group.positionId === undefined || p.id_position === group.positionId,
+    )
+    .filter((p) => group.shirt === undefined || numbers?.get(p.id) === group.shirt)
     .sort((a, b) => predicted(b) - predicted(a))
     .slice(0, group.top ?? Infinity);
   const byId = new Map(variant.map((p) => [p.id, p]));

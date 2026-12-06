@@ -61,6 +61,42 @@ describe('getPairs', () => {
     );
   });
 
+  it('keeps one position', () => {
+    const players: any[] = [
+      makePrediction(1, { id_position: 6, actual: 1 }),
+      makePrediction(2, { id_position: 7, actual: 2 }),
+    ];
+    assert.deepEqual(
+      getPairs({
+        reference: players,
+        variant: players,
+        group: { ...starters, positionId: 7 },
+      }),
+      [{ predicted: 10, actual: 2 }],
+    );
+  });
+
+  it('keeps one shirt number', () => {
+    const players: any[] = [
+      makePrediction(1, { actual: 1 }),
+      makePrediction(2, { actual: 2 }),
+      makePrediction(3, { actual: 3 }),
+    ];
+    const numbers = new Map([
+      [1, 8],
+      [2, 6],
+    ]);
+    assert.deepEqual(
+      getPairs({
+        reference: players,
+        variant: players,
+        numbers,
+        group: { ...starters, shirt: 8 },
+      }),
+      [{ predicted: 10, actual: 1 }],
+    );
+  });
+
   it('measures benched players on their bench prediction', () => {
     const variant: any[] = [
       makePrediction(4, {
