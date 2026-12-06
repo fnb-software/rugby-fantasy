@@ -106,9 +106,10 @@ describe('getClubNotes: regular starters', () => {
   // the club's matches are the rounds anyone appeared in
   const longest = (matches: number) => inXv(99, matches);
 
-  it('counts the XV players who started half of the club matches', () => {
-    // 6 matches: 3 starts make a regular
-    const players = [longest(6), inXv(2, 4), inXv(3, 3), inXv(4, 2)];
+  it('counts the regulars in the XV out of all the club regulars', () => {
+    // 6 matches: 3 starts make a regular; the one on the bench is not in the XV
+    const benched = makePlayer({ id: 5, stats: { detail: starts(5) } });
+    const players = [longest(6), inXv(2, 4), inXv(3, 3), inXv(4, 2), benched];
     assert.deepEqual(getClubNotes(players, 'Pau', true).regulars, {
       count: 3,
       of: 4,
@@ -129,7 +130,8 @@ describe('getClubNotes: regular starters', () => {
 
   it('leaves out players who are not in the XV', () => {
     const bench = makePlayer({ id: 9, stats: { detail: starts(8) } });
-    assert.equal(getClubNotes([inXv(1, 8), bench], 'Pau', true).regulars?.of, 1);
+    const { regulars } = getClubNotes([inXv(1, 8), bench], 'Pau', true);
+    assert.equal(regulars?.count, 1);
   });
 
   it('says nothing without a teamsheet', () => {

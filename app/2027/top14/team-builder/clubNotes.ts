@@ -34,7 +34,8 @@ export type ClubNotes = {
   } | null;
   // kick points the club scores in a match on average
   clubKickPerMatch: number;
-  // how many of the XV are regular starters (null without a teamsheet)
+  // how many of the club's regular starters are in the XV, out of all of them: the
+  // rotation of the round (null without a teamsheet)
   // `starts` of the club's `matches` make a regular
   regulars: {
     count: number;
@@ -147,7 +148,7 @@ export const getClubNotes = (
   const regulars = hasTeamsheet
     ? {
         count: xv.filter((p) => starts(p).length >= regularStarts).length,
-        of: xv.length,
+        of: own.filter((p) => starts(p).length >= regularStarts).length,
         starts: regularStarts,
         matches: rounds.size,
       }

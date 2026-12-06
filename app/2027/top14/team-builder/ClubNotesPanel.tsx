@@ -27,7 +27,7 @@ const ClubNotesPanel = ({ notes }: { notes: ClubNotes[] }) => (
             <div
               title={`Regular: ${n.regulars.starts} or more starts in the club's ${n.regulars.matches} matches (half of them, at least 2)`}
             >
-              Regular starters in the XV: {n.regulars.count} of {n.regulars.of}
+              Regular starters in the XV: {n.regulars.count}/{n.regulars.of}
             </div>
           )}
           <div>
