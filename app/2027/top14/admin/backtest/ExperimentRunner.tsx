@@ -13,8 +13,14 @@ import {
 import { getVenueModel, getVenueModifier } from '../../team-builder/venueModifier';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { ShirtStart } from './shirtNumbers';
-import type { Fade } from '../../team-builder/projectPlayer';
-import { getAccuracy, getPairs, type Group, type Pair } from './accuracy';
+import type { Fade, Form } from '../../team-builder/projectPlayer';
+import {
+  getAccuracy,
+  getCorrelationGap,
+  getPairs,
+  type Group,
+  type Pair,
+} from './accuracy';
 import Explanation from './Explanation';
 import TableScroll from './TableScroll';
 import { format, percent, solveAndScore } from './teamScore';
@@ -22,7 +28,13 @@ import { format, percent, solveAndScore } from './teamScore';
 // New ideas are tried here against the settled strategy, so the proven backtest
 // above doesn't need to run each time. Once an idea has proved itself, move it to
 // the team builder's defaults and drop it from this list.
-type Variant = { key: string; label: string; maxTries?: number; fade?: Fade };
+type Variant = {
+  key: string;
+  label: string;
+  maxTries?: number;
+  fade?: Fade;
+  form?: Form;
+};
 
 // The latest three results weigh almost the same, then each older one halves:
 // 1, .98, .95, .48, .24, .12 (the sixth back counts a ninth of the latest)
@@ -34,6 +46,8 @@ const EXPERIMENTS: Variant[] = [
   { key: 'tries1', label: 'Max 1 try a match', maxTries: 1 },
   { key: 'fade90', label: 'Fade 0.9', fade: 0.9 },
   { key: 'plateau', label: 'Fade: last 3 flat, then halving', fade: PLATEAU_FADE },
+  { key: 'form50', label: 'Form: half last 3', form: { games: 3, weight: 0.5 } },
+  { key: 'form100', label: 'Form: only last 3', form: { games: 3, weight: 1 } },
   { key: 'both', label: 'Max 1 try + fade 0.9', maxTries: 1, fade: 0.9 },
   {
     key: 'triesPlateau',
@@ -48,6 +62,7 @@ const EXPERIMENTS: Variant[] = [
 const GROUPS: Group[] = [
   { key: 'starters', label: 'All starters', role: 'starter' },
   { key: 'topStarters', label: 'Top 30 starters', role: 'starter', top: 30 },
+  { key: 'top60Starters', label: 'Top 60 starters', role: 'starter', top: 60 },
   { key: 'topBench', label: 'Top 15 bench players', role: 'sub', top: 15 },
 ];
 
@@ -402,6 +417,67 @@ const ExperimentRunner = ({
       )}
       {accuracy && (
         <>
+          <h3 className="font-bold mt-4">Is the difference real?</h3>
+          <p className="max-w-2xl text-gray-600">
+            Correlation of each column minus the Team builder&apos;s, with the
+            95% range from resampling whole rounds. Green: the range is above
+            zero, so the column ranks better. Red: below zero, worse. Anything
+            else could be luck. Rows are the pooled groups above, which have the
+            most players.
+          </p>
+          <TableScroll>
+            <table className="text-right">
+              <thead>
+                <tr>
+                  <th className="text-left">Players</th>
+                  {ACCURACY_COLUMNS.filter(({ key }) => key !== REFERENCE.key).map(
+                    ({ key, label }) => (
+                      <th key={key} className="pl-4">
+                        {label}
+                      </th>
+                    ),
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {GROUPS.map((group) => {
+                  const played = rounds.filter((round) => accuracy[round]);
+                  const byRound = (key: string) =>
+                    played.map((round) => accuracy[round][`${group.key}:${key}`] ?? []);
+                  return (
+                    <tr key={group.key}>
+                      <td className="text-left">{group.label}</td>
+                      {ACCURACY_COLUMNS.filter(
+                        ({ key }) => key !== REFERENCE.key,
+                      ).map(({ key }) => {
+                        const gap = getCorrelationGap(
+                          byRound(key),
+                          byRound(REFERENCE.key),
+                        );
+                        const sign = (x: number) => `${x >= 0 ? '+' : ''}${x.toFixed(2)}`;
+                        return (
+                          <td
+                            key={key}
+                            className={
+                              gap && gap.low > 0
+                                ? 'bg-emerald-100 text-emerald-900'
+                                : gap && gap.high < 0
+                                ? 'bg-red-100 text-red-900'
+                                : undefined
+                            }
+                          >
+                            {gap
+                              ? `${sign(gap.difference)} [${sign(gap.low)}, ${sign(gap.high)}]`
+                              : '-'}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableScroll>
           <h3 className="font-bold mt-4">Prediction accuracy by position</h3>
           <p className="max-w-2xl text-gray-600">
             Starters only, all rounds together, cells as above. &quot;Top{' '}
@@ -541,7 +617,7 @@ const predictVariant = ({
   round,
   margins,
   venueModel,
-  variant: { maxTries, fade },
+  variant: { maxTries, fade, form },
 }: {
   players: any[];
   matches: Match[];
@@ -557,6 +633,7 @@ const predictVariant = ({
     margins,
     maxTries,
     fade,
+    form,
     blend: {
       typical: getTypicalScores(players, round, { maxTries }),
       weight: THIN_WEIGHT,

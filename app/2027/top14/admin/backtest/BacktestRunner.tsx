@@ -31,7 +31,7 @@ import TableScroll from './TableScroll';
 import ExperimentRunner from './ExperimentRunner';
 import { format, percent, solveAndScore } from './teamScore';
 
-type Method = 'current' | 'shirt' | 'venue' | 'thin' | 'all';
+type Method = 'current' | 'shirt' | 'venue' | 'thin' | 'all' | 'tries';
 
 const METHODS: { method: Method; label: string }[] = [
   { method: 'current', label: 'Plain' },
@@ -40,6 +40,8 @@ const METHODS: { method: Method; label: string }[] = [
   { method: 'shirt', label: 'Plain + shirt' },
   // what the team builder does by default: home and thin, no shirt
   { method: 'all', label: 'Team builder' },
+  // the same with at most one try counted per match (more is mostly luck)
+  { method: 'tries', label: 'Team builder + max 1 try' },
 ];
 type TeamScores = {
   round: number;
@@ -129,7 +131,9 @@ const BacktestRunner = ({
           venue: venueAdjustment,
           thin: undefined,
           all: venueAdjustment,
+          tries: venueAdjustment,
         };
+        const maxTries = (method: Method) => (method === 'tries' ? 1 : undefined);
         const predict = (method: Method): Prediction[] | null =>
           margins
             ? predictRound({
@@ -137,10 +141,14 @@ const BacktestRunner = ({
                 matches,
                 round,
                 margins,
+                maxTries: maxTries(method),
                 blend:
-                  method === 'thin' || method === 'all'
+                  method === 'thin' || method === 'all' || method === 'tries'
                     ? {
-                        typical,
+                        typical:
+                          method === 'tries'
+                            ? getTypicalScores(players, round, { maxTries: 1 })
+                            : typical,
                         weight: THIN_WEIGHT,
                         maxCount: THIN_MAX_COUNT,
                       }
@@ -157,6 +165,7 @@ const BacktestRunner = ({
           venue: predict('venue'),
           thin: predict('thin'),
           all: predict('all'),
+          tries: predict('tries'),
         };
       }),
     [players, fixtures, clubMargins, shirtStarts],

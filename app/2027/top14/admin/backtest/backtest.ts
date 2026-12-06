@@ -1,5 +1,5 @@
 import { getRoundPlayerOnlyPoints } from "../../statsUtil";
-import { projectPlayer, type Fade } from "../../team-builder/projectPlayer";
+import { projectPlayer, type Fade, type Form } from "../../team-builder/projectPlayer";
 
 export type Match = {
   clubdom: string;
@@ -98,6 +98,7 @@ export const predictRound = ({
   starterAdjustment,
   maxTries,
   fade,
+  form,
 }: {
   players: any[];
   matches: Match[];
@@ -115,6 +116,7 @@ export const predictRound = ({
   // experiments, see projectPlayer
   maxTries?: number;
   fade?: Fade;
+  form?: Form;
 }): Prediction[] =>
   players.flatMap((p) => {
     const played = p.stats?.detail?.find((r: any) => r.numero === round);
@@ -133,6 +135,7 @@ export const predictRound = ({
       maxRound: round - 1,
       maxTries,
       fade,
+      form,
     });
     const expected = (role: Role) => {
       const isStarter = role === "starter";

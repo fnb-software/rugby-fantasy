@@ -83,3 +83,41 @@ export const getAccuracy = (pairs: Pair[]): Accuracy | null => {
         : null,
   };
 };
+
+export type Gap = {
+  // correlation of `a` minus correlation of `b`, over every round together
+  difference: number;
+  // 95% range from resampling whole rounds
+  low: number;
+  high: number;
+};
+
+// How much better `a` ranks players than `b`, and how far that could be luck:
+// the rounds are resampled with replacement, since a round is the unit that
+// repeats. `a` and `b` list each round's pairs, in the same round order.
+export const getCorrelationGap = (
+  a: Pair[][],
+  b: Pair[][],
+  resamples = 500,
+): Gap | null => {
+  const correlation = (rounds: Pair[][], picks: number[]) =>
+    getAccuracy(picks.flatMap((i) => rounds[i]))?.correlation;
+  const all = a.map((_, i) => i);
+  const base = [correlation(a, all), correlation(b, all)];
+  if (base[0] == null || base[1] == null) return null;
+  // a fixed generator, so the same data gives the same range
+  let seed = 12345;
+  const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const differences: number[] = [];
+  for (let i = 0; i < resamples; i++) {
+    const picks = all.map(() => Math.floor(random() * all.length));
+    const x = correlation(a, picks);
+    const y = correlation(b, picks);
+    if (x != null && y != null) differences.push(x - y);
+  }
+  if (differences.length < resamples / 2) return null;
+  differences.sort((p, q) => p - q);
+  const at = (share: number) => differences[Math.floor(share * (differences.length - 1))];
+  return { difference: base[0] - base[1], low: at(0.025), high: at(0.975) };
+};
+

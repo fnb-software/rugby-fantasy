@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getAccuracy, getPairs, type Group } from './accuracy';
+import { getAccuracy, getCorrelationGap, getPairs, type Group } from './accuracy';
 
 const makePrediction = (id: number, overrides: any = {}) => ({
   id,
@@ -119,5 +119,32 @@ describe('getPairs', () => {
       }),
       [{ predicted: 7, actual: 12 }],
     );
+  });
+});
+
+describe('getCorrelationGap', () => {
+  // each round: actual points 1..6, predictions in the same order or reversed
+  const round = (reversed: boolean) =>
+    [1, 2, 3, 4, 5, 6].map((x) => ({
+      predicted: reversed ? 7 - x : x,
+      actual: x,
+    }));
+
+  it('is the difference in correlation, with a range around it', () => {
+    const rounds = [0, 1, 2, 3, 4, 5].map(() => round(false));
+    const gap = getCorrelationGap(rounds, rounds.map(() => round(true)))!;
+    assert.ok(Math.abs(gap.difference - 2) < 1e-9);
+    assert.ok(gap.low <= gap.difference && gap.difference <= gap.high);
+  });
+
+  it('is the same for the same data', () => {
+    const a = [round(false), round(true), round(false)];
+    const b = [round(true), round(true), round(false)];
+    assert.deepEqual(getCorrelationGap(a, b), getCorrelationGap(a, b));
+  });
+
+  it('has no range for a column without correlation', () => {
+    const flat = [[{ predicted: 1, actual: 1 }, { predicted: 1, actual: 2 }]];
+    assert.equal(getCorrelationGap(flat, flat), null);
   });
 });

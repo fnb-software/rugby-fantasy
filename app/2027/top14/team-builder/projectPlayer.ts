@@ -16,6 +16,7 @@ export const projectPlayer = ({
   maxRound,
   maxTries,
   fade,
+  form,
 }: {
   player: { position: string; stats: { detail: any[] } };
   isMatchHome: boolean;
@@ -29,6 +30,9 @@ export const projectPlayer = ({
   // latest). Team points are not affected.
   maxTries?: number;
   fade?: Fade;
+  // experiment: mixes the average with the average of the player's latest
+  // `games` appearances of a role, at `weight` (1 = only the latest)
+  form?: Form;
 }) => {
   const rounds = player.stats.detail.filter(
     (round) => maxRound === undefined || round.numero <= maxRound,
@@ -39,12 +43,14 @@ export const projectPlayer = ({
     getRoundOnlyPoints,
     DEFAULT_STARTER_MINUTES,
     fade,
+    form,
   );
   const sub = averageAppearances(
     rounds.filter((round) => round.remplacant),
     getRoundOnlyPoints,
     DEFAULT_SUB_MINUTES,
     fade,
+    form,
   );
 
   const expectedTeamPoints = getTeamPoints({ isMatchHome, result: margin });
@@ -73,12 +79,14 @@ export const projectPlayer = ({
 // --- helpers ---
 
 export type Fade = number | ((appearancesAgo: number) => number);
+export type Form = { games: number; weight: number };
 
 const averageAppearances = (
   rounds: any[],
   getRoundOnlyPoints: (round: any) => number,
   defaultMinutes: number,
   fade?: Fade,
+  form?: Form,
 ) => {
   const count = rounds.length;
   let points = 0;
@@ -95,9 +103,14 @@ const averageAppearances = (
     // as scored by the game, team points included
     average: count ? points / count / 10 : 0,
     // individual points only
-    playerAverage: fade === undefined
-      ? count ? playerPoints / count : 0
-      : getFadedAverage(rounds, getRoundOnlyPoints, fade),
+    playerAverage: withForm(
+      fade === undefined
+        ? count ? playerPoints / count : 0
+        : getFadedAverage(rounds, getRoundOnlyPoints, fade),
+      rounds,
+      getRoundOnlyPoints,
+      form,
+    ),
     minutes: minutes ? minutes / count : defaultMinutes,
   };
 };
@@ -120,3 +133,20 @@ const getFadedAverage = (
   });
   return weights ? weighted / weights : 0;
 };
+
+const withForm = (
+  average: number,
+  rounds: any[],
+  getRoundOnlyPoints: (round: any) => number,
+  form?: Form,
+) => {
+  if (!form || !rounds.length) return average;
+  const latest = [...rounds]
+    .sort((a, b) => a.numero - b.numero)
+    .slice(-form.games);
+  const recent =
+    latest.reduce((sum, round) => sum + getRoundOnlyPoints(round), 0) /
+    latest.length;
+  return (1 - form.weight) * average + form.weight * recent;
+};
+

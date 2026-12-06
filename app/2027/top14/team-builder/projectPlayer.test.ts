@@ -119,4 +119,29 @@ describe("projectPlayer experiments", () => {
     const faded = project(detail, { fade: (ago: number) => (ago < 2 ? 1 : 0) });
     assert.equal(faded.starterPlayerAverage, 30);
   });
+
+  it("mixes in the average of the latest games as form", () => {
+    const detail = [
+      makeRound(1, 10),
+      makeRound(2, 10),
+      makeRound(3, 10),
+      makeRound(4, 30),
+      makeRound(5, 30),
+    ];
+    // average 18, latest two 30
+    const form = { games: 2, weight: 0.5 };
+    assert.equal(project(detail, { form }).starterPlayerAverage, 24);
+    assert.equal(
+      project(detail, { form: { games: 2, weight: 1 } }).starterPlayerAverage,
+      30,
+    );
+  });
+
+  it("takes all games as form when there are fewer", () => {
+    const detail = [makeRound(1, 10), makeRound(2, 20)];
+    assert.equal(
+      project(detail, { form: { games: 3, weight: 1 } }).starterPlayerAverage,
+      15,
+    );
+  });
 });
