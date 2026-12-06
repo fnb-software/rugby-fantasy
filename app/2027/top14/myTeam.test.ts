@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   getLeaderPoints,
   getLeagueBestPoints,
+  isSameTeam,
   getStoredRounds,
   mergePicks,
   MAX_TOP,
@@ -194,6 +195,23 @@ describe("getLeagueBestPoints", () => {
     assert.equal(result["3"], total(30));
   });
 
+  it("leaves out your own team", () => {
+    // your team has players nobody else picked
+    const own = {
+      "3": makeSlots().map((s) => ({ ...s, id: (s.id ?? 0) + 1000, points: 99 })),
+    };
+    const result = getLeagueBestPoints(
+      [
+        player(1, 1, 50),
+        { groupId: 7, rank: 1, idjg: 9, sheets: own },
+        player(7, 2, 30),
+        player(7, 3, 20),
+      ],
+      own,
+    );
+    assert.equal(result["3"], total(30));
+  });
+
   it("is empty with only the leaders' group", () => {
     assert.deepEqual(getLeagueBestPoints([player(1, 1, 10)]), {});
   });
@@ -234,7 +252,8 @@ describe("saving only what is new", () => {
     groupId: 1,
     rank: 1,
     idjg,
-    sheets: Object.fromEntries(rounds.map((r) => [r, slots(r)])),
+    // other players than yours, or the server takes them for you
+    sheets: Object.fromEntries(rounds.map((r) => [r, slots(r + 100)])),
     ...overrides,
   });
   const own = (rounds: number[]) =>
@@ -295,10 +314,36 @@ describe("saving only what is new", () => {
     assert.equal(merged.top!.length, 1);
   });
 
+  it("drops a top player who is you", () => {
+    const merged = mergePicks(
+      stored({ ...own([1, 2]), top: [makeTop(2, [1, 2], { sheets: own([1, 2]) }), makeTop(3, [1])] }),
+      { sheets: {}, top: null, before: 3 },
+    );
+    assert.deepEqual(merged.top!.map((t) => t.idjg), [3]);
+  });
+
   it("lists the stored rounds by player", () => {
     assert.deepEqual(
       getStoredRounds(stored({ ...own([1, 2]), top: [makeTop(7, [1])] })),
       { own: [1, 2], top: { 7: [1] } },
     );
+  });
+});
+
+describe("isSameTeam", () => {
+  const sheet = (ids: number[]) => ({
+    "3": ids.map((id, i) => ({ place: "terrain", numplace: i + 1, id, capitaine: i === 0 })) as any,
+  });
+
+  it("matches the same players and captain", () => {
+    assert.equal(isSameTeam(sheet([1, 2]), sheet([1, 2])), true);
+  });
+
+  it("differs when one player does", () => {
+    assert.equal(isSameTeam(sheet([1, 2]), sheet([1, 3])), false);
+  });
+
+  it("needs a round in common", () => {
+    assert.equal(isSameTeam(sheet([1]), { "4": sheet([1])["3"] }), false);
   });
 });

@@ -44,12 +44,12 @@ export const getLeaders = async (
 }> => {
   const result = await get(myTeamsBlobKey(userId), { access: 'public' });
   if (!result || result.statusCode !== 200) return { leaders: {}, league: {} };
-  const { top = [] } = JSON.parse(
+  const { top = [], ...mine } = JSON.parse(
     await new Response(result.stream).text(),
   ) as StoredPicks;
   return {
-    leaders: getLeaderPoints(top),
-    league: getLeagueBestPoints(top),
+    leaders: getLeaderPoints(top, mine as TeamSheets),
+    league: getLeagueBestPoints(top, mine as TeamSheets),
   };
 };
 

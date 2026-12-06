@@ -156,7 +156,10 @@ export const mergePicks = (stored: StoredPicks, picks: Picks): StoredPicks => {
         ),
       }))
     : storedTop.map((t) => ({ ...t, sheets: keepBefore(t.sheets, picks.before) }));
-  const withTeams = top.filter((t) => Object.keys(t.sheets).length);
+  // you are not one of the top players you compare with
+  const withTeams = top.filter(
+    (t) => Object.keys(t.sheets).length && !isSameTeam(t.sheets, sheets),
+  );
   return (withTeams.length ? { ...sheets, top: withTeams } : sheets) as StoredPicks;
 };
 
@@ -200,10 +203,14 @@ const getGroupScores = (
   top: TopPicks[],
   groupId: number | undefined,
   maxRank = Infinity,
+  mine?: TeamSheets,
 ) => {
   const scores: Record<string, number[]> = {};
   for (const leader of top.filter(
-    (t) => t.groupId === groupId && t.rank <= maxRank,
+    (t) =>
+      t.groupId === groupId &&
+      t.rank <= maxRank &&
+      !(mine && isSameTeam(t.sheets, mine)),
   )) {
     for (const [round, team] of Object.entries(
       readMyTeams(leader.sheets).teams,
@@ -215,10 +222,13 @@ const getGroupScores = (
 };
 
 // Average game points of the top LEADER_COUNT of the leaders' group per round
-export const getLeaderPoints = (top: TopPicks[]): Record<string, number> =>
+export const getLeaderPoints = (
+  top: TopPicks[],
+  mine?: TeamSheets,
+): Record<string, number> =>
   Object.fromEntries(
     Object.entries(
-      getGroupScores(top, getGroups(top).leaders, LEADER_COUNT),
+      getGroupScores(top, getGroups(top).leaders, LEADER_COUNT, mine),
     ).map(
       ([round, points]) => [
         round,
@@ -230,12 +240,25 @@ export const getLeaderPoints = (top: TopPicks[]): Record<string, number> =>
 // Best game points per round among the saved top players of the league. Only the
 // top of its general ranking is saved (10), so a better round may exist outside
 // it.
-export const getLeagueBestPoints = (top: TopPicks[]): Record<string, number> =>
+// Your own team is left out (`mine`): the best of the others is what you compare
+// with.
+export const getLeagueBestPoints = (
+  top: TopPicks[],
+  mine?: TeamSheets,
+): Record<string, number> =>
   Object.fromEntries(
-    Object.entries(getGroupScores(top, getGroups(top).league)).map(
+    Object.entries(getGroupScores(top, getGroups(top).league, Infinity, mine)).map(
       ([round, points]) => [round, Math.max(...points)],
     ),
   );
+
+// The same players in every round both have: you, found in a ranking
+export const isSameTeam = (a: TeamSheets, b: TeamSheets): boolean => {
+  const common = Object.keys(a).filter((round) => round in b);
+  const ids = (slots: Slot[]) =>
+    slots.map((s) => `${s.place}${s.numplace}:${s.id}:${s.capitaine}`).join();
+  return common.length > 0 && common.every((r) => ids(a[r]) === ids(b[r]));
+};
 
 export const getMyTeam = (slots: Slot[]): MyTeam | null => {
   const starters = slots

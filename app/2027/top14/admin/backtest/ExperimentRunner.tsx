@@ -112,9 +112,6 @@ const VARIANTS = [REFERENCE, ...EXPERIMENTS];
 // tables to see what the experiments are compared with
 const PROVEN: { key: string; label: string }[] = [
   { key: 'current', label: 'Plain' },
-  { key: 'venue', label: 'Plain + home' },
-  { key: 'thin', label: 'Plain + thin' },
-  { key: 'shirt', label: 'Plain + shirt' },
 ];
 export type ProvenPredictions = Record<
   number,

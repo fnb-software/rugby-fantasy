@@ -52,6 +52,18 @@ describe("fetchLeaders", () => {
     );
   });
 
+  it("skips your own team and keeps the rank the game gives", async () => {
+    makeGame();
+    const leaders = await fetchLeaders("token", 103);
+    const first = leaders.filter((l) => l.groupId === 1);
+    assert.equal(first.length, 10);
+    assert.equal(first.some((l) => l.idjg === 103), false);
+    assert.deepEqual(
+      first.slice(0, 4).map((l) => l.rank),
+      [1, 2, 4, 5],
+    );
+  });
+
   it("selects the original group again", async () => {
     const game = makeGame();
     await fetchLeaders("token");

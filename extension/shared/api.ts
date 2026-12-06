@@ -91,7 +91,11 @@ const LEADERS_PER_GROUP = 10;
 // The game ignores the id in the ranking's URL: it ranks the group of the token.
 // Selecting a group returns a token for it and leaves the token used as it was,
 // but also changes the selection saved on the account, which is put back after.
-export const fetchLeaders = async (token: string): Promise<Leader[]> => {
+// Your own team (`ownIdjg`) is skipped: the others are what you compare with.
+export const fetchLeaders = async (
+  token: string,
+  ownIdjg?: number,
+): Promise<Leader[]> => {
   const user = (await getJson(token, "user"))?.user;
   const groups: any[] = user?.groupes ?? [];
   const original = groups.find((g) => g.id === user.idg);
@@ -102,7 +106,7 @@ export const fetchLeaders = async (token: string): Promise<Leader[]> => {
   try {
     for (const group of new Set([groups[0], groups[groups.length - 1]])) {
       const groupToken = await selectGroup(token, group);
-      leaders.push(...(await fetchRanking(groupToken, group.id)));
+      leaders.push(...(await fetchRanking(groupToken, group.id, ownIdjg)));
     }
   } finally {
     await restoreGroup(token, original);
@@ -149,16 +153,22 @@ const restoreGroup = async (token: string, group: Group) => {
 const fetchRanking = async (
   token: string,
   groupId: number,
+  ownIdjg?: number,
 ): Promise<Leader[]> => {
   const ranking = await getJson(token, `classementgeneral/${groupId}`);
-  const players: any[] = ranking?.joueurs?.slice(0, LEADERS_PER_GROUP) ?? [];
+  const all: any[] = ranking?.joueurs ?? [];
+  // the rank counts you, so the others keep the rank they have in the game
+  const players = all
+    .map((player, i) => ({ player, rank: i + 1 }))
+    .filter(({ player }) => Number(player?.idjg) !== ownIdjg)
+    .slice(0, LEADERS_PER_GROUP);
   if (!players.length) {
     throw new Error(`classementgeneral/${groupId}: no player`);
   }
-  return players.map((player, i) => {
+  return players.map(({ player, rank }) => {
     const idjg = Number(player?.idjg);
     if (!idjg) throw new Error(`classementgeneral/${groupId}: no idjg`);
-    return { groupId, rank: i + 1, idjg };
+    return { groupId, rank, idjg };
   });
 };
 

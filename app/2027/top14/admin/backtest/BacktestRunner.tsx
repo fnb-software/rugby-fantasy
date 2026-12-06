@@ -25,6 +25,7 @@ import {
   getVenueModifier,
 } from '../../team-builder/venueModifier';
 import { MAX_TRIES } from '../../team-builder/projectPlayer';
+import { getMarginGap, getResultMargins, moveMargins } from './marginWhatIf';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { MyTeams } from '../../myTeam';
 import Explanation from './Explanation';
@@ -32,17 +33,29 @@ import TableScroll from './TableScroll';
 import ExperimentRunner from './ExperimentRunner';
 import { format, percent, solveAndScore } from './teamScore';
 
-type Method = 'current' | 'shirt' | 'venue' | 'thin' | 'all';
+type Method =
+  | 'current'
+  | 'shirt'
+  | 'venue'
+  | 'thin'
+  | 'all'
+  | 'half'
+  | 'perfect';
 
+// The adjusted methods are still predicted (the picks section compares them) but
+// only these are solved
 const METHODS: { method: Method; label: string }[] = [
   { method: 'current', label: 'Plain' },
-  { method: 'venue', label: 'Plain + home' },
-  { method: 'thin', label: 'Plain + thin' },
-  { method: 'shirt', label: 'Plain + shirt' },
   // what the team builder does by default: home, thin and at most one try a
   // match, no shirt
   { method: 'all', label: 'Team builder' },
+  // hindsight: the builder with margins moved toward the real results, to see
+  // what better margins would be worth
+  { method: 'half', label: 'Builder, margins half way to the results' },
+  { method: 'perfect', label: 'Builder, real margins' },
 ];
+// How far each what-if moves the bookmakers' margins
+const MARGIN_SHARE: Partial<Record<Method, number>> = { half: 0.5, perfect: 1 };
 type TeamScores = {
   round: number;
   teams: Partial<Record<Method, number>>;
@@ -137,26 +150,36 @@ const BacktestRunner = ({
           venue: venueAdjustment,
           thin: undefined,
           all: venueAdjustment,
+          half: venueAdjustment,
+          perfect: venueAdjustment,
         };
-        const maxTries = (method: Method) =>
-          method === 'all' ? MAX_TRIES : undefined;
-        const predict = (method: Method): Prediction[] | null =>
-          margins
+        const results = getResultMargins(matches);
+        // the margins a method predicts with; none for a what-if without results
+        const marginsOf = (method: Method): Margins | null => {
+          const share = MARGIN_SHARE[method];
+          if (share === undefined) return margins ?? null;
+          return margins && results ? moveMargins(margins, results, share) : null;
+        };
+        // the builder's settings: its try cap and thin records
+        const likeBuilder = (method: Method) =>
+          method === 'all' || method === 'half' || method === 'perfect';
+        const predict = (method: Method): Prediction[] | null => {
+          const used = marginsOf(method);
+          return used
             ? predictRound({
                 players,
                 matches,
                 round,
-                margins,
-                maxTries: maxTries(method),
+                margins: used,
+                maxTries: likeBuilder(method) ? MAX_TRIES : undefined,
                 blend:
-                  method === 'thin' || method === 'all'
+                  method === 'thin' || likeBuilder(method)
                     ? {
-                        typical:
-                          method === 'all'
-                            ? getTypicalScores(players, round, {
-                                maxTries: MAX_TRIES,
-                              })
-                            : typical,
+                        typical: likeBuilder(method)
+                          ? getTypicalScores(players, round, {
+                              maxTries: MAX_TRIES,
+                            })
+                          : typical,
                         weight: THIN_WEIGHT,
                         maxCount: THIN_MAX_COUNT,
                       }
@@ -164,6 +187,14 @@ const BacktestRunner = ({
                 starterAdjustment: adjustments[method],
               })
             : null;
+        };
+        // average gap of each what-if to the bookmakers, in points a match
+        const marginGap = (method: Method) => {
+          const used = marginsOf(method);
+          return used && margins
+            ? getMarginGap(matches, used, margins)
+            : undefined;
+        };
         return {
           round,
           // results don't depend on margins, so none are needed here
@@ -173,6 +204,11 @@ const BacktestRunner = ({
           venue: predict('venue'),
           thin: predict('thin'),
           all: predict('all'),
+          half: predict('half'),
+          perfect: predict('perfect'),
+          gaps: { half: marginGap('half'), perfect: marginGap('perfect') } as Partial<
+            Record<Method, number>
+          >,
         };
       }),
     [players, fixtures, clubMargins, shirtStarts],
@@ -253,6 +289,15 @@ const BacktestRunner = ({
     (s) =>
       s.best && filled.every(({ method }) => s.teams[method] !== undefined),
   );
+  // what each method's margins differ from the bookmakers' over those rounds
+  const marginGap = (method: Method) => {
+    const gaps = comparable.flatMap((s) => {
+      const gap = tested.find((t) => t.round === s.round)?.gaps[method];
+      return gap === undefined ? [] : [gap];
+    });
+    if (MARGIN_SHARE[method] === undefined) return '';
+    return gaps.length ? mean(gaps)!.toFixed(1) : '';
+  };
   const averageShare = (points: (s: TeamScores) => number | undefined) =>
     percent(
       mean(
@@ -347,6 +392,8 @@ const BacktestRunner = ({
             '"Best possible" knows the results, so no method can reach it. "Your team" is what you scored in the game.',
             'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',
             'Where one match of a round has no bookmaker odds, it takes the usual home margin.',
+            '"Margins half way" and "Real margins" use the results, so they are what better margins would be worth, not a method you can use. Their rows show how far their margins are from the bookmakers (average points a match). The gap of the real margins is the bookmakers own error.',
+            'A round with an unplayed match has no real margin and is left out of the average.',
             'A few points of share over a handful of rounds is noise. Recheck the adjustments after 4 or 5 more rounds.',
           ]}
         />
@@ -433,6 +480,15 @@ const BacktestRunner = ({
                   <td>{averageShare((s) => leaders[String(s.round)])}</td>
                   <td>{averageShare((s) => league[String(s.round)])}</td>
                 </tr>
+                <tr>
+                  <td className="text-left">
+                    Margin gap to bookmakers (points a match)
+                  </td>
+                  {METHODS.map(({ method }) => (
+                    <td key={method}>{marginGap(method)}</td>
+                  ))}
+                  <td colSpan={4}></td>
+                </tr>
               </tbody>
             </table>
           </TableScroll>
@@ -452,10 +508,7 @@ const BacktestRunner = ({
         league={league}
         shirtStarts={shirtStarts}
         proven={Object.fromEntries(
-          tested.map((t) => [
-            t.round,
-            { current: t.current, venue: t.venue, thin: t.thin, shirt: t.shirt },
-          ]),
+          tested.map((t) => [t.round, { current: t.current }]),
         )}
       />
     </div>

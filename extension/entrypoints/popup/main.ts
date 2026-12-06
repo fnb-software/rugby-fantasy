@@ -299,10 +299,11 @@ const fetchTopPicks = async (
   token: string,
   currentRound: number,
   stored: StoredRounds,
+  ownIdjg: number,
 ) => {
   try {
     const top = [];
-    for (const leader of await fetchLeaders(token)) {
+    for (const leader of await fetchLeaders(token, ownIdjg)) {
       const have = stored.top[leader.idjg] ?? [];
       const { sheets } = await fetchSheets(
         token,
@@ -363,7 +364,7 @@ const savePicks = async () => {
     );
     if (!Object.keys(sheets).length && !inApp.own.length)
       throw new Error('No team found for any round.');
-    const { top, error } = await fetchTopPicks(token, currentRound, inApp);
+    const { top, error } = await fetchTopPicks(token, currentRound, inApp, idjg);
 
     const res = await fetch(`${APP_URL}/api/my-teams`, {
       method: 'POST',
