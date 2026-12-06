@@ -329,7 +329,7 @@ const ExperimentRunner = ({
       <Explanation
         why="A steadier test than team scores: one different pick can swing a round by 50 points, but every player's prediction counts here. It shows whether an idea predicts individual players better, whatever team the solver then picks."
         read={[
-          'The first four columns are the full backtest’s methods, to compare the experiments with. Each cell is "error · correlation", by round and overall. Each prediction is the expected points of a player in the role he played that round (individual and team points), against the points the game gave him. Rounds start at "From round" above.',
+          'The first four columns are the full backtest’s methods, to compare the experiments with. Each cell is "error · correlation", by round and overall; the lowest error and the highest correlation of each row are highlighted in green. Each prediction is the expected points of a player in the role he played that round (individual and team points), against the points the game gave him. Rounds start at "From round" above.',
           '"Error" is the average gap in points: lower is better. "Correlation" is how well the predictions order players the way the results did: higher is better, and it is what picking cares about, since only the ranking matters.',
           '"Top 30 starters" and "Top 15 bench players" are the reference\'s best predictions of each round, the players picks come from. Every column is measured on the same players.',
           'Differences in the second decimal of the correlation, or a point of error, are noise.',
@@ -357,14 +357,6 @@ const ExperimentRunner = ({
             </thead>
             <tbody>
               {GROUPS.flatMap((group) => {
-                const cell = (key: string, pairs: Pair[]) => {
-                  const a = getAccuracy(pairs);
-                  return a
-                    ? `${a.meanAbsError.toFixed(1)} · ${
-                        a.correlation?.toFixed(2) ?? '-'
-                      }`
-                    : '-';
-                };
                 const id = (key: string) => `${group.key}:${key}`;
                 return [
                   <tr key={group.key} className="font-bold">
@@ -377,11 +369,11 @@ const ExperimentRunner = ({
                     .map((round) => (
                       <tr key={`${group.key}:${round}`}>
                         <td className="text-left">Round {round}</td>
-                        {ACCURACY_COLUMNS.map(({ key }) => (
-                          <td key={key}>
-                            {cell(key, accuracy[round][id(key)])}
-                          </td>
-                        ))}
+                        <AccuracyCells
+                          pairs={ACCURACY_COLUMNS.map(
+                            ({ key }) => accuracy[round][id(key)],
+                          )}
+                        />
                       </tr>
                     )),
                   <tr key={`${group.key}:all`} className="font-bold">
@@ -394,16 +386,13 @@ const ExperimentRunner = ({
                       }
                       )
                     </td>
-                    {ACCURACY_COLUMNS.map(({ key }) => (
-                      <td key={key}>
-                        {cell(
-                          key,
-                          rounds.flatMap(
-                            (round) => accuracy[round]?.[id(key)] ?? [],
-                          ),
-                        )}
-                      </td>
-                    ))}
+                    <AccuracyCells
+                      pairs={ACCURACY_COLUMNS.map(({ key }) =>
+                        rounds.flatMap(
+                          (round) => accuracy[round]?.[id(key)] ?? [],
+                        ),
+                      )}
+                    />
                   </tr>,
                 ];
               })}
@@ -445,6 +434,61 @@ const ExperimentRunner = ({
   );
 };
 
+// One cell per column, "error · correlation". In each row the lowest error and
+// the highest correlation are highlighted, as shown (ties included), unless every
+// column shows the same.
+const AccuracyCells = ({ pairs }: { pairs: Pair[][] }) => {
+  const accuracies = pairs.map(getAccuracy);
+  const errors = accuracies.map((a) =>
+    a ? a.meanAbsError.toFixed(1) : undefined,
+  );
+  const correlations = accuracies.map((a) =>
+    a?.correlation == null ? undefined : a.correlation.toFixed(2),
+  );
+  const best = (shown: (string | undefined)[], better: 'low' | 'high') => {
+    const values = shown.flatMap((s) => (s === undefined ? [] : [parseFloat(s)]));
+    if (new Set(values).size < 2) return undefined;
+    return better === 'low' ? Math.min(...values) : Math.max(...values);
+  };
+  const lowestError = best(errors, 'low');
+  const highestCorrelation = best(correlations, 'high');
+  const highlight = 'rounded bg-emerald-100 px-1 font-semibold text-emerald-900';
+  return (
+    <>
+      {accuracies.map((a, i) => (
+        <td key={i}>
+          {a ? (
+            <>
+              <span
+                className={
+                  errors[i] !== undefined && parseFloat(errors[i]!) === lowestError
+                    ? highlight
+                    : undefined
+                }
+              >
+                {errors[i]}
+              </span>
+              {' · '}
+              <span
+                className={
+                  correlations[i] !== undefined &&
+                  parseFloat(correlations[i]!) === highestCorrelation
+                    ? highlight
+                    : undefined
+                }
+              >
+                {correlations[i] ?? '-'}
+              </span>
+            </>
+          ) : (
+            '-'
+          )}
+        </td>
+      ))}
+    </>
+  );
+};
+
 // Rows of "error · correlation" per group, all rounds together
 const PooledTable = ({
   groups,
@@ -478,18 +522,9 @@ const PooledTable = ({
               <td className="text-left">
                 {group.label} ({pooled(REFERENCE.key).length})
               </td>
-              {ACCURACY_COLUMNS.map(({ key }) => {
-                const a = getAccuracy(pooled(key));
-                return (
-                  <td key={key}>
-                    {a
-                      ? `${a.meanAbsError.toFixed(1)} · ${
-                          a.correlation?.toFixed(2) ?? '-'
-                        }`
-                      : '-'}
-                  </td>
-                );
-              })}
+              <AccuracyCells
+                pairs={ACCURACY_COLUMNS.map(({ key }) => pooled(key))}
+              />
             </tr>
           );
         })}
