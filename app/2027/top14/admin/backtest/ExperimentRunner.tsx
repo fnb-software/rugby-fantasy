@@ -6,11 +6,14 @@ import {
   mean,
   predictRound,
   withHindsight,
+  type Prediction,
   type Margins,
   type Match,
 } from './backtest';
 import { getVenueModel, getVenueModifier } from '../../team-builder/venueModifier';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
+import type { Fade } from '../../team-builder/projectPlayer';
+import { getAccuracy, getPairs, type Group, type Pair } from './accuracy';
 import Explanation from './Explanation';
 import TableScroll from './TableScroll';
 import { format, percent, solveAndScore } from './teamScore';
@@ -18,16 +21,49 @@ import { format, percent, solveAndScore } from './teamScore';
 // New ideas are tried here against the settled strategy, so the proven backtest
 // above doesn't need to run each time. Once an idea has proved itself, move it to
 // the team builder's defaults and drop it from this list.
-type Variant = { key: string; label: string; maxTries?: number; fade?: number };
+type Variant = { key: string; label: string; maxTries?: number; fade?: Fade };
+
+// The latest three results weigh almost the same, then each older one halves:
+// 1, .98, .95, .48, .24, .12 (the sixth back counts a ninth of the latest)
+const PLATEAU_FADE: Fade = (ago) =>
+  ago < 3 ? 1 - 0.025 * ago : 0.95 * 0.5 ** (ago - 2);
 
 const REFERENCE: Variant = { key: 'reference', label: 'Team builder' };
 const EXPERIMENTS: Variant[] = [
   { key: 'tries1', label: 'Max 1 try a match', maxTries: 1 },
   { key: 'fade90', label: 'Fade 0.9', fade: 0.9 },
-  { key: 'fade80', label: 'Fade 0.8', fade: 0.8 },
+  { key: 'plateau', label: 'Fade: last 3 flat, then halving', fade: PLATEAU_FADE },
   { key: 'both', label: 'Max 1 try + fade 0.9', maxTries: 1, fade: 0.9 },
+  {
+    key: 'triesPlateau',
+    label: 'Max 1 try + plateau fade',
+    maxTries: 1,
+    fade: PLATEAU_FADE,
+  },
+];
+
+// Whose predictions are compared with what they really scored. The players are
+// the reference's best, the ones the picks come from.
+const GROUPS: Group[] = [
+  { key: 'starters', label: 'All starters', role: 'starter' },
+  { key: 'topStarters', label: 'Top 30 starters', role: 'starter', top: 30 },
+  { key: 'topBench', label: 'Top 15 bench players', role: 'sub', top: 15 },
 ];
 const VARIANTS = [REFERENCE, ...EXPERIMENTS];
+
+// The full backtest's methods, predicted there, shown beside the experiments in
+// the accuracy table
+const PROVEN: { key: string; label: string }[] = [
+  { key: 'current', label: 'Plain' },
+  { key: 'venue', label: 'Plain + home' },
+  { key: 'thin', label: 'Plain + thin' },
+  { key: 'shirt', label: 'Plain + shirt' },
+];
+export type ProvenPredictions = Record<
+  number,
+  Record<string, Prediction[] | null>
+>;
+const ACCURACY_COLUMNS = [...PROVEN, ...VARIANTS];
 
 type Result = {
   round: number;
@@ -40,15 +76,20 @@ const ExperimentRunner = ({
   players,
   fixtures,
   clubMargins,
+  proven,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
   // bookmaker margins by club, per round (rounds without odds are missing)
   clubMargins: Record<string, Margins>;
+  // the full backtest's predictions per round, by method
+  proven: ProvenPredictions;
 }) => {
-  const [fromRound, setFromRound] = useState(2);
+  const [fromRound, setFromRound] = useState(4);
   const [results, setResults] = useState<Result[]>([]);
   const [running, setRunning] = useState(false);
+  const [accuracy, setAccuracy] = useState<Record<number, Record<string, Pair[]>>>();
+  const [measuring, setMeasuring] = useState(false);
 
   const rounds = getTestableRounds(players).filter(
     (round) => round >= fromRound && clubMargins[String(round)],
@@ -65,24 +106,19 @@ const ExperimentRunner = ({
         const venueModel = getVenueModel(players, fixtures, round);
         const everyone = predictRound({ players, matches, round, margins: {} });
         result.best = await solveAndScore(withHindsight(everyone), everyone);
-        for (const { key, maxTries, fade } of VARIANTS) {
-          // same settings as the team builder: home and thin records
-          const predictions = predictRound({
+        for (const variant of VARIANTS) {
+          const predictions = predictVariant({
             players,
             matches,
             round,
             margins,
-            maxTries,
-            fade,
-            blend: {
-              typical: getTypicalScores(players, round, { maxTries }),
-              weight: THIN_WEIGHT,
-              maxCount: THIN_MAX_COUNT,
-            },
-            starterAdjustment: (p, _minutes, fixture) =>
-              getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
+            venueModel,
+            variant,
           });
-          result.scores[key] = await solveAndScore(predictions, predictions);
+          result.scores[variant.key] = await solveAndScore(
+            predictions,
+            predictions,
+          );
         }
       } catch (e) {
         console.error(`Experiment on round ${round} failed`, e);
@@ -91,6 +127,44 @@ const ExperimentRunner = ({
       setResults((previous) => [...previous, result]);
     }
     setRunning(false);
+  };
+
+  // No solving: how far each variant's predictions are from the real points
+  const measure = async () => {
+    setMeasuring(true);
+    setAccuracy(undefined);
+    const pairs: Record<number, Record<string, Pair[]>> = {};
+    for (const round of rounds) {
+      const matches = fixtures[round] ?? [];
+      const margins = clubMargins[String(round)];
+      const venueModel = getVenueModel(players, fixtures, round);
+      const byVariant: Record<string, Prediction[]> = Object.fromEntries(
+        VARIANTS.map((variant) => [
+          variant.key,
+          predictVariant({ players, matches, round, margins, venueModel, variant }),
+        ]),
+      );
+      for (const { key } of PROVEN) {
+        const predictions = proven[round]?.[key];
+        if (predictions) byVariant[key] = predictions;
+      }
+      pairs[round] = Object.fromEntries(
+        GROUPS.flatMap((group) =>
+          ACCURACY_COLUMNS.filter(({ key }) => byVariant[key]).map(({ key }) => [
+            `${group.key}:${key}`,
+            getPairs({
+              reference: byVariant[REFERENCE.key],
+              variant: byVariant[key],
+              group,
+            }),
+          ]),
+        ),
+      );
+      // lets the page breathe between rounds
+      await new Promise((resolve) => setTimeout(resolve));
+    }
+    setAccuracy(pairs);
+    setMeasuring(false);
   };
 
   const complete = results.filter(
@@ -115,7 +189,8 @@ const ExperimentRunner = ({
         read={[
           '"Team builder" is the reference, the same column as in the full backtest above. Each other column changes one thing about the individual points projected.',
           '"Max 1 try a match" counts no more than one try per match when averaging a player\'s points. Team points and the game\'s real scores are untouched.',
-          '"Fade" weights each earlier appearance in a role by that factor per appearance since: with 0.9 the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
+          '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
+          '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
           '"Gain" is the average points per round against the reference, and "Rounds won" how many rounds beat it. A gain that comes from one round, or flips sign, is luck.',
           'Nothing here changes the team builder or the round solver. An idea that proves itself still has to be switched on there.',
         ]}
@@ -131,7 +206,7 @@ const ExperimentRunner = ({
         />
       </label>
       <p className="max-w-2xl text-gray-600">
-        Each round needs {VARIANTS.length + 1} solves.
+        Each round needs {VARIANTS.length + 1} solves; the accuracy check below solves nothing.
       </p>
       <button
         onClick={run}
@@ -201,8 +276,128 @@ const ExperimentRunner = ({
           </table>
         </TableScroll>
       )}
+
+      <h3 className="font-bold mt-4">Prediction accuracy</h3>
+      <Explanation
+        why="A steadier test than team scores: one different pick can swing a round by 50 points, but every player's prediction counts here. It shows whether an idea predicts individual players better, whatever team the solver then picks."
+        read={[
+          'The first four columns are the full backtest’s methods, to see what the experiments are compared with. Each cell is "error · correlation", by round and overall. Each prediction is the expected points of a player in the role he played that round (individual and team points), against the points the game gave him. Rounds start at "From round" above.',
+          '"Error" is the average gap in points: lower is better. "Correlation" is how well the predictions order players the way the results did: higher is better, and it is what picking cares about, since only the ranking matters.',
+          '"Top 30 starters" and "Top 15 bench players" are the reference\'s best predictions of each round, the players picks come from. Every column is measured on the same players.',
+          'Differences in the second decimal of the correlation, or a point of error, are noise.',
+        ]}
+      />
+      <button
+        onClick={measure}
+        disabled={measuring || rounds.length === 0}
+        className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
+      >
+        {measuring ? 'Measuring…' : 'Measure accuracy'}
+      </button>
+      {accuracy && (
+        <TableScroll>
+          <table className="text-right">
+            <thead>
+              <tr>
+                <th className="text-left">Players</th>
+                {ACCURACY_COLUMNS.map(({ key, label }) => (
+                  <th key={key} className="pl-4">
+                    {label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {GROUPS.flatMap((group) => {
+                const cell = (key: string, pairs: Pair[]) => {
+                  const a = getAccuracy(pairs);
+                  return a
+                    ? `${a.meanAbsError.toFixed(1)} · ${
+                        a.correlation?.toFixed(2) ?? '-'
+                      }`
+                    : '-';
+                };
+                const id = (key: string) => `${group.key}:${key}`;
+                return [
+                  <tr key={group.key} className="font-bold">
+                    <td className="text-left pt-2" colSpan={ACCURACY_COLUMNS.length + 1}>
+                      {group.label}
+                    </td>
+                  </tr>,
+                  ...rounds
+                    .filter((round) => accuracy[round])
+                    .map((round) => (
+                      <tr key={`${group.key}:${round}`}>
+                        <td className="text-left">Round {round}</td>
+                        {ACCURACY_COLUMNS.map(({ key }) => (
+                          <td key={key}>
+                            {cell(key, accuracy[round][id(key)])}
+                          </td>
+                        ))}
+                      </tr>
+                    )),
+                  <tr key={`${group.key}:all`} className="font-bold">
+                    <td className="text-left">
+                      Overall (
+                      {
+                        rounds.flatMap(
+                          (round) => accuracy[round]?.[id(REFERENCE.key)] ?? [],
+                        ).length
+                      }
+                      )
+                    </td>
+                    {ACCURACY_COLUMNS.map(({ key }) => (
+                      <td key={key}>
+                        {cell(
+                          key,
+                          rounds.flatMap(
+                            (round) => accuracy[round]?.[id(key)] ?? [],
+                          ),
+                        )}
+                      </td>
+                    ))}
+                  </tr>,
+                ];
+              })}
+            </tbody>
+          </table>
+        </TableScroll>
+      )}
     </section>
   );
 };
+
+// Same settings as the team builder (bookmaker margins, home adjustment, thin
+// records) plus the variant's change
+const predictVariant = ({
+  players,
+  matches,
+  round,
+  margins,
+  venueModel,
+  variant: { maxTries, fade },
+}: {
+  players: any[];
+  matches: Match[];
+  round: number;
+  margins: Margins;
+  venueModel: ReturnType<typeof getVenueModel>;
+  variant: Variant;
+}): Prediction[] =>
+  predictRound({
+    players,
+    matches,
+    round,
+    margins,
+    maxTries,
+    fade,
+    blend: {
+      typical: getTypicalScores(players, round, { maxTries }),
+      weight: THIN_WEIGHT,
+      maxCount: THIN_MAX_COUNT,
+    },
+    starterAdjustment: (p, _minutes, fixture) =>
+      getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
+  });
 
 export default ExperimentRunner;

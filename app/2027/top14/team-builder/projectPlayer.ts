@@ -25,9 +25,10 @@ export const projectPlayer = ({
   maxRound?: number;
   // experiments, off by default: count at most this many tries per match, and
   // weight each earlier appearance of a role by `fade` per appearance since
-  // (1 = no fading). Team points are not affected.
+  // (1 = no fading), or by a function of how many appearances ago it was (0 = the
+  // latest). Team points are not affected.
   maxTries?: number;
-  fade?: number;
+  fade?: Fade;
 }) => {
   const rounds = player.stats.detail.filter(
     (round) => maxRound === undefined || round.numero <= maxRound,
@@ -71,11 +72,13 @@ export const projectPlayer = ({
 
 // --- helpers ---
 
+export type Fade = number | ((appearancesAgo: number) => number);
+
 const averageAppearances = (
   rounds: any[],
   getRoundOnlyPoints: (round: any) => number,
   defaultMinutes: number,
-  fade?: number,
+  fade?: Fade,
 ) => {
   const count = rounds.length;
   let points = 0;
@@ -99,17 +102,19 @@ const averageAppearances = (
   };
 };
 
-// The latest appearance weighs 1, the one before `fade`, then `fade` squared...
+// With a number: the latest appearance weighs 1, the one before `fade`, then
+// `fade` squared...
 const getFadedAverage = (
   rounds: any[],
   getRoundOnlyPoints: (round: any) => number,
-  fade: number,
+  fade: Fade,
 ) => {
   const ordered = [...rounds].sort((a, b) => a.numero - b.numero);
   let weighted = 0;
   let weights = 0;
   ordered.forEach((round, i) => {
-    const weight = fade ** (ordered.length - 1 - i);
+    const ago = ordered.length - 1 - i;
+    const weight = typeof fade === 'number' ? fade ** ago : fade(ago);
     weighted += weight * getRoundOnlyPoints(round);
     weights += weight;
   });

@@ -112,5 +112,11 @@ describe("projectPlayer experiments", () => {
       ) < 1e-9,
     );
   });
-});
 
+  it("takes a weight per appearance ago", () => {
+    const detail = [makeRound(1, 10), makeRound(2, 20), makeRound(3, 40)];
+    // the latest two count fully, the oldest not at all
+    const faded = project(detail, { fade: (ago: number) => (ago < 2 ? 1 : 0) });
+    assert.equal(faded.starterPlayerAverage, 30);
+  });
+});

@@ -1,0 +1,82 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { getAccuracy, getPairs, type Group } from './accuracy';
+
+const makePrediction = (id: number, overrides: any = {}) => ({
+  id,
+  isTeamsheetStarter: true,
+  isTeamsheetSub: false,
+  expectedStarterPoints: 10,
+  expectedSubPoints: 0,
+  actual: 10,
+  ...overrides,
+});
+
+const starters: Group = { key: 's', label: 'Starters', role: 'starter' };
+
+describe('getAccuracy', () => {
+  it('averages the absolute error', () => {
+    const accuracy = getAccuracy([
+      { predicted: 10, actual: 14 },
+      { predicted: 20, actual: 17 },
+    ]);
+    assert.equal(accuracy?.meanAbsError, 3.5);
+  });
+
+  it('correlates predictions with results', () => {
+    const pairs = [1, 2, 3].map((x) => ({ predicted: x, actual: 2 * x + 1 }));
+    assert.ok(Math.abs(getAccuracy(pairs)!.correlation! - 1) < 1e-9);
+  });
+
+  it('has no correlation when every prediction is equal', () => {
+    const pairs = [1, 2, 3].map((x) => ({ predicted: 5, actual: x }));
+    assert.equal(getAccuracy(pairs)!.correlation, null);
+  });
+
+  it('gives nothing without pairs', () => {
+    assert.equal(getAccuracy([]), null);
+  });
+});
+
+describe('getPairs', () => {
+  const reference: any[] = [
+    makePrediction(1, { expectedStarterPoints: 30 }),
+    makePrediction(2, { expectedStarterPoints: 20 }),
+    makePrediction(3, { expectedStarterPoints: 10 }),
+    makePrediction(4, { isTeamsheetStarter: false, isTeamsheetSub: true }),
+  ];
+
+  it('keeps the best of the reference, measured on the variant', () => {
+    const variant: any[] = [
+      makePrediction(1, { expectedStarterPoints: 5, actual: 8 }),
+      makePrediction(2, { expectedStarterPoints: 40, actual: 9 }),
+      makePrediction(3, { expectedStarterPoints: 50, actual: 9 }),
+    ];
+    assert.deepEqual(
+      getPairs({ reference, variant, group: { ...starters, top: 2 } }),
+      [
+        { predicted: 5, actual: 8 },
+        { predicted: 40, actual: 9 },
+      ],
+    );
+  });
+
+  it('measures benched players on their bench prediction', () => {
+    const variant: any[] = [
+      makePrediction(4, {
+        isTeamsheetStarter: false,
+        isTeamsheetSub: true,
+        expectedSubPoints: 7,
+        actual: 12,
+      }),
+    ];
+    assert.deepEqual(
+      getPairs({
+        reference,
+        variant,
+        group: { key: 'b', label: 'Bench', role: 'sub' },
+      }),
+      [{ predicted: 7, actual: 12 }],
+    );
+  });
+});
