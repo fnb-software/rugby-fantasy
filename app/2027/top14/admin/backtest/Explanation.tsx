@@ -4,12 +4,14 @@ const Explanation = ({ why, read }: { why: string; read: string[] }) => (
     <p>
       <span className="font-semibold">Why it is here:</span> {why}
     </p>
-    <p className="font-semibold">How to read it:</p>
-    <ul className="list-disc pl-5">
-      {read.map((line) => (
-        <li key={line}>{line}</li>
-      ))}
-    </ul>
+    <details>
+      <summary className="cursor-pointer font-semibold">How to read it</summary>
+      <ul className="list-disc pl-5 pt-1">
+        {read.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </details>
   </div>
 );
 

@@ -121,3 +121,23 @@ export const getCorrelationGap = (
   return { difference: base[0] - base[1], low: at(0.025), high: at(0.975) };
 };
 
+// A round's predictions replaced by their rank, from 0 (lowest) to 1, ties
+// sharing theirs: what an order without points, like the checklist's, can be
+// measured by
+export const getRankPairs = (pairs: Pair[]): Pair[] => {
+  const sorted = pairs.map((p) => p.predicted).sort((a, b) => a - b);
+  const last = Math.max(sorted.length - 1, 1);
+  return pairs.map(({ predicted, actual }) => ({
+    predicted:
+      (sorted.indexOf(predicted) + sorted.lastIndexOf(predicted)) / 2 / last,
+    actual,
+  }));
+};
+
+// Average real points of the `n` a round's predictions put first
+export const getTopActual = (pairs: Pair[], n: number): number | null => {
+  const top = [...pairs].sort((a, b) => b.predicted - a.predicted).slice(0, n);
+  return top.length
+    ? top.reduce((sum, p) => sum + p.actual, 0) / top.length
+    : null;
+};

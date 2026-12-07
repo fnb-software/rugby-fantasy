@@ -126,6 +126,34 @@ export const getBenchChecks = ({
   );
 };
 
+// The checklist's order as bench scores, higher first, so it can be measured
+// like the other methods. The numbers are places, not points. Players without
+// checks are left out.
+export const getChecklistOrder = (
+  current: Prediction[],
+  checks: Map<number, SupersubCheck[]>,
+): Prediction[] => {
+  const rows = current.flatMap((prediction) => {
+    const playerChecks = prediction.isTeamsheetSub
+      ? checks.get(prediction.id)
+      : undefined;
+    return playerChecks
+      ? [
+          {
+            prediction,
+            current: prediction.expectedSubPoints,
+            checks: playerChecks,
+          },
+        ]
+      : [];
+  });
+  const ordered = orderSupersubs(rows, 'checklist', rows.length);
+  return ordered.map(({ prediction }, i) => ({
+    ...prediction,
+    expectedSubPoints: ordered.length - i,
+  }));
+};
+
 // What a captain or supersub choice was worth, with the game's weights
 export const getPickPoints = (p: Prediction, role: PickRole): number =>
   role === 'captain'

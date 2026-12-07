@@ -32,7 +32,7 @@ import type { MyTeams } from '../../myTeam';
 import { getPointsWithoutSupersub } from '../../myTeam';
 import type { LeaderTeamList } from '../../myTeam';
 import Explanation from './Explanation';
-import TableScroll from './TableScroll';
+import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 import ExperimentRunner from './ExperimentRunner';
 import { format, percent, solveAndScore } from './teamScore';
 import { toClubMargins } from '../../team-builder/builderPrediction';
@@ -448,7 +448,12 @@ const BacktestRunner = ({
           ]),
         )}
       />
-      <BenchAccuracy tested={tested} />
+      <BenchAccuracy
+        tested={tested}
+        players={players}
+        fixtures={fixtures}
+        margins={clubMargins}
+      />
 
       <section className="flex flex-col gap-2 items-start">
         <h2 className="font-bold">Solver team score (proven methods)</h2>
@@ -507,11 +512,14 @@ const BacktestRunner = ({
                 <tr>
                   <th className="text-left">Round</th>
                   {METHODS.map(({ method, label }) => (
-                    <th key={method} className="pl-4">
+                    <th
+                      key={method}
+                      className={method === 'all' ? REFERENCE_COLUMN : undefined}
+                    >
                       {label}
                     </th>
                   ))}
-                  <th className="pl-4">Best possible</th>
+                  <th className={COLUMN_GROUP}>Best possible</th>
                   <th className="pl-4">Your team</th>
                   <th className="pl-4">Leaders (average)</th>
                   <th className="pl-4">League best</th>
@@ -524,9 +532,14 @@ const BacktestRunner = ({
                       {s.round} {s.error}
                     </td>
                     {METHODS.map(({ method }) => (
-                      <td key={method}>{format(s.teams[method])}</td>
+                      <td
+                        key={method}
+                        className={method === 'all' ? REFERENCE_COLUMN : undefined}
+                      >
+                        {format(s.teams[method])}
+                      </td>
                     ))}
-                    <td>{format(s.best)}</td>
+                    <td className={COLUMN_GROUP}>{format(s.best)}</td>
                     <td>{format(yourPoints(s.round))}</td>
                     <td>{format(leaders[String(s.round)])}</td>
                     <td>{format(league[String(s.round)])}</td>
@@ -537,11 +550,14 @@ const BacktestRunner = ({
                     Average share of best ({comparable.length} rounds)
                   </td>
                   {METHODS.map(({ method }) => (
-                    <td key={method}>
+                    <td
+                      key={method}
+                      className={method === 'all' ? REFERENCE_COLUMN : undefined}
+                    >
                       {averageShare((s) => s.teams[method])}
                     </td>
                   ))}
-                  <td></td>
+                  <td className={COLUMN_GROUP}></td>
                   <td>
                     {averageShare((s) => yourPoints(s.round))}
                   </td>

@@ -1,3 +1,4 @@
+import { getChecklistOrder } from './picks';
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { comparePicks,
@@ -115,5 +116,28 @@ describe('getBestChosenPick', () => {
 
   it('is empty without a team', () => {
     assert.equal(getBestChosenPick(predictions, [], 'supersub'), null);
+  });
+});
+
+describe('getChecklistOrder', () => {
+  const player = (id: number, points: number) =>
+    ({ id, isTeamsheetSub: true, expectedSubPoints: points }) as any;
+  const check = (status: string) => [{ key: 'home', status }] as any;
+  const order = getChecklistOrder(
+    [player(1, 40), player(2, 10), player(3, 99)],
+    new Map([
+      [1, check('fail')],
+      [2, check('pass')],
+    ]),
+  );
+
+  it('puts more checks above more expected points', () => {
+    assert.deepEqual(
+      order.map((p) => [p.id, p.expectedSubPoints]),
+      [
+        [2, 2],
+        [1, 1],
+      ],
+    );
   });
 });

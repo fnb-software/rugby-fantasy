@@ -63,15 +63,22 @@ export const GapCell = ({ gap }: { gap: Gap | null }) => {
     <td
       className={
         gap && gap.low > 0
-          ? 'bg-emerald-100 text-emerald-900'
+          ? '!bg-emerald-100 text-emerald-900'
           : gap && gap.high < 0
-          ? 'bg-red-100 text-red-900'
+          ? '!bg-red-100 text-red-900'
           : undefined
       }
     >
-      {gap
-        ? `${sign(gap.difference)} [${sign(gap.low)}, ${sign(gap.high)}]`
-        : '-'}
+      {gap ? (
+        <>
+          <span className="block">{sign(gap.difference)}</span>{' '}
+          <span className="block text-xs opacity-60">
+            [{sign(gap.low)}, {sign(gap.high)}]
+          </span>
+        </>
+      ) : (
+        '-'
+      )}
     </td>
   );
 };

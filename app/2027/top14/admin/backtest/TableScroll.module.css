@@ -1,0 +1,81 @@
+/* One look for every table of the backtest page */
+
+.frame {
+  width: fit-content;
+  max-width: 100%;
+  overflow-x: auto;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.frame table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.frame th,
+.frame td {
+  padding: 0.375rem 0.75rem;
+  white-space: nowrap;
+  background: #fff;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.frame thead th {
+  vertical-align: bottom;
+  white-space: normal;
+  min-width: 5.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #475569;
+  background: #f1f5f9;
+  border-bottom: 1px solid #cbd5e1;
+}
+
+.frame tbody tr:nth-child(even) > * {
+  background: #f8fafc;
+}
+
+/* the first column stays in view while a wide table scrolls sideways */
+.frame tr > :first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  text-align: left;
+  border-right: 1px solid #e2e8f0;
+}
+
+/* averages and headings within a table */
+.frame tbody tr:global(.font-bold) > * {
+  background: #f1f5f9;
+  border-top: 1px solid #cbd5e1;
+}
+
+/* the column the others are compared with */
+.frame .reference {
+  background: #f0f9ff;
+}
+
+.frame thead .reference,
+.frame tbody tr:global(.font-bold) > .reference {
+  background: #e0f2fe;
+}
+
+.frame tbody tr:nth-child(even) > .reference {
+  background: #e8f4fd;
+}
+
+/* starts a new group of columns */
+.frame .group {
+  border-left: 2px solid #cbd5e1;
+}
+
+.frame tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.frame tbody tr:hover > * {
+  background: #fef9c3;
+}

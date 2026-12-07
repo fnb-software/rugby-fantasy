@@ -31,7 +31,7 @@ import {
 import Explanation from './Explanation';
 import { AccuracyCells, GapCell } from './AccuracyCells';
 import { WET_POINTS } from '../../matchHints';
-import TableScroll from './TableScroll';
+import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 import { format, percent, solveAndScore } from './teamScore';
 
 // New ideas are tried here against the settled strategy, so the proven backtest
@@ -323,11 +323,14 @@ const ExperimentRunner = ({
               <tr>
                 <th className="text-left">Round</th>
                 {VARIANTS.map(({ key, label }) => (
-                  <th key={key} className="pl-4">
+                  <th
+                    key={key}
+                    className={key === REFERENCE.key ? REFERENCE_COLUMN : undefined}
+                  >
                     {label}
                   </th>
                 ))}
-                <th className="pl-4">Best possible</th>
+                <th className={COLUMN_GROUP}>Best possible</th>
                 <th className="pl-4">Leaders (average)</th>
                 <th className="pl-4">League best</th>
               </tr>
@@ -339,9 +342,14 @@ const ExperimentRunner = ({
                     {r.round} {r.error}
                   </td>
                   {VARIANTS.map(({ key }) => (
-                    <td key={key}>{format(r.scores[key])}</td>
+                    <td
+                      key={key}
+                      className={key === REFERENCE.key ? REFERENCE_COLUMN : undefined}
+                    >
+                      {format(r.scores[key])}
+                    </td>
                   ))}
-                  <td>{format(r.best)}</td>
+                  <td className={COLUMN_GROUP}>{format(r.best)}</td>
                   <td>{format(leaders[String(r.round)])}</td>
                   <td>{format(league[String(r.round)])}</td>
                 </tr>

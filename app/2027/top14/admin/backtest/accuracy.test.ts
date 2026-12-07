@@ -1,3 +1,4 @@
+import { getRankPairs, getTopActual } from './accuracy';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { getAccuracy, getCorrelationGap, getPairs, type Group } from './accuracy';
@@ -146,5 +147,31 @@ describe('getCorrelationGap', () => {
   it('has no range for a column without correlation', () => {
     const flat = [[{ predicted: 1, actual: 1 }, { predicted: 1, actual: 2 }]];
     assert.equal(getCorrelationGap(flat, flat), null);
+  });
+});
+
+describe('getRankPairs', () => {
+  it('gives ties the same rank', () => {
+    const pairs = [5, 1, 5].map((predicted) => ({ predicted, actual: 0 }));
+    assert.deepEqual(
+      getRankPairs(pairs).map((p) => p.predicted),
+      [0.75, 0, 0.75],
+    );
+  });
+});
+
+describe('getTopActual', () => {
+  const pairs = [
+    { predicted: 1, actual: 100 },
+    { predicted: 3, actual: 10 },
+    { predicted: 2, actual: 20 },
+  ];
+
+  it('averages the real points of those predicted highest', () => {
+    assert.equal(getTopActual(pairs, 2), 15);
+  });
+
+  it('is empty without players', () => {
+    assert.equal(getTopActual([], 5), null);
   });
 });

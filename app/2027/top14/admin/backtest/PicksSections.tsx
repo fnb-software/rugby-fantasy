@@ -20,7 +20,7 @@ import {
 } from './picks';
 import type { LeaderTeamList, MyTeam, MyTeams } from '../../myTeam';
 import Explanation from './Explanation';
-import TableScroll from './TableScroll';
+import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 
 type Column = { key: keyof PickResult; label: string };
 
@@ -236,6 +236,13 @@ export const PicksSections = ({
       }
       return [{ round, result }];
     });
+    // the builder stands out; the real people and the best are set apart
+    const columnClass = (key: string) =>
+      key === 'all'
+        ? REFERENCE_COLUMN
+        : key === 'you' || key === 'best'
+        ? COLUMN_GROUP
+        : undefined;
     // average only rounds where every column has a pick, to compare like with like
     const complete = results.filter(({ result }) =>
       shown.every(({ key }) => result[key]),
@@ -275,7 +282,7 @@ export const PicksSections = ({
                 <tr>
                   <th className="text-left">Round</th>
                   {shown.map(({ key, label }) => (
-                    <th key={key} className="pl-4">
+                    <th key={key} className={columnClass(key)}>
                       {label}
                     </th>
                   ))}
@@ -288,10 +295,19 @@ export const PicksSections = ({
                     {shown.map(({ key }) => {
                       const pick = result[key];
                       return (
-                        <td key={key} className="pl-4">
-                          {pick
-                            ? `${names.get(pick.id) ?? pick.id} ${pick.points.toFixed(0)}`
-                            : '-'}
+                        <td key={key} className={columnClass(key)}>
+                          {pick ? (
+                            <>
+                              <span className="block text-xs text-slate-500">
+                                {names.get(pick.id) ?? pick.id}
+                              </span>{' '}
+                              <span className="block font-medium">
+                                {pick.points.toFixed(0)}
+                              </span>
+                            </>
+                          ) : (
+                            '-'
+                          )}
                         </td>
                       );
                     })}
@@ -302,7 +318,7 @@ export const PicksSections = ({
                     Average ({complete.length} rounds)
                   </td>
                   {shown.map(({ key }) => (
-                    <td key={key} className="pl-4">
+                    <td key={key} className={columnClass(key)}>
                       {mean(
                         complete.map(({ result }) => result[key]!.points),
                       )?.toFixed(1) ?? '-'}
