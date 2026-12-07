@@ -1,4 +1,5 @@
-// Match results sent by the extension, laid over the fixtures of data/rounds.js.
+// Match results and kick-off times sent by the extension, laid over the fixtures
+// of data/rounds.js.
 // The extension sends the game's matches cut down to the fields of GameMatch,
 // and the app does all the reading here, so a fix needs no extension update.
 
@@ -10,14 +11,17 @@ export type GameMatch = {
   but_ext: string | number;
   statut: string;
   live?: boolean;
+  date_match?: string;
 };
 
+// What is stored of a match: its kick-off, and its score once final
 export type Result = {
   clubdom: string;
   clubext: string;
-  but_dom: number;
-  but_ext: number;
-  statut: string;
+  date_match?: string;
+  but_dom?: number;
+  but_ext?: number;
+  statut?: string;
 };
 
 type Fixture = GameMatch & { date_match: string };
@@ -32,6 +36,7 @@ export const trimMatch = ({
   but_ext,
   statut,
   live,
+  date_match,
 }: GameMatch): GameMatch => ({
   clubdom,
   clubext,
@@ -39,11 +44,12 @@ export const trimMatch = ({
   but_ext,
   statut,
   live,
+  date_match,
 });
 
-// The final scores among what was sent for a round. A match still to come or
-// being played is left out. `unknown` counts matches that are not a fixture of
-// the round.
+// The kick-off times and final scores among what was sent for a round. A match
+// still to come or being played has no score. `unknown` counts matches that are
+// not a fixture of the round.
 export const readResults = (
   matches: unknown,
   fixtures: Fixture[],
@@ -55,13 +61,22 @@ export const readResults = (
       unknown++;
       continue;
     }
-    if (!isFinished(match)) continue;
+    const score = isFinished(match) && {
+      but_dom: Number(match.but_dom),
+      but_ext: Number(match.but_ext),
+      statut: match.statut as string,
+    };
+    const date =
+      typeof match.date_match === 'string' &&
+      !Number.isNaN(Date.parse(match.date_match)) && {
+        date_match: match.date_match as string,
+      };
+    if (!score && !date) continue;
     results.push({
       clubdom: match.clubdom,
       clubext: match.clubext,
-      but_dom: Number(match.but_dom),
-      but_ext: Number(match.but_ext),
-      statut: match.statut,
+      ...date,
+      ...score,
     });
   }
   return { results, unknown };
@@ -86,8 +101,12 @@ export const getActualMargins = (
       .map((m) => [m.clubdom, Number(m.but_dom) - Number(m.but_ext)]),
   );
 
-// Rounds that have kicked off and still have a match without a result
-export const getMissingRounds = (
+// how long before a round its kick-off times are worth asking for
+const DAYS_AHEAD = 28;
+
+// Rounds worth asking the game for: a match lacks its result, and the round has
+// been played or is near enough for its times to matter
+export const getRoundsToRefresh = (
   fixtures: RoundFixtures,
   now: Date,
 ): number[] =>
@@ -95,7 +114,11 @@ export const getMissingRounds = (
     .filter(
       ([, matches]) =>
         matches.some((m) => !isFinished(m)) &&
-        matches.some((m) => new Date(m.date_match) < now),
+        matches.some(
+          (m) =>
+            new Date(m.date_match).getTime() <
+            now.getTime() + DAYS_AHEAD * 86_400_000,
+        ),
     )
     .map(([round]) => Number(round));
 

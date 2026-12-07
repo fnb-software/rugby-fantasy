@@ -1,4 +1,6 @@
 import { formatMargin, toWholeMargin, type RoundOdds } from "./bookmakerOdds";
+import MatchWeather from "./MatchWeather";
+import type { Weather } from "./weather";
 
 type Match = {
   clubdom: string;
@@ -16,6 +18,8 @@ type Props = {
   priceMargins?: Record<string, number>;
   // home margin of the matches already played, keyed by home club
   actualMargins?: Record<string, number>;
+  // keyed by home club
+  weather?: Record<string, Weather>;
 };
 
 const ALLRUGBY_SLUGS: Record<string, string> = {
@@ -81,6 +85,7 @@ const TeamResultsEditor = ({
   bookmakerOdds,
   priceMargins,
   actualMargins,
+  weather,
 }: Props) => {
   const unset = getFixturesWithoutMargin(matches, teamResultsExpected);
   const homeMargin =
@@ -148,6 +153,19 @@ const TeamResultsEditor = ({
           They count as draws. Enter 0 if that is what you expect.
         </div>
       )}
+      {Object.values(weather ?? {}).some((w) => !w.indoor) && (
+        <p className="col-span-full order-last text-xs text-slate-400">
+          Weather at the home club&apos;s ground, from{" "}
+          <a
+            href="https://open-meteo.com/"
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            Open-Meteo
+          </a>
+        </p>
+      )}
       {matches.map((match) => {
         // empty, not 0, so an unset match can be told from a predicted draw
         const homeResult = teamResultsExpected[match.clubdom] ?? "";
@@ -162,6 +180,7 @@ const TeamResultsEditor = ({
             {clubLink(match.clubdom)}
             <span className="text-slate-400">vs</span>
             {clubLink(match.clubext)}
+            <MatchWeather weather={weather?.[match.clubdom]} />
             <input
               aria-label={`Margin for ${match.clubdom} against ${match.clubext}`}
               type="number"

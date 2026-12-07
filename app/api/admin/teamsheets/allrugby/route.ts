@@ -3,6 +3,7 @@ import { auth } from '@/auth';
 import { requireAdmin } from '@/app/lib/adminAuth';
 import { fetchLineups, matchesLineupName } from '@/app/lib/allrugby';
 import { getPlayers } from '@/app/lib/players';
+import { saveMatchInfo } from '@/app/lib/matchInfoStore';
 import { entryName, entryNumber } from '@/app/2027/top14/teamsheets';
 import rounds from '@/2027/top14/data/rounds';
 
@@ -24,9 +25,13 @@ export async function POST(req: Request) {
   const players = (await getPlayers(session!.user!.id)) as any[];
 
   try {
-    const { teamsheets, missing } = await fetchLineups(
+    const { teamsheets, missing, info } = await fetchLineups(
       SEASON,
       roundInfo.journee.matchs,
+    );
+    // saved at once: nothing to review. The lineups do not depend on it
+    await saveMatchInfo(body.round, info).catch((e) =>
+      console.error('Match info not saved', e),
     );
     // use the roster's spelling where a player is found, so matching works
     const resolved = Object.fromEntries(

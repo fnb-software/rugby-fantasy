@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/app/lib/adminAuth';
 import { getRoundOdds, saveRoundOdds } from '@/app/lib/bookmakerOddsStore';
 import { fetchRoundOdds } from '@/app/lib/oddsPapi';
-import rounds from '@/2027/top14/data/rounds';
+import { getFixtures } from '@/app/lib/resultsStore';
 
 // a past round takes one slow request per match
 export const maxDuration = 60;
@@ -12,17 +12,15 @@ export async function POST(req: Request) {
   if (denied) return denied;
 
   const body = await req.json().catch(() => null);
-  const roundInfo = rounds.find(
-    (r) => parseInt(String(r.journee.numero)) === body?.round,
-  );
-  if (!roundInfo) {
+  const matches = (await getFixtures())[body?.round];
+  if (!matches) {
     return NextResponse.json({ error: 'invalid_round' }, { status: 400 });
   }
 
   try {
     const saved = await getRoundOdds(body.round);
     const { odds, missing } = await fetchRoundOdds(
-      roundInfo.journee.matchs,
+      matches,
       saved,
     );
     if (Object.keys(odds).length) await saveRoundOdds(body.round, odds);

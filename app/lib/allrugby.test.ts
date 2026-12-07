@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   findMatchUrl,
   matchesLineupName,
+  parseMatchInfo,
   parseMatchPage,
   toInitialForm,
 } from "./allrugby";
@@ -11,6 +12,41 @@ const player = (name: string) =>
   `<td class="x"><strong><a href="/joueurs/a-1.html" title="${name}">${name}</a></strong></td>`;
 const row = (home: string, number: number, away: string) =>
   `<tr><td>9&#039;</td>${player(home)}<td class="c">${number}</td>${player(away)}</tr>`;
+
+const header = (date: string, time: string) => `
+  <strong>Date : </strong>
+
+      ${date}
+      <strong>Coup d'envoi : </strong>${time}
+      <strong>Stade : </strong>Stade Jean Dauger
+  <strong>Competition : </strong>Top 14`;
+
+describe("parseMatchInfo", () => {
+  it("reads the stadium and the French summer time as UTC", () => {
+    assert.deepEqual(
+      parseMatchInfo(header("samedi 5 septembre 2026", "19h05")),
+      { stadium: "Stade Jean Dauger", kickOff: "2026-09-05T17:05:00.000Z" },
+    );
+  });
+
+  it("reads French winter time and accented months", () => {
+    assert.equal(
+      parseMatchInfo(header("samedi 19 décembre 2026", "14h30"))?.kickOff,
+      "2026-12-19T13:30:00.000Z",
+    );
+  });
+
+  it("keeps the stadium while the time is not announced", () => {
+    assert.deepEqual(parseMatchInfo(header("samedi 2 janvier 2027", "")), {
+      stadium: "Stade Jean Dauger",
+      kickOff: undefined,
+    });
+  });
+
+  it("gives nothing for a page without the header", () => {
+    assert.equal(parseMatchInfo("<p>nothing</p>"), null);
+  });
+});
 
 describe("parseMatchPage", () => {
   it("reads home on the left and away on the right of each number", () => {

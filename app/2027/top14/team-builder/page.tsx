@@ -17,7 +17,11 @@ import { getPriceMargins } from './priceMargin';
 import { getUsualHomeMargin } from '../admin/backtest/margins';
 import TeamBuilder from './TeamBuilder';
 import { getViewedRound } from './viewedRound';
+import { getMatchesToSave } from '../weather';
 import { getActualMargins } from '../results';
+import { getRoundWeather } from '@/app/lib/weather';
+import { getMatchInfo } from '@/app/lib/matchInfoStore';
+import { getSavedWeather } from '@/app/lib/weatherStore';
 
 const Fantasy = async ({
   searchParams,
@@ -50,6 +54,21 @@ const Fantasy = async ({
     ),
   );
   const venueModel = getVenueModel(players, fixtures, currentRound);
+  // a past round shows what was saved, and asks only for what is not
+  const savedWeather =
+    currentRound < admin.currentRound
+      ? await getSavedWeather(currentRound)
+      : {};
+  const matches = fixtures[currentRound] ?? [];
+  const weather = {
+    ...savedWeather,
+    ...(await getRoundWeather(
+      currentRound < admin.currentRound
+        ? getMatchesToSave(matches, savedWeather, false)
+        : matches,
+      await getMatchInfo(currentRound),
+    )),
+  };
   return (
     <TeamBuilder
       // another round starts afresh: margins, squad, filters
@@ -63,6 +82,7 @@ const Fantasy = async ({
       venueModel={venueModel}
       usualHomeMargin={getUsualHomeMargin(fixtures, currentRound)}
       bookmakerOdds={await getRoundOdds(currentRound)}
+      weather={weather}
       actualMargins={getActualMargins(fixtures[currentRound] ?? [])}
       priceMargins={getPriceMargins({
         players,

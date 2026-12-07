@@ -172,9 +172,9 @@ The manifest already declares Android compatibility via
 
 The popup must stay open during a refresh; closing it cancels the run.
 
-For an app admin, a refresh also sends the match results the app lacks (rounds
-that have kicked off and have a match without a score). Only final scores are
-kept, and they are shared by all users.
+For an app admin, a refresh also sends the app the kick-off times and match
+results of the rounds not finished yet, played or in the next four weeks. Only
+final scores are kept. They are shared by all users.
 
 ### Save my picks
 

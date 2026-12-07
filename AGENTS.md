@@ -17,7 +17,7 @@ A wrong number here costs real game points and usually looks plausible on screen
 | --- | --- |
 | `app/2027/top14/` | **Current season (26/27)** UI. Folders are named for the year the season ends. Route docs are in its `CLAUDE.md`. |
 | `2027/top14/minizinc/` | Models, DZN builders, result parsing, CLI scripts |
-| `2027/top14/data/rounds.js` | Generated fixtures and results (26 rounds). Committed; do not hand-edit. Later results are saved by the extension and added by `getFixtures` (`app/lib/resultsStore.ts`). |
+| `2027/top14/data/rounds.js` | Generated fixtures and results (26 rounds). Committed; do not hand-edit. Later results and kick-off times are saved by the extension and added by `getFixtures` (`app/lib/resultsStore.ts`). |
 | `app/lib/`, `app/api/`, `auth.ts` | Vercel Blob storage, API routes, Google sign-in, teamsheet extraction by LLM |
 | `extension/` | Browser extension (WXT) that refreshes the user's player snapshot |
 | `2023/`, `2026/`, `app/2023/`, `app/2026/` | Past competitions. Leave alone unless asked. |

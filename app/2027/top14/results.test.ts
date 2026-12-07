@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   applyResults,
   getActualMargins,
-  getMissingRounds,
+  getRoundsToRefresh,
   readResults,
 } from './results';
 
@@ -25,7 +25,20 @@ const upcoming = makeMatch({
 
 describe('readResults', () => {
   const count = (overrides = {}) =>
-    readResults([makeMatch(overrides)], [upcoming]).results.length;
+    readResults([makeMatch(overrides)], [upcoming]).results.filter(
+      (r) => r.but_dom !== undefined,
+    ).length;
+
+  it('keeps the new kick-off of a match still to come', () => {
+    const moved = { ...upcoming, date_match: '2026-09-06T19:00:00.000Z' };
+    assert.deepEqual(readResults([moved], [upcoming]).results, [
+      {
+        clubdom: 'Pau',
+        clubext: 'Lyon',
+        date_match: '2026-09-06T19:00:00.000Z',
+      },
+    ]);
+  });
 
   it('keeps a won or drawn match', () => {
     assert.equal(count(), 1);
@@ -64,15 +77,24 @@ describe('getActualMargins', () => {
   });
 });
 
-describe('getMissingRounds', () => {
+describe('getRoundsToRefresh', () => {
   const now = new Date('2026-09-06T00:00:00.000Z');
+  const on = (date_match: string) => ({ ...upcoming, date_match });
 
   it('lists a started round with a match lacking its result', () => {
-    assert.deepEqual(getMissingRounds({ 1: [makeMatch(), upcoming] }, now), [1]);
+    assert.deepEqual(
+      getRoundsToRefresh({ 1: [makeMatch(), upcoming] }, now),
+      [1],
+    );
   });
 
-  it('skips complete rounds and rounds yet to start', () => {
-    const later = { ...upcoming, date_match: '2026-09-12T17:00:00.000Z' };
-    assert.deepEqual(getMissingRounds({ 1: [makeMatch()], 2: [later] }, now), []);
+  it('lists a coming round, for its kick-off times', () => {
+    const fixtures = { 2: [on('2026-09-26T00:00:00.000Z')] };
+    assert.deepEqual(getRoundsToRefresh(fixtures, now), [2]);
+  });
+
+  it('skips complete rounds and rounds far ahead', () => {
+    const fixtures = { 1: [makeMatch()], 9: [on('2026-11-07T00:00:00.000Z')] };
+    assert.deepEqual(getRoundsToRefresh(fixtures, now), []);
   });
 });

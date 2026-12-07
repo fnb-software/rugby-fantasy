@@ -3,6 +3,7 @@
 // the user's own tool, one polite request at a time, under its own name.
 import { matchesName } from '../2027/top14/statsUtil';
 import type { Teamsheet } from '../2027/top14/teamsheets';
+import type { MatchInfo } from '../2027/top14/weather';
 
 const BASE = 'https://www.allrugby.com';
 export const CALENDAR_URL = `${BASE}/competitions/top-14/calendrier.html`;
@@ -40,7 +41,10 @@ export const fetchLineups = async (
 ): Promise<{
   teamsheets: Record<string, Teamsheet>;
   missing: string[];
+  // stadium and kick-off by home club, lineup published or not
+  info: Record<string, MatchInfo>;
 }> => {
+  const info: Record<string, MatchInfo> = {};
   const calendar = await fetchPage(CALENDAR_URL);
   const teamsheets: Record<string, Teamsheet> = {};
   const missing: string[] = [];
@@ -52,7 +56,10 @@ export const fetchLineups = async (
       continue;
     }
     await new Promise((resolve) => setTimeout(resolve, DELAY_MS));
-    const { home, away } = parseMatchPage(await fetchPage(url));
+    const page = await fetchPage(url);
+    const matchInfo = parseMatchInfo(page);
+    if (matchInfo) info[fixture.clubdom] = matchInfo;
+    const { home, away } = parseMatchPage(page);
     if (!home.length || !away.length) {
       missing.push(label);
       continue;
@@ -60,7 +67,7 @@ export const fetchLineups = async (
     teamsheets[fixture.clubdom] = toTeamsheet(home);
     teamsheets[fixture.clubext] = toTeamsheet(away);
   }
-  return { teamsheets, missing };
+  return { teamsheets, missing, info };
 };
 
 // season looks like "2026-2027"
@@ -106,6 +113,23 @@ export const parseMatchPage = (
   return { home, away };
 };
 
+// The header of a match page: "Date : samedi 5 septembre 2026 Coup d'envoi :
+// 19h05 Stade : Stade Jean Dauger", times being French. Null without either.
+export const parseMatchInfo = (html: string): MatchInfo | null => {
+  const field = (label: string) =>
+    html
+      .match(
+        new RegExp(`<strong>\\s*${label}\\s*:\\s*</strong>([^<]*)`, 'i'),
+      )?.[1]
+      ?.replace(/&#0?39;|&apos;/g, "'")
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const stadium = field('Stade') || undefined;
+  const kickOff = toKickOff(field('Date'), field("Coup d(?:'|&#0?39;)envoi"));
+  return stadium || kickOff ? { stadium, kickOff } : null;
+};
+
 // "Rob DU PREEZ" -> "R. DU PREEZ", the form rosters use
 export const toInitialForm = (name: string): string => {
   const words = name.split(' ');
@@ -125,6 +149,64 @@ export const matchesLineupName = (
   matchesName(player, name) || matchesName(player, toInitialForm(name));
 
 // --- helpers ---
+
+const MONTHS = [
+  'janv',
+  'f(?:é|&eacute;)vr',
+  'mars',
+  'avril',
+  'mai',
+  'juin',
+  'juil',
+  'ao(?:û|&ucirc;)t',
+  'sept',
+  'octo',
+  'nove',
+  'd(?:é|&eacute;)ce',
+];
+
+const toKickOff = (date?: string, time?: string): string | undefined => {
+  const day = date?.match(/(\d{1,2})(?:er)?\s+(\S+)\s+(\d{4})/);
+  const clock = time?.match(/^(\d{1,2})\s*h\s*(\d{2})?/);
+  if (!day || !clock) return undefined;
+  const month = MONTHS.findIndex((m) => new RegExp(`^${m}`, 'i').test(day[2]!));
+  if (month < 0) return undefined;
+  return parisToUtc(
+    Date.UTC(
+      Number(day[3]),
+      month,
+      Number(day[1]),
+      Number(clock[1]),
+      Number(clock[2] ?? 0),
+    ),
+  ).toISOString();
+};
+
+// `wallClock` is a French date and time written as if it were UTC
+const parisToUtc = (wallClock: number): Date => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Europe/Paris',
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+    })
+      .formatToParts(new Date(wallClock))
+      .map((p) => [p.type, Number(p.value)]),
+  );
+  const offset =
+    Date.UTC(
+      parts.year!,
+      parts.month! - 1,
+      parts.day,
+      parts.hour,
+      parts.minute,
+    ) - wallClock;
+  return new Date(wallClock - offset);
+};
 
 const fetchPage = async (url: string): Promise<string> => {
   const res = await fetch(url, {

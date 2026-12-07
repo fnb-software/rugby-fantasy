@@ -73,6 +73,7 @@ import {
 } from '../statsUtil';
 import TeamResultsEditor from '../TeamResultsEditor';
 import type { RoundOdds } from '../bookmakerOdds';
+import type { Weather } from '../weather';
 
 const CLUBS = [
   'TLS',
@@ -116,6 +117,7 @@ const TeamBuilder = ({
   bookmakerOdds,
   priceMargins,
   actualMargins,
+  weather,
 }: {
   // the whole snapshot: may hold the current round and later ones
   players: any[];
@@ -131,6 +133,8 @@ const TeamBuilder = ({
   priceMargins: Record<string, number>;
   // of the matches already played, by home club; for display only
   actualMargins: Record<string, number>;
+  // by home club; for display only
+  weather: Record<string, Weather>;
 }) => {
   const players = snapshot;
   const allClubs = useMemo(() => CLUBS, [players]);
@@ -872,6 +876,7 @@ const TeamBuilder = ({
             bookmakerOdds={bookmakerOdds}
             priceMargins={priceMargins}
             actualMargins={actualMargins}
+            weather={weather}
             onChange={(next) => {
               setTeamResultsExpected(next);
               setResultsSaveStatus('idle');

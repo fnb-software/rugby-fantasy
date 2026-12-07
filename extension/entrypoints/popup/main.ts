@@ -187,7 +187,7 @@ const uploadPlayersToApp = async (players: Player[]) => {
   return { ok: true, count: players.length };
 };
 
-// Sends the app the match results it lacks, for an admin. Returns what to add to
+// Sends the app the kick-off times and match results it lacks, for an admin. Returns what to add to
 // the status; a failure is returned, not thrown, so the players stay uploaded.
 const saveResults = async (token: string): Promise<string> => {
   try {
@@ -197,7 +197,7 @@ const saveResults = async (token: string): Promise<string> => {
     const { missing } = (await res.json()) as { missing: number[] };
     if (!missing.length) return '';
 
-    setStatus(`Fetching results of rounds ${missing.join(', ')}…`);
+    setStatus(`Fetching fixtures of rounds ${missing.join(', ')}…`);
     const rounds: Record<string, unknown[]> = {};
     for (const round of missing) {
       rounds[round] = (await fetchRoundMatches(token, round)).map(trimMatch);
@@ -213,9 +213,9 @@ const saveResults = async (token: string): Promise<string> => {
     if (body.unknown) {
       throw new Error(`${body.unknown} matches are not in the app's fixtures`);
     }
-    return `, ${body.saved} match results saved`;
+    return `, fixtures updated, ${body.saved} match results`;
   } catch (err) {
-    return `. Match results not saved: ${(err as Error).message}`;
+    return `. Fixtures not saved: ${(err as Error).message}`;
   }
 };
 
@@ -289,7 +289,7 @@ const run = async () => {
     });
 
     const results = await saveResults(token);
-    const failed = results.includes('not saved');
+    const failed = results.includes('not saved:');
     setStatus(
       `${failed ? '✗' : '✓'} Uploaded ${result.count} players (${
         updated.length

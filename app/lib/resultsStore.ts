@@ -1,12 +1,12 @@
-// The season's fixtures with their results: data/rounds.js, plus what the
-// extension saved since it was generated. Results are shared by all users, one
+// The season's fixtures with their results: data/rounds.js, plus the kick-off
+// times and results the extension saved since it was generated. They are shared by all users, one
 // blob per round, so saving a round never rewrites another.
 import 'server-only';
 import { get, put } from '@vercel/blob';
 import rounds from '@/2027/top14/data/rounds';
 import {
   applyResults,
-  getMissingRounds,
+  getRoundsToRefresh,
   type Result,
 } from '../2027/top14/results';
 
@@ -22,11 +22,11 @@ export const getFileFixtures = (): Record<number, Match[]> =>
     rounds.map((r) => [parseInt(String(r.journee.numero)), r.journee.matchs]),
   );
 
-// Only the rounds the file lacks a result for are looked up
+// Only the rounds that can have something newer than the file are looked up
 export const getFixtures = async (): Promise<Record<number, Match[]>> => {
   const fixtures = getFileFixtures();
   const saved = await Promise.all(
-    getMissingRounds(fixtures, new Date()).map(
+    getRoundsToRefresh(fixtures, new Date()).map(
       async (round) => [round, await getSavedResults(round)] as const,
     ),
   );

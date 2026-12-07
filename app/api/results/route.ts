@@ -6,7 +6,7 @@ import {
   getFixtures,
   saveResults,
 } from '@/app/lib/resultsStore';
-import { getMissingRounds, readResults } from '@/app/2027/top14/results';
+import { getRoundsToRefresh, readResults } from '@/app/2027/top14/results';
 
 // The rounds the extension should ask the game for. Results are shared by all
 // users, so only an admin saves them.
@@ -18,7 +18,8 @@ export async function GET() {
   const canSave = session.user.role === 'admin';
   return NextResponse.json({
     canSave,
-    missing: canSave ? getMissingRounds(await getFixtures(), new Date()) : [],
+    // named for the extension's sake
+    missing: canSave ? getRoundsToRefresh(await getFixtures(), new Date()) : [],
   });
 }
 
@@ -37,10 +38,10 @@ export async function POST(req: Request) {
   for (const [round, matches] of entries) {
     const read = readResults(matches, fixtures[Number(round)]!);
     unknown += read.unknown;
-    // nothing final: keep what is stored
+    // nothing usable: keep what is stored
     if (!read.results.length) continue;
     await saveResults(Number(round), read.results);
-    saved += read.results.length;
+    saved += read.results.filter((r) => r.but_dom !== undefined).length;
   }
   return NextResponse.json({ ok: true, saved, unknown });
 }
