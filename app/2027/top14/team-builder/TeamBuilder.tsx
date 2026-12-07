@@ -253,13 +253,21 @@ const TeamBuilder = ({
   // on: it predicted bench players better over two seasons
   const [useBenchStarts, setUseBenchStarts] = useState(true);
   const maxTries = useTryCap ? MAX_TRIES : undefined;
+  // the round still to be played goes by today's prices; both price functions get
+  // the whole snapshot, which holds a past round's real prices
+  const livePrices = currentRound >= adminRound;
   const priceModels = useMemo(
-    () => getPriceModels(seen, currentRound, { maxTries }),
-    [seen, currentRound, maxTries],
+    () => getPriceModels(players, currentRound, { maxTries, live: livePrices }),
+    [players, currentRound, maxTries, livePrices],
   );
   const benchPriceModels = useMemo(
-    () => getPriceModels(seen, currentRound, { maxTries, role: 'sub' }),
-    [seen, currentRound, maxTries],
+    () =>
+      getPriceModels(players, currentRound, {
+        maxTries,
+        role: 'sub',
+        live: livePrices,
+      }),
+    [players, currentRound, maxTries, livePrices],
   );
   const typicalScores = useMemo(
     () => getTypicalScores(seen, currentRound, { maxTries }),
@@ -469,7 +477,12 @@ const TeamBuilder = ({
         ? getPriceShrinkModifier({
             average: projection.starterPlayerAverage,
             count: thinCount,
-            prior: getPricePrior(priceModels, p, currentRound),
+            prior: getPricePrior(
+              priceModels,
+              snapshotById.get(p.id) ?? p,
+              currentRound,
+              { live: livePrices },
+            ),
           })
         : undefined;
     // a bench player's starts count too, brought down to bench level
@@ -552,7 +565,12 @@ const TeamBuilder = ({
       : getPriceShrinkModifier({
           average: projection.subPlayerAverage,
           count: projection.subCount,
-          prior: getPricePrior(benchPriceModels, p, currentRound),
+          prior: getPricePrior(
+            benchPriceModels,
+            snapshotById.get(p.id) ?? p,
+            currentRound,
+            { live: livePrices },
+          ),
         });
     // a past round keeps its own figures
     const typedStarterMinutes = maxRound

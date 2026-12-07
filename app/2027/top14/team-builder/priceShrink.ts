@@ -33,6 +33,22 @@ export const getPriceBefore = (
   return previous ? Number(previous.valeurapres) : Number(player.valeur) || 0;
 };
 
+// The price to mix in for a round. For the round still to be played (`live`) it
+// is today's: the game states no price for a round a player misses, so the one
+// after their last game can be weeks old.
+const getRoundPrice = (
+  player: { valeur?: unknown; stats?: { detail?: any[] } },
+  round: number,
+  live: boolean,
+): number => {
+  const played = player.stats?.detail?.some(
+    (r) => r.numero === round && r.valeuravant != null,
+  );
+  return live && !played
+    ? Number(player.valeur) || 0
+    : getPriceBefore(player, round);
+};
+
 // Fitted on the starts (or bench games) before `round`, with the prices of the
 // time
 export const getPriceModels = (
@@ -41,7 +57,8 @@ export const getPriceModels = (
   {
     maxTries,
     role = 'starter',
-  }: { maxTries?: number; role?: 'starter' | 'sub' } = {},
+    live = false,
+  }: { maxTries?: number; role?: 'starter' | 'sub'; live?: boolean } = {},
 ): PriceModels => {
   const byPosition = new Map<string, { price: number; average: number }[]>();
   for (const p of players) {
@@ -51,7 +68,7 @@ export const getPriceModels = (
         r.numero < round &&
         (role === 'starter' ? r.titulaire : r.remplacant && !r.titulaire),
     );
-    const price = getPriceBefore(p, round);
+    const price = getRoundPrice(p, round, live);
     if (!games.length || !(price > 0)) continue;
     const average =
       games.reduce((sum: number, r: any) => sum + points(r), 0) / games.length;
@@ -81,9 +98,10 @@ export const getPricePrior = (
   models: PriceModels,
   player: { position: string; valeur?: unknown; stats?: { detail?: any[] } },
   round: number,
+  { live = false }: { live?: boolean } = {},
 ): number | undefined => {
   const model = models[player.position];
-  const price = getPriceBefore(player, round);
+  const price = getRoundPrice(player, round, live);
   return model && price > 0 ? model.a + model.b * price : undefined;
 };
 

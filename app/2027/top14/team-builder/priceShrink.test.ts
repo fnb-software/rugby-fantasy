@@ -103,3 +103,21 @@ describe('getPriceShrinkModifier', () => {
     );
   });
 });
+
+describe('getPricePrior for the round to be played', () => {
+  const models = { lib_ailier: { a: 0, b: 1 } };
+  // last played round 1, price 13 after it, 11.5 today
+  const player = { ...makePlayer(1, 12, 1), valeur: 11.5 };
+
+  it("takes today's price over the one the last game left", () => {
+    assert.equal(getPricePrior(models, player, 5, { live: true }), 11.5);
+  });
+
+  it('keeps the price before the round once it is played', () => {
+    assert.equal(getPricePrior(models, player, 1, { live: true }), 12);
+  });
+
+  it('takes the price the last game left for a past round', () => {
+    assert.equal(getPricePrior(models, player, 5), 13);
+  });
+});
