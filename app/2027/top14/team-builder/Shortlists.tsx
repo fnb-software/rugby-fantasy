@@ -20,6 +20,7 @@ import { getStarterChecks } from './starterChecks';
 import {
   isValidChoice,
   MIN_PASSES,
+  MIN_TRY_MINUTES,
   orderSupersubs,
   type SupersubCheck,
   type SupersubOrder,
@@ -315,7 +316,7 @@ const Shortlists = ({
                 <tr className="border-b border-slate-200 align-bottom">
                   <th className="px-2 py-1 text-left">Player</th>
                   <th className="px-1">Margin</th>
-                  <th className="px-1">Per 80</th>
+                  <th className="px-1">Tries /80</th>
                   <th className="px-1 text-left">Latest games</th>
                   <th className="px-1 text-left" title="Information only: none beat the expected points consistently in the backtest">
                     Checks
@@ -333,6 +334,11 @@ const Shortlists = ({
                       <MarginBadge margin={margins[row.player.club]} />
                     </td>
                     <td className="px-1 text-center">
+                      <div className="text-sm font-medium">
+                        {row.form.minutes >= MIN_TRY_MINUTES
+                          ? row.form.triesPer80.toFixed(2)
+                          : '<80 min'}
+                      </div>
                       <PerEighty form={row.form} />
                     </td>
                     <td className="px-1 py-1">

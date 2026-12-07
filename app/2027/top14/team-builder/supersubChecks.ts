@@ -7,7 +7,7 @@ export const TOP_RATE = 20;
 export const MIN_PASSES = 3;
 export const MIN_TRIES_PER_80 = 0.25;
 // below this, a try rate says nothing
-const MIN_TRY_MINUTES = 80;
+export const MIN_TRY_MINUTES = 80;
 
 export type CheckStatus = 'pass' | 'fail' | 'unknown';
 
