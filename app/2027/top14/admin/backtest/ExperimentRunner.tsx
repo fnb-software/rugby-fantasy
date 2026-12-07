@@ -29,6 +29,7 @@ import {
   type Pair,
 } from './accuracy';
 import Explanation from './Explanation';
+import { AccuracyCells, GapCell } from './AccuracyCells';
 import { WET_POINTS } from '../../matchHints';
 import TableScroll from './TableScroll';
 import { format, percent, solveAndScore } from './teamScore';
@@ -49,12 +50,8 @@ type Variant = {
   // a starter's average pulled toward what his price implies, counted as that
   // many matches (replaces the thin blend for starters)
   price?: { weight: number };
-  // the same for bench scores
-  benchPrice?: { weight: number };
   // the fixture card's rain hint, applied as points (WET_POINTS)
   wet?: boolean;
-  // bench players judged on their bench games alone
-  noStarts?: boolean;
 };
 
 // The latest three results weigh almost the same, then each older one halves:
@@ -66,12 +63,9 @@ const REFERENCE: Variant = { key: 'reference', label: 'Team builder' };
 const EXPERIMENTS: Variant[] = [
   // the team builder counts one try a match: this is how it did without
   { key: 'uncapped', label: 'No try cap', uncapped: true },
-  // likewise for the bench players' starts
-  { key: 'noStarts', label: 'Bench: starts not counted', noStarts: true },
   { key: 'wet', label: `Wet: ${WET_POINTS}`, wet: true },
   { key: 'price5', label: 'Price: average pulled toward the price, weight 5', price: { weight: 5 } },
   { key: 'price8', label: 'Price: average pulled toward the price, weight 8', price: { weight: 8 } },
-  { key: 'benchPrice', label: 'Bench: pulled toward price', benchPrice: { weight: 5 } },
   { key: 'fade90', label: 'Fade 0.9', fade: 0.9 },
   { key: 'plateau', label: 'Fade: last 3 flat, then halving', fade: PLATEAU_FADE },
   { key: 'form50', label: 'Form: half last 3', form: { games: 3, weight: 0.5 } },
@@ -131,7 +125,6 @@ const VARIANTS = [REFERENCE, ...EXPERIMENTS];
 // tables to see what the experiments are compared with
 const PROVEN: { key: string; label: string }[] = [
   { key: 'current', label: 'Plain' },
-  { key: 'minutes', label: 'Bench starts by minutes' },
 ];
 export type ProvenPredictions = Record<
   number,
@@ -144,6 +137,9 @@ type Result = {
   round: number;
   scores: Record<string, number>;
   best?: number;
+  // the same without the supersub
+  rest: Record<string, number>;
+  bestRest?: number;
   error?: string;
 };
 
@@ -186,13 +182,15 @@ const ExperimentRunner = ({
     setRunning(true);
     setResults([]);
     for (const round of rounds) {
-      const result: Result = { round, scores: {} };
+      const result: Result = { round, scores: {}, rest: {} };
       try {
         const matches = fixtures[round] ?? [];
         const margins = clubMargins[String(round)];
         const venueModel = getVenueModel(players, fixtures, round);
         const everyone = predictRound({ players, matches, round, margins: {} });
-        result.best = await solveAndScore(withHindsight(everyone), everyone);
+        const best = await solveAndScore(withHindsight(everyone), everyone);
+        result.best = best.total;
+        result.bestRest = best.rest;
         for (const variant of VARIANTS) {
           const predictions = predictVariant({
             players,
@@ -203,10 +201,9 @@ const ExperimentRunner = ({
             variant,
             wetClubs: wetClubs[round],
           });
-          result.scores[variant.key] = await solveAndScore(
-            predictions,
-            predictions,
-          );
+          const score = await solveAndScore(predictions, predictions);
+          result.scores[variant.key] = score.total;
+          result.rest[variant.key] = score.rest;
         }
       } catch (e) {
         console.error(`Experiment on round ${round} failed`, e);
@@ -278,6 +275,14 @@ const ExperimentRunner = ({
     );
     return gain === null ? '-' : `${gain > 0 ? '+' : ''}${gain.toFixed(1)}`;
   };
+  const averageRestShare = (key: string) =>
+    percent(mean(complete.map((r) => r.rest[key] / r.bestRest!)));
+  const averageRestGain = (key: string) => {
+    const gain = mean(
+      complete.map((r) => r.rest[key] - r.rest[REFERENCE.key]),
+    );
+    return gain === null ? '-' : `${gain > 0 ? '+' : ''}${gain.toFixed(1)}`;
+  };
   const wins = (key: string) =>
     complete.filter((r) => r.scores[key] > r.scores[REFERENCE.key]).length;
 
@@ -289,11 +294,10 @@ const ExperimentRunner = ({
         read={[
           '"Team builder" is the reference, the same column as in the full backtest above. Each other column changes one thing about the individual points projected.',
           'The team builder counts no more than one try per match when averaging a player\'s points, as does every column here except "No try cap", which shows what that setting adds. Team points and the game\'s real scores are untouched.',
-          '"Bench: starts not counted" judges bench players on their bench games alone, to show what counting starts adds.',
           '"Wet" takes the fixture card\'s rain hint off the expected points of everyone in a wet match. It needs the round\'s weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.',
-          '"Bench: pulled toward price" mixes a player\'s bench average with what his price implies for a bench player of his position, counted as 5 matches. Starters are as in the Team builder. It leaves starts out, so compare it with "Bench: starts not counted".',
           '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
           '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
+          '"Without the supersub" leaves it out of every team and of the best possible: its luck hides the rest, so judge ideas about starters there. Ideas about the bench are compared in the supersub picks above.',
           '"Gain" is the average points per round against the reference, and "Rounds won" how many rounds beat it. A gain that comes from one round, or flips sign, is luck.',
           'Nothing here changes the team builder or the round solver. An idea that proves itself still has to be switched on there.',
         ]}
@@ -382,10 +386,30 @@ const ExperimentRunner = ({
                 </td>
               </tr>
               <tr>
+                <td className="text-left">Without the supersub</td>
+                {VARIANTS.map(({ key }) => (
+                  <td key={key}>{averageRestShare(key)}</td>
+                ))}
+                <td></td>
+                <td></td>
+                <td></td>
+              </tr>
+              <tr>
                 <td className="text-left">Gain on reference, per round</td>
                 {VARIANTS.map(({ key }) => (
                   <td key={key}>
                     {key === REFERENCE.key ? '' : averageGain(key)}
+                  </td>
+                ))}
+                <td></td>
+                <td></td>
+                <td></td>
+              </tr>
+              <tr>
+                <td className="text-left">Gain without the supersub</td>
+                {VARIANTS.map(({ key }) => (
+                  <td key={key}>
+                    {key === REFERENCE.key ? '' : averageRestGain(key)}
                   </td>
                 ))}
                 <td></td>
@@ -414,7 +438,7 @@ const ExperimentRunner = ({
       <Explanation
         why="A steadier test than team scores: one different pick can swing a round by 50 points, but every player's prediction counts here. It shows whether an idea predicts individual players better, whatever team the solver then picks."
         read={[
-          'The first four columns are the full backtest’s methods, to compare the experiments with. Each cell is "error · correlation", by round and overall; the lowest error and the highest correlation of each row are highlighted in green. Each prediction is the expected points of a player in the role he played that round (individual and team points), against the points the game gave him. Rounds start at "From round" above.',
+          'The first column is the full backtest’s "Plain", to compare the experiments with. Each cell is "error · correlation", by round and overall; the lowest error and the highest correlation of each row are highlighted in green. Each prediction is the expected points of a player in the role he played that round (individual and team points), against the points the game gave him. Rounds start at "From round" above.',
           '"Error" is the average gap in points: lower is better. "Correlation" is how well the predictions order players the way the results did: higher is better, and it is what picking cares about, since only the ranking matters.',
           '"Top 30 starters" and "Top 15 bench players" are each column\'s own best predictions of each round, the players it would pick, so no column is handicapped by another\'s choice. "All starters" are the same players for every column.',
           'Differences in the second decimal of the correlation, or a point of error, are noise.',
@@ -520,26 +544,14 @@ const ExperimentRunner = ({
                       {ACCURACY_COLUMNS.filter(
                         ({ key }) => key !== REFERENCE.key,
                       ).map(({ key }) => {
-                        const gap = getCorrelationGap(
-                          byRound(key),
-                          byRound(REFERENCE.key),
-                        );
-                        const sign = (x: number) => `${x >= 0 ? '+' : ''}${x.toFixed(2)}`;
                         return (
-                          <td
+                          <GapCell
                             key={key}
-                            className={
-                              gap && gap.low > 0
-                                ? 'bg-emerald-100 text-emerald-900'
-                                : gap && gap.high < 0
-                                ? 'bg-red-100 text-red-900'
-                                : undefined
-                            }
-                          >
-                            {gap
-                              ? `${sign(gap.difference)} [${sign(gap.low)}, ${sign(gap.high)}]`
-                              : '-'}
-                          </td>
+                            gap={getCorrelationGap(
+                              byRound(key),
+                              byRound(REFERENCE.key),
+                            )}
+                          />
                         );
                       })}
                     </tr>
@@ -577,61 +589,6 @@ const ExperimentRunner = ({
         </>
       )}
     </section>
-  );
-};
-
-// One cell per column, "error · correlation". In each row the lowest error and
-// the highest correlation are highlighted, as shown (ties included), unless every
-// column shows the same.
-const AccuracyCells = ({ pairs }: { pairs: Pair[][] }) => {
-  const accuracies = pairs.map(getAccuracy);
-  const errors = accuracies.map((a) =>
-    a ? a.meanAbsError.toFixed(1) : undefined,
-  );
-  const correlations = accuracies.map((a) =>
-    a?.correlation == null ? undefined : a.correlation.toFixed(2),
-  );
-  const best = (shown: (string | undefined)[], better: 'low' | 'high') => {
-    const values = shown.flatMap((s) => (s === undefined ? [] : [parseFloat(s)]));
-    if (new Set(values).size < 2) return undefined;
-    return better === 'low' ? Math.min(...values) : Math.max(...values);
-  };
-  const lowestError = best(errors, 'low');
-  const highestCorrelation = best(correlations, 'high');
-  const highlight = 'rounded bg-emerald-100 px-1 font-semibold text-emerald-900';
-  return (
-    <>
-      {accuracies.map((a, i) => (
-        <td key={i}>
-          {a ? (
-            <>
-              <span
-                className={
-                  errors[i] !== undefined && parseFloat(errors[i]!) === lowestError
-                    ? highlight
-                    : undefined
-                }
-              >
-                {errors[i]}
-              </span>
-              {' · '}
-              <span
-                className={
-                  correlations[i] !== undefined &&
-                  parseFloat(correlations[i]!) === highestCorrelation
-                    ? highlight
-                    : undefined
-                }
-              >
-                {correlations[i] ?? '-'}
-              </span>
-            </>
-          ) : (
-            '-'
-          )}
-        </td>
-      ))}
-    </>
   );
 };
 
@@ -694,9 +651,7 @@ const predictVariant = ({
     form,
     thin,
     price,
-    benchPrice,
     wet,
-    noStarts,
   },
   wetClubs = [],
 }: {
@@ -712,11 +667,7 @@ const predictVariant = ({
   const typical = getTypicalScores(players, round, { maxTries });
   const baselines = getBaselines(getPlayersBefore(players, round));
   const predictions = predictRound({
-    // the price pull is judged on bench games alone, as the supersub shortlist's
-    // "With price" shows it
-    benchStarts: noStarts || benchPrice
-      ? undefined
-      : { scale: 'position', typical, minutes: baselines },
+    benchStarts: { scale: 'position', typical, minutes: baselines },
     players,
     matches,
     round,
@@ -727,10 +678,6 @@ const predictVariant = ({
     price: price && {
       models: getPriceModels(players, round, { maxTries }),
       weight: price.weight,
-    },
-    subPrice: benchPrice && {
-      models: getPriceModels(players, round, { maxTries, role: 'sub' }),
-      weight: benchPrice.weight,
     },
     blend: {
       typical,

@@ -258,16 +258,20 @@ export const scoreTeam = ({
   teamIds,
   captainId,
   predictions,
+  withoutSupersub = false,
 }: {
   teamIds: number[];
   captainId: number;
   predictions: Prediction[];
+  // leaves the supersub slot out: it is judged on its own, and its luck hides
+  // the rest of the team
+  withoutSupersub?: boolean;
 }): number => {
   const byId = new Map(predictions.map((p) => [p.id, p]));
   return teamIds.reduce((total, id, slot) => {
     const player = byId.get(id);
     // fillers and players who did not play score nothing
-    if (!player) return total;
+    if (!player || (withoutSupersub && slot === 15)) return total;
     const weight =
       slot === 15
         ? player.isTeamsheetSub

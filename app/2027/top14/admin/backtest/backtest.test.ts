@@ -131,3 +131,23 @@ describe("getTypicalScores", () => {
     });
   });
 });
+
+describe("scoreTeam without the supersub", () => {
+  const predictions = Array.from({ length: 18 }, (_, id) => ({
+    id,
+    actual: 10,
+    isTeamsheetSub: id === 15,
+  })) as any[];
+  const team = {
+    teamIds: predictions.map((p) => p.id),
+    captainId: 0,
+    predictions,
+  };
+
+  it("leaves out only the supersub slot", () => {
+    assert.equal(
+      scoreTeam(team) - scoreTeam({ ...team, withoutSupersub: true }),
+      30,
+    );
+  });
+});

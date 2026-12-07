@@ -23,13 +23,20 @@ export const solveTeam = (pool: Prediction[]) =>
     }),
   });
 
+// A team's real score, whole and without the supersub
+export type TeamScore = { total: number; rest: number };
+
 // What the team solved from `pool` really scored under `predictions`
 export const solveAndScore = async (
   pool: Prediction[],
   predictions: Prediction[],
-) => {
+): Promise<TeamScore> => {
   const { teamIds, captainId } = await solveTeam(pool);
-  return scoreTeam({ teamIds, captainId, predictions });
+  const score = { teamIds, captainId, predictions };
+  return {
+    total: scoreTeam(score),
+    rest: scoreTeam({ ...score, withoutSupersub: true }),
+  };
 };
 
 export const percent = (share: number | null) =>

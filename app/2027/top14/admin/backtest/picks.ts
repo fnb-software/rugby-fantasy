@@ -21,6 +21,11 @@ export type PickResult = {
   venue: Pick | null;
   thin: Pick | null;
   all: Pick | null;
+  // the builder with bench starts counted by minutes, or not at all, and with
+  // the bench average pulled toward the price
+  minutes: Pick | null;
+  noStarts: Pick | null;
+  benchPrice: Pick | null;
   rate: Pick | null;
   // supersub only: the first of the shortlist's "checklist" order
   checklist: Pick | null;
@@ -148,6 +153,9 @@ export const comparePicks = ({
   venue,
   thin,
   all,
+  minutes = [],
+  noStarts = [],
+  benchPrice = [],
   rate,
   checks,
   yourId,
@@ -159,6 +167,9 @@ export const comparePicks = ({
   venue: Prediction[];
   thin: Prediction[];
   all: Prediction[];
+  minutes?: Prediction[];
+  noStarts?: Prediction[];
+  benchPrice?: Prediction[];
   rate: Map<number, number>;
   checks?: Map<number, SupersubCheck[]>;
   yourId?: number;
@@ -203,6 +214,9 @@ export const comparePicks = ({
     venue: choose(venue, expected),
     thin: choose(thin, expected),
     all: choose(all, expected),
+    minutes: choose(minutes, expected),
+    noStarts: choose(noStarts, expected),
+    benchPrice: choose(benchPrice, expected),
     rate: choose(current, (p) => rate.get(p.id) ?? 0),
     checklist: chooseByChecklist(),
     you: getChosenPick(current, yourId, role),

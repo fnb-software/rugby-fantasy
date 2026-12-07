@@ -15,6 +15,7 @@ import { formatReport } from './formatReport';
 import { MarginsSections } from './MarginsSections';
 import { getMarginCalls, getUsualHomeMargin } from './margins';
 import { PicksSections } from './PicksSections';
+import BenchAccuracy from './BenchAccuracy';
 import { getShirtStarts, type Lineups } from './shirtNumbers';
 import {
   getShirtModel,
@@ -36,6 +37,7 @@ import { format, percent, solveAndScore } from './teamScore';
 import { toClubMargins } from '../../team-builder/builderPrediction';
 import { getBaselines } from '../../team-builder/shortlist';
 import { getPlayersBefore } from '../../team-builder/playersBefore';
+import { getPriceModels, PRICE_WEIGHT } from '../../team-builder/priceShrink';
 
 type Method =
   | 'current'
@@ -43,9 +45,11 @@ type Method =
   | 'venue'
   | 'thin'
   | 'all'
+  // predicted for the supersub picks only: they only change bench scores
   | 'minutes'
-  | 'half'
-  | 'perfect';
+  | 'noStarts'
+  | 'benchPrice'
+  | 'half';
 
 // The adjusted methods are still predicted (the picks section compares them) but
 // only these are solved
@@ -54,19 +58,19 @@ const METHODS: { method: Method; label: string }[] = [
   // what the team builder does by default: home, thin, at most one try a match
   // and bench starts scaled by position, no shirt
   { method: 'all', label: 'Team builder' },
-  // the other way to count bench starts, to compare as rounds are added
-  { method: 'minutes', label: 'Builder, bench starts by minutes' },
   // hindsight: the builder with margins moved toward the real results, to see
   // what better margins would be worth
   { method: 'half', label: 'Builder, margins half way to the results' },
-  { method: 'perfect', label: 'Builder, real margins' },
 ];
-// How far each what-if moves the bookmakers' margins
-const MARGIN_SHARE: Partial<Record<Method, number>> = { half: 0.5, perfect: 1 };
+// How far the what-if moves the bookmakers' margins
+const MARGIN_SHARE: Partial<Record<Method, number>> = { half: 0.5 };
 type TeamScores = {
   round: number;
   teams: Partial<Record<Method, number>>;
   best?: number;
+  // the same without the supersub
+  rest: Partial<Record<Method, number>>;
+  bestRest?: number;
   error?: string;
 };
 
@@ -163,8 +167,9 @@ const BacktestRunner = ({
           thin: undefined,
           all: venueAdjustment,
           minutes: venueAdjustment,
+          noStarts: venueAdjustment,
+          benchPrice: venueAdjustment,
           half: venueAdjustment,
-          perfect: venueAdjustment,
         };
         const results = getResultMargins(matches);
         // the margins a method predicts with; none for a what-if without results
@@ -177,8 +182,9 @@ const BacktestRunner = ({
         const likeBuilder = (method: Method) =>
           method === 'all' ||
           method === 'minutes' ||
-          method === 'half' ||
-          method === 'perfect';
+          method === 'noStarts' ||
+          method === 'benchPrice' ||
+          method === 'half';
         const baselines = getBaselines(getPlayersBefore(players, round));
         const cappedTypical = getTypicalScores(players, round, {
           maxTries: MAX_TRIES,
@@ -201,7 +207,22 @@ const BacktestRunner = ({
                         minutes: likeBuilder(method) ? baselines : undefined,
                       }
                     : undefined,
-                benchStarts: likeBuilder(method)
+                // judged on bench games alone, as the supersub shortlist's
+                // "With price" shows it
+                subPrice:
+                  method === 'benchPrice'
+                    ? {
+                        models: getPriceModels(players, round, {
+                          maxTries: MAX_TRIES,
+                          role: 'sub',
+                        }),
+                        weight: PRICE_WEIGHT,
+                      }
+                    : undefined,
+                benchStarts:
+                  likeBuilder(method) &&
+                  method !== 'noStarts' &&
+                  method !== 'benchPrice'
                   ? {
                       scale: method === 'minutes' ? 'minutes' : 'position',
                       typical: cappedTypical,
@@ -229,9 +250,10 @@ const BacktestRunner = ({
           thin: predict('thin'),
           all: predict('all'),
           minutes: predict('minutes'),
+          noStarts: predict('noStarts'),
+          benchPrice: predict('benchPrice'),
           half: predict('half'),
-          perfect: predict('perfect'),
-          gaps: { half: marginGap('half'), perfect: marginGap('perfect') } as Partial<
+          gaps: { half: marginGap('half') } as Partial<
             Record<Method, number>
           >,
         };
@@ -249,19 +271,23 @@ const BacktestRunner = ({
     setScores([]);
     setScoredWith(minAppearances);
     for (const t of scoredRounds) {
-      const result: TeamScores = { round: t.round, teams: {} };
+      const result: TeamScores = { round: t.round, teams: {}, rest: {} };
       try {
-        result.best = await solveAndScore(
+        const best = await solveAndScore(
           withHindsight(t.everyone),
           t.everyone,
         );
+        result.best = best.total;
+        result.bestRest = best.rest;
         for (const { method } of METHODS) {
           const predictions = t[method];
           if (!predictions) continue;
-          result.teams[method] = await solveAndScore(
+          const score = await solveAndScore(
             applyMinAppearances(predictions, minAppearances),
             predictions,
           );
+          result.teams[method] = score.total;
+          result.rest[method] = score.rest;
         }
       } catch (e) {
         console.error(`Backtest of round ${t.round} failed`, e);
@@ -329,6 +355,16 @@ const BacktestRunner = ({
         comparable.flatMap((s) => {
           const value = points(s);
           return value === undefined ? [] : [value / s.best!];
+        }),
+      ),
+    );
+
+  const averageRestShare = (method: Method) =>
+    percent(
+      mean(
+        comparable.flatMap((s) => {
+          const value = s.rest[method];
+          return value === undefined ? [] : [value / s.bestRest!];
         }),
       ),
     );
@@ -404,10 +440,14 @@ const BacktestRunner = ({
               venue: t.venue,
               thin: t.thin,
               all: t.all,
+              minutes: t.minutes,
+              noStarts: t.noStarts,
+              benchPrice: t.benchPrice,
             },
           ]),
         )}
       />
+      <BenchAccuracy tested={tested} />
 
       <section className="flex flex-col gap-2 items-start">
         <h2 className="font-bold">Solver team score (proven methods)</h2>
@@ -415,12 +455,12 @@ const BacktestRunner = ({
           why="The test that counts: what the team the solver picks would really have scored. It shows whether an adjustment gets you more points."
           read={[
             'Each cell is the real score of the team solved for that round with that method, under the bookmakers\' margins.',
-            '"Team builder" counts a bench player\'s starts, scaled by position. "Bench starts by minutes" scales them by minutes instead: everything else is the same.',
+            '"Without the supersub" is the same share with the supersub left out of both the team and the best possible: judge ideas about starters there. Ideas about the bench are compared in the supersub picks above. Your team, the leaders and the league include one, so they are not given.',
             '"Best possible" knows the results, so no method can reach it. "Your team" is what you scored in the game.',
             'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',
             'Where one match of a round has no bookmaker odds, it takes the usual home margin.',
-            '"Margins half way" and "Real margins" use the results, so they are what better margins would be worth, not a method you can use. Their rows show how far their margins are from the bookmakers (average points a match). The gap of the real margins is the bookmakers own error.',
-            'A round with an unplayed match has no real margin and is left out of the average.',
+            '"Margins half way" uses the results, so it is what better margins would be worth, not a method you can use. Its row shows how far its margins are from the bookmakers (average points a match).',
+            'A round with an unplayed match has no result to move toward and is left out of the average.',
             'A few points of share over a handful of rounds is noise. Recheck the adjustments after 4 or 5 more rounds.',
           ]}
         />
@@ -508,6 +548,13 @@ const BacktestRunner = ({
                   <td>{averageShare((s) => league[String(s.round)])}</td>
                 </tr>
                 <tr>
+                  <td className="text-left">Without the supersub</td>
+                  {METHODS.map(({ method }) => (
+                    <td key={method}>{averageRestShare(method)}</td>
+                  ))}
+                  <td colSpan={4}></td>
+                </tr>
+                <tr>
                   <td className="text-left">
                     Margin gap to bookmakers (points a match)
                   </td>
@@ -536,10 +583,7 @@ const BacktestRunner = ({
         shirtStarts={shirtStarts}
         wetClubs={wetClubs}
         proven={Object.fromEntries(
-          tested.map((t) => [
-            t.round,
-            { current: t.current, minutes: t.minutes },
-          ]),
+          tested.map((t) => [t.round, { current: t.current }]),
         )}
       />
     </div>
