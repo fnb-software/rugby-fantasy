@@ -39,7 +39,7 @@ const STADIUMS: [RegExp, Venue][] = [
   [/ggl|septeo|altrad|yves du manoir/, VENUES.Montpellier!],
   [/hameau/, VENUES.Pau!],
   [/aime giral/, VENUES.Perpignan!],
-  [/defense arena|u arena/, { indoor: true }],
+  [/defense arena|u arena|plenitude/, { indoor: true }],
   [/dominique duvauchelle/, { latitude: 48.768, longitude: 2.45 }],
   [/jean bouin/, VENUES['Stade français']!],
   [/stade de france/, { latitude: 48.924, longitude: 2.36 }],
@@ -55,17 +55,21 @@ const STADIUMS: [RegExp, Venue][] = [
   [/anoeta|reale arena/, { latitude: 43.301, longitude: -1.974 }],
 ];
 
+// as STADIUMS writes them
+export const normalizeStadium = (stadium: string) =>
+  stadium
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/-/g, ' ');
+
 // Where a match is played: the stadium named by allrugby when it is known here,
 // else the home club's ground, saying so
 export const getVenue = (
   club: string,
   stadium?: string,
 ): { venue: Venue; unknownStadium?: boolean } | null => {
-  const name = stadium
-    ?.toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/-/g, ' ');
+  const name = stadium && normalizeStadium(stadium);
   const known = name && STADIUMS.find(([part]) => part.test(name))?.[1];
   if (known) return { venue: known };
   const venue = VENUES[club];

@@ -18,6 +18,7 @@ import { getUsualHomeMargin } from '../admin/backtest/margins';
 import TeamBuilder from './TeamBuilder';
 import { getViewedRound } from './viewedRound';
 import { getMatchesToSave } from '../weather';
+import { getPitch } from '../pitch';
 import { getActualMargins } from '../results';
 import { getRoundWeather } from '@/app/lib/weather';
 import { getMatchInfo } from '@/app/lib/matchInfoStore';
@@ -60,13 +61,20 @@ const Fantasy = async ({
       ? await getSavedWeather(currentRound)
       : {};
   const matches = fixtures[currentRound] ?? [];
+  const matchInfo = await getMatchInfo(currentRound);
+  const pitches = Object.fromEntries(
+    matches.map((m) => [
+      m.clubdom,
+      getPitch(m.clubdom, matchInfo[m.clubdom]?.stadium),
+    ]),
+  );
   const weather = {
     ...savedWeather,
     ...(await getRoundWeather(
       currentRound < admin.currentRound
         ? getMatchesToSave(matches, savedWeather, false)
         : matches,
-      await getMatchInfo(currentRound),
+      matchInfo,
     )),
   };
   return (
@@ -83,6 +91,7 @@ const Fantasy = async ({
       usualHomeMargin={getUsualHomeMargin(fixtures, currentRound)}
       bookmakerOdds={await getRoundOdds(currentRound)}
       weather={weather}
+      pitches={pitches}
       actualMargins={getActualMargins(fixtures[currentRound] ?? [])}
       priceMargins={getPriceMargins({
         players,
