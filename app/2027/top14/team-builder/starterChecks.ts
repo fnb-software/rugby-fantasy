@@ -86,11 +86,11 @@ export const getStarterChecks = ({
   ];
 };
 
-// For the captain list only. `weather` is that of the player's match.
+// For the captain and supersub lists. `weather` is that of the player's match.
 export const getDryCheck = (weather?: Weather): StarterCheck => ({
   key: 'dry',
   status: !weather ? 'unknown' : isWet(weather) ? 'fail' : 'pass',
   label: 'Dry',
   title:
-    'Less than 0.5 mm of rain, or under a roof. Captain candidates scored about 5 points less in the wet, on too few cases to be sure',
+    'Less than 0.5 mm of rain, or under a roof. Captain and supersub candidates tended to score less in the wet, on too few cases to be sure',
 });

@@ -243,6 +243,9 @@ const Shortlists = ({
                       {label}
                     </th>
                   ))}
+                  <th className="px-1" title="Not counted in the passes">
+                    Weather
+                  </th>
                   <th className="px-1 text-left">Latest games</th>
                   <ScoreHeaders showActual={showActual} />
                 </tr>
@@ -275,6 +278,13 @@ const Shortlists = ({
                           </td>
                         );
                       })}
+                      <td className="px-1 text-center">
+                        <StarterChips
+                          checks={[
+                            getDryCheck(weatherByClub[row.player.club]),
+                          ]}
+                        />
+                      </td>
                       <td className="px-1 py-1">
                         <LatestGames games={row.form.recent} />
                       </td>

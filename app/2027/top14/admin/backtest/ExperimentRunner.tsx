@@ -49,6 +49,9 @@ type Variant = {
   price?: { weight: number };
   // the fixture card's hint, applied as points (HINT_POINTS)
   hint?: Hint;
+  // bars bench players of wet matches from the supersub. It changes the solve
+  // only, not the predictions, so the accuracy tables leave it out.
+  noWetSupersub?: boolean;
 };
 
 // Clubs each hint applies to, by round
@@ -64,6 +67,7 @@ const EXPERIMENTS: Variant[] = [
   // the team builder counts one try a match: this is how it did without
   { key: 'uncapped', label: 'No try cap', uncapped: true },
   { key: 'wet', label: `Wet: ${HINT_POINTS.wet}`, hint: 'wet' },
+  { key: 'noWetSupersub', label: 'No wet supersub', noWetSupersub: true },
   {
     key: 'synthetic',
     label: `Synthetic visitors: +${HINT_POINTS.syntheticVisitor}`,
@@ -135,7 +139,8 @@ export type ProvenPredictions = Record<
   number,
   Record<string, Prediction[] | null>
 >;
-const ACCURACY_COLUMNS = [...PROVEN, ...VARIANTS];
+const PREDICTING = VARIANTS.filter((v) => !v.noWetSupersub);
+const ACCURACY_COLUMNS = [...PROVEN, ...PREDICTING];
 
 
 type Result = {
@@ -201,9 +206,13 @@ const ExperimentRunner = ({
             variant,
             hintClubs: hintClubs[round],
           });
+          const barred = variant.noWetSupersub
+            ? getClubPlayerIds(players, hintClubs[round]?.wet)
+            : [];
           result.scores[variant.key] = await solveAndScore(
             predictions,
             predictions,
+            barred,
           );
         }
       } catch (e) {
@@ -225,7 +234,7 @@ const ExperimentRunner = ({
       const margins = clubMargins[String(round)];
       const venueModel = getVenueModel(players, fixtures, round);
       const byVariant: Record<string, Prediction[]> = Object.fromEntries(
-        VARIANTS.map((variant) => [
+        PREDICTING.map((variant) => [
           variant.key,
           predictVariant({
             players,
@@ -288,6 +297,7 @@ const ExperimentRunner = ({
           '"Team builder" is the reference, the same column as in the full backtest above. Each other column changes one thing about the individual points projected.',
           'The team builder counts no more than one try per match when averaging a player\'s points, as does every column here except "No try cap", which shows what that setting adds. Team points and the game\'s real scores are untouched.',
           '"Wet" and "Synthetic visitors" add the fixture card hints to the expected points of the players concerned. Wet needs the round\'s weather saved from the admin page. Only matches with rain or a synthetic pitch can differ. Their sizes were measured on matches up to round 11, so judge them from round 12.',
+          '"No wet supersub" predicts as the Team builder but does not let a bench player of a wet match be the supersub. It only differs in a round where the builder picked one, and is not in the accuracy tables, which it cannot change.',
           '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
           '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
           '"Gain" is the average points per round against the reference, and "Rounds won" how many rounds beat it. A gain that comes from one round, or flips sign, is luck.',
@@ -675,6 +685,9 @@ const PooledTable = ({
   </TableScroll>
 );
 
+const getClubPlayerIds = (players: any[], clubs: string[] = []): number[] =>
+  players.filter((p) => clubs.includes(p.club)).map((p) => p.id);
+
 // Same settings as the team builder (bookmaker margins, home adjustment, max 1 try, thin
 // records) plus the variant's change
 const predictVariant = ({
@@ -716,11 +729,7 @@ const predictVariant = ({
       getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
   });
   if (!hint) return predictions;
-  const ids = new Set(
-    players
-      .filter((p) => hintClubs?.[hint].includes(p.club))
-      .map((p) => p.id),
-  );
+  const ids = new Set(getClubPlayerIds(players, hintClubs?.[hint]));
   return predictions.map((p) =>
     ids.has(p.id)
       ? {
