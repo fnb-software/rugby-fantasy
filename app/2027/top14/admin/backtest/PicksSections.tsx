@@ -84,6 +84,7 @@ const ROLES: RoleSection[] = [
     role: 'captain',
     title: 'Captain, chosen from everyone',
     fromSquad: false,
+    withLeague: true,
     columns: CAPTAIN_COLUMNS,
     why: 'Shows what each method would pick without being limited to your squad, next to what the leaders picked.',
     read: [
