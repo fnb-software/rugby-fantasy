@@ -27,7 +27,7 @@ import {
   type Pair,
 } from './accuracy';
 import Explanation from './Explanation';
-import { HINT_POINTS, type Hint } from '../../matchHints';
+import { WET_POINTS } from '../../matchHints';
 import TableScroll from './TableScroll';
 import { format, percent, solveAndScore } from './teamScore';
 
@@ -47,15 +47,11 @@ type Variant = {
   // a starter's average pulled toward what his price implies, counted as that
   // many matches (replaces the thin blend for starters)
   price?: { weight: number };
-  // the fixture card's hint, applied as points (HINT_POINTS)
-  hint?: Hint;
-  // bars bench players of wet matches from the supersub. It changes the solve
-  // only, not the predictions, so the accuracy tables leave it out.
-  noWetSupersub?: boolean;
+  // the same for bench scores
+  benchPrice?: { weight: number };
+  // the fixture card's rain hint, applied as points (WET_POINTS)
+  wet?: boolean;
 };
-
-// Clubs each hint applies to, by round
-export type HintClubs = Record<number, Record<Hint, string[]>>;
 
 // The latest three results weigh almost the same, then each older one halves:
 // 1, .98, .95, .48, .24, .12 (the sixth back counts a ninth of the latest)
@@ -66,15 +62,10 @@ const REFERENCE: Variant = { key: 'reference', label: 'Team builder' };
 const EXPERIMENTS: Variant[] = [
   // the team builder counts one try a match: this is how it did without
   { key: 'uncapped', label: 'No try cap', uncapped: true },
-  { key: 'wet', label: `Wet: ${HINT_POINTS.wet}`, hint: 'wet' },
-  { key: 'noWetSupersub', label: 'No wet supersub', noWetSupersub: true },
-  {
-    key: 'synthetic',
-    label: `Synthetic visitors: +${HINT_POINTS.syntheticVisitor}`,
-    hint: 'syntheticVisitor',
-  },
+  { key: 'wet', label: `Wet: ${WET_POINTS}`, wet: true },
   { key: 'price5', label: 'Price: average pulled toward the price, weight 5', price: { weight: 5 } },
   { key: 'price8', label: 'Price: average pulled toward the price, weight 8', price: { weight: 8 } },
+  { key: 'benchPrice', label: 'Bench: pulled toward price', benchPrice: { weight: 5 } },
   { key: 'fade90', label: 'Fade 0.9', fade: 0.9 },
   { key: 'plateau', label: 'Fade: last 3 flat, then halving', fade: PLATEAU_FADE },
   { key: 'form50', label: 'Form: half last 3', form: { games: 3, weight: 0.5 } },
@@ -139,8 +130,7 @@ export type ProvenPredictions = Record<
   number,
   Record<string, Prediction[] | null>
 >;
-const PREDICTING = VARIANTS.filter((v) => !v.noWetSupersub);
-const ACCURACY_COLUMNS = [...PROVEN, ...PREDICTING];
+const ACCURACY_COLUMNS = [...PROVEN, ...VARIANTS];
 
 
 type Result = {
@@ -158,7 +148,7 @@ const ExperimentRunner = ({
   league,
   shirtStarts,
   proven,
-  hintClubs,
+  wetClubs,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
@@ -172,8 +162,8 @@ const ExperimentRunner = ({
   shirtStarts: ShirtStart[];
   // the full backtest's predictions per round, by method
   proven: ProvenPredictions;
-  // rounds without saved weather have no wet clubs
-  hintClubs: HintClubs;
+  // by round; rounds without saved weather have none
+  wetClubs: Record<number, string[]>;
 }) => {
   const [fromRound, setFromRound] = useState(4);
   const [results, setResults] = useState<Result[]>([]);
@@ -204,15 +194,11 @@ const ExperimentRunner = ({
             margins,
             venueModel,
             variant,
-            hintClubs: hintClubs[round],
+            wetClubs: wetClubs[round],
           });
-          const barred = variant.noWetSupersub
-            ? getClubPlayerIds(players, hintClubs[round]?.wet)
-            : [];
           result.scores[variant.key] = await solveAndScore(
             predictions,
             predictions,
-            barred,
           );
         }
       } catch (e) {
@@ -234,7 +220,7 @@ const ExperimentRunner = ({
       const margins = clubMargins[String(round)];
       const venueModel = getVenueModel(players, fixtures, round);
       const byVariant: Record<string, Prediction[]> = Object.fromEntries(
-        PREDICTING.map((variant) => [
+        VARIANTS.map((variant) => [
           variant.key,
           predictVariant({
             players,
@@ -243,7 +229,7 @@ const ExperimentRunner = ({
             margins,
             venueModel,
             variant,
-            hintClubs: hintClubs[round],
+            wetClubs: wetClubs[round],
           }),
         ]),
       );
@@ -296,8 +282,8 @@ const ExperimentRunner = ({
         read={[
           '"Team builder" is the reference, the same column as in the full backtest above. Each other column changes one thing about the individual points projected.',
           'The team builder counts no more than one try per match when averaging a player\'s points, as does every column here except "No try cap", which shows what that setting adds. Team points and the game\'s real scores are untouched.',
-          '"Wet" and "Synthetic visitors" add the fixture card hints to the expected points of the players concerned. Wet needs the round\'s weather saved from the admin page. Only matches with rain or a synthetic pitch can differ. Their sizes were measured on matches up to round 11, so judge them from round 12.',
-          '"No wet supersub" predicts as the Team builder but does not let a bench player of a wet match be the supersub. It only differs in a round where the builder picked one, and is not in the accuracy tables, which it cannot change.',
+          '"Wet" takes the fixture card\'s rain hint off the expected points of everyone in a wet match. It needs the round\'s weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.',
+          '"Bench: pulled toward price" mixes a player\'s bench average with what his price implies for a bench player of his position, counted as 5 matches. Starters are as in the Team builder.',
           '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
           '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
           '"Gain" is the average points per round against the reference, and "Rounds won" how many rounds beat it. A gain that comes from one round, or flips sign, is luck.',
@@ -685,9 +671,6 @@ const PooledTable = ({
   </TableScroll>
 );
 
-const getClubPlayerIds = (players: any[], clubs: string[] = []): number[] =>
-  players.filter((p) => clubs.includes(p.club)).map((p) => p.id);
-
 // Same settings as the team builder (bookmaker margins, home adjustment, max 1 try, thin
 // records) plus the variant's change
 const predictVariant = ({
@@ -696,8 +679,17 @@ const predictVariant = ({
   round,
   margins,
   venueModel,
-  variant: { maxTries: variantTries, uncapped, fade, form, thin, price, hint },
-  hintClubs,
+  variant: {
+    maxTries: variantTries,
+    uncapped,
+    fade,
+    form,
+    thin,
+    price,
+    benchPrice,
+    wet,
+  },
+  wetClubs = [],
 }: {
   players: any[];
   matches: Match[];
@@ -705,7 +697,7 @@ const predictVariant = ({
   margins: Margins;
   venueModel: ReturnType<typeof getVenueModel>;
   variant: Variant;
-  hintClubs?: Record<Hint, string[]>;
+  wetClubs?: string[];
 }): Prediction[] => {
   const maxTries = uncapped ? undefined : variantTries ?? MAX_TRIES;
   const predictions = predictRound({
@@ -720,6 +712,10 @@ const predictVariant = ({
       models: getPriceModels(players, round, { maxTries }),
       weight: price.weight,
     },
+    subPrice: benchPrice && {
+      models: getPriceModels(players, round, { maxTries, role: 'sub' }),
+      weight: benchPrice.weight,
+    },
     blend: {
       typical: getTypicalScores(players, round, { maxTries }),
       weight: thin?.weight ?? THIN_WEIGHT,
@@ -728,14 +724,16 @@ const predictVariant = ({
     starterAdjustment: (p, _minutes, fixture) =>
       getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
   });
-  if (!hint) return predictions;
-  const ids = new Set(getClubPlayerIds(players, hintClubs?.[hint]));
+  if (!wet) return predictions;
+  const ids = new Set(
+    players.filter((p) => wetClubs.includes(p.club)).map((p) => p.id),
+  );
   return predictions.map((p) =>
     ids.has(p.id)
       ? {
           ...p,
-          expectedStarterPoints: p.expectedStarterPoints + HINT_POINTS[hint],
-          expectedSubPoints: p.expectedSubPoints + HINT_POINTS[hint],
+          expectedStarterPoints: p.expectedStarterPoints + WET_POINTS,
+          expectedSubPoints: p.expectedSubPoints + WET_POINTS,
         }
       : p,
   );

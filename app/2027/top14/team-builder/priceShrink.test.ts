@@ -66,6 +66,22 @@ describe('getPriceModels', () => {
     assert.ok(Math.abs(prior! - 50) < 1e-9);
   });
 
+  it('fits the bench line on bench games only', () => {
+    const bench = players.map((p) => ({
+      ...p,
+      stats: {
+        detail: p.stats.detail.map((r) => ({
+          ...r,
+          titulaire: false,
+          remplacant: true,
+        })),
+      },
+    }));
+    assert.deepEqual(getPriceModels(players, 2, { role: 'sub' }), {});
+    assert.ok(getPriceModels(bench, 2, { role: 'sub' }).lib_ailier);
+    assert.deepEqual(getPriceModels(bench, 2), {});
+  });
+
   it('gives no prior for another position', () => {
     const models = getPriceModels(players, 2);
     assert.equal(

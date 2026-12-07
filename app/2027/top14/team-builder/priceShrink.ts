@@ -1,8 +1,9 @@
 // A player's average is partly luck, most for a cheap player doing well. The game's
 // price, set before the round, says what a player of that position is worth: the
 // average is pulled toward it, as if the price counted for `weight` matches.
-// Starters only: what was measured. On by default in the team builder, replacing
-// the thin-record blend for starters.
+// For starters it is a team builder option, off by default, replacing the
+// thin-record blend. For bench players it is only shown in the supersub
+// shortlist and tried in the backtest.
 import { getRoundPlayerOnlyPoints } from '../statsUtil';
 import { blendAverage } from '../admin/backtest/backtest';
 
@@ -32,23 +33,28 @@ export const getPriceBefore = (
   return previous ? Number(previous.valeurapres) : Number(player.valeur) || 0;
 };
 
-// Fitted on the starts before `round`, with the prices of the time
+// Fitted on the starts (or bench games) before `round`, with the prices of the
+// time
 export const getPriceModels = (
   players: any[],
   round: number,
-  { maxTries }: { maxTries?: number } = {},
+  {
+    maxTries,
+    role = 'starter',
+  }: { maxTries?: number; role?: 'starter' | 'sub' } = {},
 ): PriceModels => {
   const byPosition = new Map<string, { price: number; average: number }[]>();
   for (const p of players) {
     const points = getRoundPlayerOnlyPoints(p, { maxTries });
-    const starts = (p.stats?.detail ?? []).filter(
-      (r: any) => r.numero < round && r.titulaire,
+    const games = (p.stats?.detail ?? []).filter(
+      (r: any) =>
+        r.numero < round &&
+        (role === 'starter' ? r.titulaire : r.remplacant && !r.titulaire),
     );
     const price = getPriceBefore(p, round);
-    if (!starts.length || !(price > 0)) continue;
+    if (!games.length || !(price > 0)) continue;
     const average =
-      starts.reduce((sum: number, r: any) => sum + points(r), 0) /
-      starts.length;
+      games.reduce((sum: number, r: any) => sum + points(r), 0) / games.length;
     const list = byPosition.get(p.position) ?? [];
     list.push({ price, average });
     byPosition.set(p.position, list);
@@ -81,7 +87,7 @@ export const getPricePrior = (
   return model && price > 0 ? model.a + model.b * price : undefined;
 };
 
-// What to add to a starter's individual average; undefined without a price line
+// What to add to the individual average in a role; undefined without a price line
 export const getPriceShrinkModifier = ({
   average,
   count,

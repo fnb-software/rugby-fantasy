@@ -229,10 +229,7 @@ const TeamResultsEditor = ({
                 )}
               </span>
             )}
-            {getMatchHints(
-              weather?.[match.clubdom],
-              pitches?.[match.clubdom],
-            ).map((hint) => (
+            {getMatchHints(weather?.[match.clubdom]).map((hint) => (
               <p
                 key={hint.text}
                 className="basis-full text-xs text-amber-700"

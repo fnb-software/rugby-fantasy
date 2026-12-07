@@ -251,6 +251,10 @@ const TeamBuilder = ({
     () => getPriceModels(seen, currentRound, { maxTries }),
     [seen, currentRound, maxTries],
   );
+  const benchPriceModels = useMemo(
+    () => getPriceModels(seen, currentRound, { maxTries, role: 'sub' }),
+    [seen, currentRound, maxTries],
+  );
   const typicalScores = useMemo(
     () => getTypicalScores(seen, currentRound, { maxTries }),
     [seen, currentRound, maxTries],
@@ -483,6 +487,14 @@ const TeamBuilder = ({
     const subPoints =
       projection.expectedSubPoints +
       (thinRole === 'sub' ? thinModifier : 0);
+    // for the supersub shortlist only: no solver input uses it
+    const benchPriceModifier = maxRound
+      ? undefined
+      : getPriceShrinkModifier({
+          average: projection.subPlayerAverage,
+          count: projection.subCount,
+          prior: getPricePrior(benchPriceModels, p, currentRound),
+        });
     // a past round keeps its own figures
     const typedStarterMinutes = maxRound
       ? undefined
@@ -528,6 +540,10 @@ const TeamBuilder = ({
       venueModifier,
       thinModifier,
       thinCount,
+      subWithPrice:
+        benchPriceModifier === undefined
+          ? undefined
+          : (projection.expectedSubPoints + benchPriceModifier) * subFactor,
       isMatchHome,
       usualShirtNumber: shirt?.usualNumber,
       // only official lineups come with numbers

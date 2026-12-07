@@ -4,9 +4,8 @@ import { solve } from '../../solve';
 import { getSolverPool } from '../../team-builder/getSolverPool';
 import { scoreTeam, type Prediction } from './backtest';
 
-// The team the solver picks from `pool`. `excludedSubIds` may not be the
-// supersub, as with the team builder's "Exclude" on the bench.
-export const solveTeam = (pool: Prediction[], excludedSubIds: number[] = []) =>
+// The team the solver picks from `pool`
+export const solveTeam = (pool: Prediction[]) =>
   solve({
     fantasyModel,
     dznString: getDznFromStats({
@@ -17,7 +16,7 @@ export const solveTeam = (pool: Prediction[], excludedSubIds: number[] = []) =>
         lockedIds: [],
         reserveIds: [],
         excludedStarterIds: [],
-        excludedSubIds,
+        excludedSubIds: [],
       }),
       lockedPlayers: [],
       maxCost: undefined,
@@ -28,9 +27,8 @@ export const solveTeam = (pool: Prediction[], excludedSubIds: number[] = []) =>
 export const solveAndScore = async (
   pool: Prediction[],
   predictions: Prediction[],
-  excludedSubIds?: number[],
 ) => {
-  const { teamIds, captainId } = await solveTeam(pool, excludedSubIds);
+  const { teamIds, captainId } = await solveTeam(pool);
   return scoreTeam({ teamIds, captainId, predictions });
 };
 

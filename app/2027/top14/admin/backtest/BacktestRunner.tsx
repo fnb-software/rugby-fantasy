@@ -31,7 +31,7 @@ import type { MyTeams } from '../../myTeam';
 import type { LeaderTeamList } from '../../myTeam';
 import Explanation from './Explanation';
 import TableScroll from './TableScroll';
-import ExperimentRunner, { type HintClubs } from './ExperimentRunner';
+import ExperimentRunner from './ExperimentRunner';
 import { format, percent, solveAndScore } from './teamScore';
 import { toClubMargins } from '../../team-builder/builderPrediction';
 
@@ -76,7 +76,7 @@ const BacktestRunner = ({
   eachLeader = [],
   bookMargins = {},
   priceMargins = {},
-  hintClubs = {},
+  wetClubs = {},
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
@@ -91,7 +91,7 @@ const BacktestRunner = ({
   eachLeader?: LeaderTeamList[];
   bookMargins?: Record<string, Margins>;
   priceMargins?: Record<string, Margins>;
-  hintClubs?: HintClubs;
+  wetClubs?: Record<number, string[]>;
 }) => {
   const [minAppearances, setMinAppearances] = useState(0);
   const [scores, setScores] = useState<TeamScores[]>([]);
@@ -515,7 +515,7 @@ const BacktestRunner = ({
         leaders={leaders}
         league={league}
         shirtStarts={shirtStarts}
-        hintClubs={hintClubs}
+        wetClubs={wetClubs}
         proven={Object.fromEntries(
           tested.map((t) => [t.round, { current: t.current }]),
         )}

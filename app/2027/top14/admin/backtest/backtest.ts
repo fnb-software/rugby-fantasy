@@ -101,6 +101,7 @@ export const predictRound = ({
   fade,
   form,
   price,
+  subPrice,
 }: {
   players: any[];
   matches: Match[];
@@ -123,6 +124,8 @@ export const predictRound = ({
   // his position, counted as `weight` matches. It replaces the thin-record blend
   // for starters; a player without a price line keeps that blend.
   price?: { models: PriceModels; weight: number };
+  // experiment: the same for the bench score, with lines fitted on bench games
+  subPrice?: { models: PriceModels; weight: number };
 }): Prediction[] =>
   players.flatMap((p) => {
     const played = p.stats?.detail?.find((r: any) => r.numero === round);
@@ -149,11 +152,11 @@ export const predictRound = ({
         ? projection.starterPlayerAverage
         : projection.subPlayerAverage;
       const count = isStarter ? projection.startCount : projection.subCount;
-      const prior =
-        price && isStarter ? getPricePrior(price.models, p, round) : undefined;
+      const pull = isStarter ? price : subPrice;
+      const prior = pull ? getPricePrior(pull.models, p, round) : undefined;
       const individual =
         prior !== undefined
-          ? blendAverage({ average, count, typical: prior, weight: price!.weight })
+          ? blendAverage({ average, count, typical: prior, weight: pull!.weight })
           : blend && count <= (blend.maxCount ?? Infinity)
           ? blendAverage({
               average,

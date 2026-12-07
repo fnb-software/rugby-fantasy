@@ -1,55 +1,36 @@
-// What the weather and the pitch suggest about a match. In the team builder they
-// are hints only; the backtest tries them as adjustments. Evidence in docs/next-steps.md ("Weather", "Type of field").
-import type { Pitch } from './pitch';
+// What the weather suggests about a match. In the team builder it is a hint
+// only; the backtest tries it as an adjustment. Evidence in docs/next-steps.md
+// ("Weather").
 import type { Weather } from './weather';
 
 // mm over the match, as tested
 const WET_RAIN = 0.5;
 
-// Expected points added to each player concerned, as measured on 2025/26 and
-// 2026/27 up to round 11. Synthetic is the figure without Montauban.
-export const HINT_POINTS = { wet: -1.4, syntheticVisitor: 2.9 };
-
-export type Hint = 'wet' | 'syntheticVisitor';
+// Expected points added to each player of a wet match, as measured on 2025/26
+// and 2026/27 up to round 11
+export const WET_POINTS = -1.4;
 
 export const isWet = (weather?: Weather) =>
   !!weather && !weather.indoor && weather.rain >= WET_RAIN;
 
-// The clubs of a round each hint applies to. Weather and pitches are keyed by
-// home club.
-export const getHintClubs = (
+// The clubs playing a wet match. Weather is keyed by home club.
+export const getWetClubs = (
   matches: { clubdom: string; clubext: string }[],
   weather: Record<string, Weather>,
-  pitches: Record<string, Pitch>,
-): Record<Hint, string[]> => ({
-  wet: matches
+): string[] =>
+  matches
     .filter((m) => isWet(weather[m.clubdom]))
-    .flatMap((m) => [m.clubdom, m.clubext]),
-  syntheticVisitor: matches
-    .filter((m) => pitches[m.clubdom] === 'synthetic')
-    .map((m) => m.clubext),
-});
+    .flatMap((m) => [m.clubdom, m.clubext]);
 
 export type MatchHint = { text: string; detail: string };
 
-export const getMatchHints = (
-  weather?: Weather,
-  pitch?: Pitch,
-): MatchHint[] => {
-  const hints: MatchHint[] = [];
-  if (isWet(weather)) {
-    hints.push({
-      text: 'Wet: players may score less',
-      detail:
-        'About 1.4 points a player below prediction, 15 wet matches over two seasons, 12 of them in 2025/26.',
-    });
-  }
-  if (pitch === 'synthetic') {
-    hints.push({
-      text: 'Synthetic: visitors may score more',
-      detail:
-        'Visitors beat their prediction by about 4 points over two seasons (3 without Montauban), mostly in 2025/26.',
-    });
-  }
-  return hints;
-};
+export const getMatchHints = (weather?: Weather): MatchHint[] =>
+  isWet(weather)
+    ? [
+        {
+          text: 'Wet: players may score less',
+          detail:
+            'About 1.4 points a player below prediction, 15 wet matches over two seasons, 12 of them in 2025/26.',
+        },
+      ]
+    : [];
