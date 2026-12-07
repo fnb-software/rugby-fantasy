@@ -2,6 +2,7 @@ import { getRoundPlayerOnlyPoints } from "../../statsUtil";
 import { projectPlayer, type Fade, type Form } from "../../team-builder/projectPlayer";
 import { getPricePrior, type PriceModels } from "../../team-builder/priceShrink";
 import { getThinRecordMinutes } from "../../team-builder/thinRecord";
+import { getBenchWithStarts, type StartsScale } from "../../team-builder/benchStarts";
 
 export type Match = {
   clubdom: string;
@@ -103,6 +104,7 @@ export const predictRound = ({
   form,
   price,
   subPrice,
+  benchStarts,
 }: {
   players: any[];
   matches: Match[];
@@ -134,6 +136,13 @@ export const predictRound = ({
   price?: { models: PriceModels; weight: number };
   // experiment: the same for the bench score, with lines fitted on bench games
   subPrice?: { models: PriceModels; weight: number };
+  // a bench player's average counts their starts too, brought down to bench
+  // level (see benchStarts.ts)
+  benchStarts?: {
+    scale: StartsScale;
+    typical: TypicalScores;
+    minutes: Record<string, { subMinutes: number }>;
+  };
 }): Prediction[] =>
   players.flatMap((p) => {
     const played = p.stats?.detail?.find((r: any) => r.numero === round);
@@ -156,10 +165,25 @@ export const predictRound = ({
     });
     const expected = (role: Role) => {
       const isStarter = role === "starter";
-      const average = isStarter
-        ? projection.starterPlayerAverage
-        : projection.subPlayerAverage;
-      const count = isStarter ? projection.startCount : projection.subCount;
+      const roleCount = isStarter ? projection.startCount : projection.subCount;
+      // only for those on the bench, as the team builder does
+      const withStarts =
+        benchStarts && !isStarter && !played.titulaire
+          ? getBenchWithStarts({
+              projection,
+              scale: benchStarts.scale,
+              typicalSub: benchStarts.typical[typicalKey(p.position, "sub")] ?? 0,
+              typicalStarter:
+                benchStarts.typical[typicalKey(p.position, "starter")] ?? 0,
+              typicalSubMinutes: benchStarts.minutes[p.position]?.subMinutes ?? 0,
+            })
+          : undefined;
+      const average =
+        withStarts?.average ??
+        (isStarter
+          ? projection.starterPlayerAverage
+          : projection.subPlayerAverage);
+      const count = withStarts?.count ?? roleCount;
       const pull = isStarter ? price : subPrice;
       const prior = pull ? getPricePrior(pull.models, p, round) : undefined;
       const individual =
@@ -180,7 +204,7 @@ export const predictRound = ({
       if (!typical) return individual + team;
       const minutes = getThinRecordMinutes({
         minutes: isStarter ? projection.starterMinutes : projection.subMinutes,
-        count,
+        count: roleCount,
         typical: isStarter ? typical.starterMinutes : typical.subMinutes,
       });
       return individual + (projection.expectedTeamPoints * minutes) / 80;

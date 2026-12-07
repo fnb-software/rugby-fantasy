@@ -116,8 +116,9 @@ const Shortlists = (
               games (with {PRIOR_MINUTES} typical minutes mixed in) over the
               expected minutes, plus team points. It did not pick better than
               the plain projection in backtests, so it does not order the list.
-              &quot;Current&quot; and &quot;Blended&quot; only use games in the
-              same role. In the latest games, grey is a start, amber a bench
+              &quot;Blended&quot; only uses bench games. &quot;Current&quot; also
+              counts starts, scaled down to bench level, when that filter is on.
+              In the latest games, grey is a start, amber a bench
               game, and T counts tries.
             </p>
             <p>

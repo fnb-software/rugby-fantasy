@@ -419,6 +419,12 @@ const Player = ({
               your {role}: {minutes}&apos;
             </span>
           ))}
+      {!!player?.startsModifier && (
+        <span className="ml-1 text-xs text-slate-500" title="Included in the score">
+          starts: {player.startsModifier > 0 ? "+" : ""}
+          {player.startsModifier.toFixed(1)}
+        </span>
+      )}
       {player && player.thinModifier !== 0 && (
         <span className="ml-1 text-xs text-slate-500" title="Included in the score">
           {player.thinCount} game{player.thinCount === 1 ? "" : "s"}:{" "}

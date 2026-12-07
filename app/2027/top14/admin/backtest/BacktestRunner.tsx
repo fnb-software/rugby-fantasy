@@ -34,6 +34,8 @@ import TableScroll from './TableScroll';
 import ExperimentRunner from './ExperimentRunner';
 import { format, percent, solveAndScore } from './teamScore';
 import { toClubMargins } from '../../team-builder/builderPrediction';
+import { getBaselines } from '../../team-builder/shortlist';
+import { getPlayersBefore } from '../../team-builder/playersBefore';
 
 type Method =
   | 'current'
@@ -41,6 +43,7 @@ type Method =
   | 'venue'
   | 'thin'
   | 'all'
+  | 'minutes'
   | 'half'
   | 'perfect';
 
@@ -48,9 +51,11 @@ type Method =
 // only these are solved
 const METHODS: { method: Method; label: string }[] = [
   { method: 'current', label: 'Plain' },
-  // what the team builder does by default: home, thin and at most one try a
-  // match, no shirt
+  // what the team builder does by default: home, thin, at most one try a match
+  // and bench starts scaled by position, no shirt
   { method: 'all', label: 'Team builder' },
+  // the other way to count bench starts, to compare as rounds are added
+  { method: 'minutes', label: 'Builder, bench starts by minutes' },
   // hindsight: the builder with margins moved toward the real results, to see
   // what better margins would be worth
   { method: 'half', label: 'Builder, margins half way to the results' },
@@ -157,6 +162,7 @@ const BacktestRunner = ({
           venue: venueAdjustment,
           thin: undefined,
           all: venueAdjustment,
+          minutes: venueAdjustment,
           half: venueAdjustment,
           perfect: venueAdjustment,
         };
@@ -167,9 +173,16 @@ const BacktestRunner = ({
           if (share === undefined) return margins ?? null;
           return margins && results ? moveMargins(margins, results, share) : null;
         };
-        // the builder's settings: its try cap and thin records
+        // the builder's settings: its try cap, thin records and bench starts
         const likeBuilder = (method: Method) =>
-          method === 'all' || method === 'half' || method === 'perfect';
+          method === 'all' ||
+          method === 'minutes' ||
+          method === 'half' ||
+          method === 'perfect';
+        const baselines = getBaselines(getPlayersBefore(players, round));
+        const cappedTypical = getTypicalScores(players, round, {
+          maxTries: MAX_TRIES,
+        });
         const predict = (method: Method): Prediction[] | null => {
           const used = marginsOf(method);
           return used
@@ -182,15 +195,19 @@ const BacktestRunner = ({
                 blend:
                   method === 'thin' || likeBuilder(method)
                     ? {
-                        typical: likeBuilder(method)
-                          ? getTypicalScores(players, round, {
-                              maxTries: MAX_TRIES,
-                            })
-                          : typical,
+                        typical: likeBuilder(method) ? cappedTypical : typical,
                         weight: THIN_WEIGHT,
                         maxCount: THIN_MAX_COUNT,
+                        minutes: likeBuilder(method) ? baselines : undefined,
                       }
                     : undefined,
+                benchStarts: likeBuilder(method)
+                  ? {
+                      scale: method === 'minutes' ? 'minutes' : 'position',
+                      typical: cappedTypical,
+                      minutes: baselines,
+                    }
+                  : undefined,
                 starterAdjustment: adjustments[method],
               })
             : null;
@@ -211,6 +228,7 @@ const BacktestRunner = ({
           venue: predict('venue'),
           thin: predict('thin'),
           all: predict('all'),
+          minutes: predict('minutes'),
           half: predict('half'),
           perfect: predict('perfect'),
           gaps: { half: marginGap('half'), perfect: marginGap('perfect') } as Partial<
@@ -397,6 +415,7 @@ const BacktestRunner = ({
           why="The test that counts: what the team the solver picks would really have scored. It shows whether an adjustment gets you more points."
           read={[
             'Each cell is the real score of the team solved for that round with that method, under the bookmakers\' margins.',
+            '"Team builder" counts a bench player\'s starts, scaled by position. "Bench starts by minutes" scales them by minutes instead: everything else is the same.',
             '"Best possible" knows the results, so no method can reach it. "Your team" is what you scored in the game.',
             'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',
             'Where one match of a round has no bookmaker odds, it takes the usual home margin.',
@@ -517,7 +536,10 @@ const BacktestRunner = ({
         shirtStarts={shirtStarts}
         wetClubs={wetClubs}
         proven={Object.fromEntries(
-          tested.map((t) => [t.round, { current: t.current }]),
+          tested.map((t) => [
+            t.round,
+            { current: t.current, minutes: t.minutes },
+          ]),
         )}
       />
     </div>

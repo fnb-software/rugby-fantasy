@@ -36,6 +36,7 @@ import ClubNotesPanel from './ClubNotesPanel';
 import PositionShortlists from './PositionShortlists';
 import { getPlayersBefore } from './playersBefore';
 import ReturningPlayers from './ReturningPlayers';
+import { getBenchWithStarts } from './benchStarts';
 import { getBreak, type Break } from './backAfterBreak';
 import type { ShortlistProps } from './shortlistRows';
 import { getPositionRanks } from './positionRanks';
@@ -249,6 +250,8 @@ const TeamBuilder = ({
   // off: it ranked players better but its team scores were better only because
   // of one round
   const [usePriceShrink, setUsePriceShrink] = useState(false);
+  // on: it predicted bench players better over two seasons
+  const [useBenchStarts, setUseBenchStarts] = useState(true);
   const maxTries = useTryCap ? MAX_TRIES : undefined;
   const priceModels = useMemo(
     () => getPriceModels(seen, currentRound, { maxTries }),
@@ -469,6 +472,20 @@ const TeamBuilder = ({
             prior: getPricePrior(priceModels, p, currentRound),
           })
         : undefined;
+    // a bench player's starts count too, brought down to bench level
+    const withStarts =
+      useBenchStarts && thinRole === 'sub' && !maxRound
+        ? getBenchWithStarts({
+            projection,
+            scale: 'position',
+            typicalSub: typicalScores[`${p.position}:sub`] ?? 0,
+            typicalStarter: typicalScores[`${p.position}:starter`] ?? 0,
+            typicalSubMinutes: baselines[p.position].subMinutes,
+          })
+        : undefined;
+    const startsModifier = withStarts
+      ? withStarts.average - projection.subPlayerAverage
+      : 0;
     const thinModifier =
       priceModifier !== undefined
         ? priceModifier
@@ -477,8 +494,8 @@ const TeamBuilder = ({
             average:
               thinRole === 'starter'
                 ? projection.starterPlayerAverage
-                : projection.subPlayerAverage,
-            count: thinCount,
+                : withStarts?.average ?? projection.subPlayerAverage,
+            count: withStarts?.count ?? thinCount,
             typical: typicalScores[`${p.position}:${thinRole}`] ?? 0,
           })
         : 0;
@@ -527,6 +544,7 @@ const TeamBuilder = ({
       (thinRole === 'starter' ? thinModifier : 0);
     const subPoints =
       expected.expectedSubPoints +
+      startsModifier +
       (thinRole === 'sub' ? thinModifier : 0);
     // for the supersub shortlist only: no solver input uses it
     const benchPriceModifier = maxRound
@@ -581,6 +599,7 @@ const TeamBuilder = ({
       venueModifier,
       thinModifier,
       thinCount,
+      startsModifier,
       subWithPrice:
         benchPriceModifier === undefined
           ? undefined
@@ -934,6 +953,12 @@ const TeamBuilder = ({
             setUseThinModifier,
             'Mixes the average of a player with 0 or 1 appearance in their role with the typical score for their position',
           )}
+          {toggle(
+            'Count starts for bench players',
+            useBenchStarts,
+            setUseBenchStarts,
+            'A bench player’s average takes in their starts too, each counted for the typical bench score over the typical start score of the position',
+          )}
           {resettable(
             'starters excluded',
             excludedStarterPlayers.length,
@@ -1233,9 +1258,11 @@ const TeamBuilder = ({
                     backgroundColor: 'purple',
                   },
                   {
-                    label: 'Thin record modifier',
+                    label: 'Starts / thin record modifier',
                     data: sortedSubPoints.map((p) =>
-                      p.isTeamsheetStarter ? 0 : p.thinModifier * p.subFactor,
+                      p.isTeamsheetStarter
+                        ? 0
+                        : (p.startsModifier + p.thinModifier) * p.subFactor,
                     ),
                     borderWidth: 1,
                     backgroundColor: 'gray',

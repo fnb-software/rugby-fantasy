@@ -43,6 +43,8 @@ export type BuilderOptions = {
   thin: boolean;
   // starters pulled toward their price
   price: boolean;
+  // starts counted for bench players, scaled by position
+  starts: boolean;
 };
 
 export const DEFAULT_OPTIONS: BuilderOptions = {
@@ -50,6 +52,7 @@ export const DEFAULT_OPTIONS: BuilderOptions = {
   tries: true,
   thin: true,
   price: false,
+  starts: true,
 };
 
 export const OPTION_LABELS: Record<keyof BuilderOptions, string> = {
@@ -57,6 +60,7 @@ export const OPTION_LABELS: Record<keyof BuilderOptions, string> = {
   tries: 'Max 1 try',
   thin: 'Thin records',
   price: 'Price',
+  starts: 'Bench starts',
 };
 
 // A short name for a set of options, e.g. "home, 1 try, thin" ("plain" for none)
@@ -66,6 +70,7 @@ export const describeOptions = (o: BuilderOptions): string =>
     o.tries && '1 try',
     o.thin && 'thin',
     o.price && 'price',
+    o.starts && 'starts',
   ]
     .filter(Boolean)
     .join(', ') || 'plain';
@@ -97,7 +102,15 @@ export const getBuilderPrediction = ({
     ? getVenueModel(players, fixtures, round)
     : undefined;
   const maxTries = options.tries ? MAX_TRIES : undefined;
+  const baselines = getBaselines(getPlayersBefore(players, round));
   return predictRound({
+    benchStarts: options.starts
+      ? {
+          scale: 'position',
+          typical: getTypicalScores(players, round, { maxTries }),
+          minutes: baselines,
+        }
+      : undefined,
     players,
     matches,
     round,
@@ -114,7 +127,7 @@ export const getBuilderPrediction = ({
           typical: getTypicalScores(players, round, { maxTries }),
           weight: THIN_WEIGHT,
           maxCount: THIN_MAX_COUNT,
-          minutes: getBaselines(getPlayersBefore(players, round)),
+          minutes: baselines,
         }
       : undefined,
     starterAdjustment: venueModel

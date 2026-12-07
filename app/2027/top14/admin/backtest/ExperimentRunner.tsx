@@ -14,6 +14,8 @@ import { getVenueModel, getVenueModifier } from '../../team-builder/venueModifie
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { ShirtStart } from './shirtNumbers';
 import { getPriceModels } from '../../team-builder/priceShrink';
+import { getBaselines } from '../../team-builder/shortlist';
+import { getPlayersBefore } from '../../team-builder/playersBefore';
 import {
   MAX_TRIES,
   type Fade,
@@ -51,6 +53,8 @@ type Variant = {
   benchPrice?: { weight: number };
   // the fixture card's rain hint, applied as points (WET_POINTS)
   wet?: boolean;
+  // bench players judged on their bench games alone
+  noStarts?: boolean;
 };
 
 // The latest three results weigh almost the same, then each older one halves:
@@ -62,6 +66,8 @@ const REFERENCE: Variant = { key: 'reference', label: 'Team builder' };
 const EXPERIMENTS: Variant[] = [
   // the team builder counts one try a match: this is how it did without
   { key: 'uncapped', label: 'No try cap', uncapped: true },
+  // likewise for the bench players' starts
+  { key: 'noStarts', label: 'Bench: starts not counted', noStarts: true },
   { key: 'wet', label: `Wet: ${WET_POINTS}`, wet: true },
   { key: 'price5', label: 'Price: average pulled toward the price, weight 5', price: { weight: 5 } },
   { key: 'price8', label: 'Price: average pulled toward the price, weight 8', price: { weight: 8 } },
@@ -125,6 +131,7 @@ const VARIANTS = [REFERENCE, ...EXPERIMENTS];
 // tables to see what the experiments are compared with
 const PROVEN: { key: string; label: string }[] = [
   { key: 'current', label: 'Plain' },
+  { key: 'minutes', label: 'Bench starts by minutes' },
 ];
 export type ProvenPredictions = Record<
   number,
@@ -278,12 +285,13 @@ const ExperimentRunner = ({
     <section className="flex flex-col gap-2 items-start">
       <h2 className="font-bold">Experiments: solver team score</h2>
       <Explanation
-        why="Tries new ideas against the settled strategy without running the whole backtest. Only the ideas listed here are replayed, each with the team builder's defaults (bookmaker margins, home adjustment, thin records, max 1 try a match) underneath."
+        why="Tries new ideas against the settled strategy without running the whole backtest. Only the ideas listed here are replayed, each with the team builder's defaults (bookmaker margins, home adjustment, thin records, max 1 try a match, bench starts scaled by position) underneath."
         read={[
           '"Team builder" is the reference, the same column as in the full backtest above. Each other column changes one thing about the individual points projected.',
           'The team builder counts no more than one try per match when averaging a player\'s points, as does every column here except "No try cap", which shows what that setting adds. Team points and the game\'s real scores are untouched.',
+          '"Bench: starts not counted" judges bench players on their bench games alone, to show what counting starts adds.',
           '"Wet" takes the fixture card\'s rain hint off the expected points of everyone in a wet match. It needs the round\'s weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.',
-          '"Bench: pulled toward price" mixes a player\'s bench average with what his price implies for a bench player of his position, counted as 5 matches. Starters are as in the Team builder.',
+          '"Bench: pulled toward price" mixes a player\'s bench average with what his price implies for a bench player of his position, counted as 5 matches. Starters are as in the Team builder. It leaves starts out, so compare it with "Bench: starts not counted".',
           '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
           '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
           '"Gain" is the average points per round against the reference, and "Rounds won" how many rounds beat it. A gain that comes from one round, or flips sign, is luck.',
@@ -672,7 +680,7 @@ const PooledTable = ({
 );
 
 // Same settings as the team builder (bookmaker margins, home adjustment, max 1 try, thin
-// records) plus the variant's change
+// records, bench starts) plus the variant's change
 const predictVariant = ({
   players,
   matches,
@@ -688,6 +696,7 @@ const predictVariant = ({
     price,
     benchPrice,
     wet,
+    noStarts,
   },
   wetClubs = [],
 }: {
@@ -700,7 +709,14 @@ const predictVariant = ({
   wetClubs?: string[];
 }): Prediction[] => {
   const maxTries = uncapped ? undefined : variantTries ?? MAX_TRIES;
+  const typical = getTypicalScores(players, round, { maxTries });
+  const baselines = getBaselines(getPlayersBefore(players, round));
   const predictions = predictRound({
+    // the price pull is judged on bench games alone, as the supersub shortlist's
+    // "With price" shows it
+    benchStarts: noStarts || benchPrice
+      ? undefined
+      : { scale: 'position', typical, minutes: baselines },
     players,
     matches,
     round,
@@ -717,9 +733,10 @@ const predictVariant = ({
       weight: benchPrice.weight,
     },
     blend: {
-      typical: getTypicalScores(players, round, { maxTries }),
+      typical,
       weight: thin?.weight ?? THIN_WEIGHT,
       maxCount: thin?.maxCount ?? THIN_MAX_COUNT,
+      minutes: baselines,
     },
     starterAdjustment: (p, _minutes, fixture) =>
       getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
