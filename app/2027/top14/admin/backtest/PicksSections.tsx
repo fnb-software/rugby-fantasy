@@ -11,15 +11,21 @@ import {
 import {
   comparePicks,
   getBenchChecks,
+  getChosenPick,
   getRateEstimates,
+  type Pick,
   type PickResult,
   type PickRole,
 } from './picks';
-import type { MyTeams } from '../../myTeam';
+import type { LeaderTeamList, MyTeam, MyTeams } from '../../myTeam';
 import Explanation from './Explanation';
 import TableScroll from './TableScroll';
 
 type Column = { key: keyof PickResult; label: string };
+
+// the id a real team chose for a role
+const getTeamPick = (team: MyTeam | undefined, role: PickRole) =>
+  role === 'captain' ? team?.captainId : team?.teamIds[15];
 
 const CAPTAIN_COLUMNS: Column[] = [
   { key: 'current', label: 'Plain' },
@@ -67,6 +73,18 @@ const ROLES: RoleSection[] = [
     ],
   },
   {
+    role: 'captain',
+    title: 'Captain, chosen from everyone',
+    fromSquad: false,
+    columns: CAPTAIN_COLUMNS,
+    why: 'Shows what each method would pick without being limited to your squad, next to what the leaders picked.',
+    read: [
+      'Each cell is who that method would have picked from every starter that round, and the points it brought, doubled.',
+      'So compare the methods with each other. "You" and the leaders chose from their own squads: not like for like.',
+      'The method columns are those of the table above.',
+    ],
+  },
+  {
     role: 'supersub',
     title: 'Supersub, chosen from everyone',
     fromSquad: false,
@@ -89,6 +107,7 @@ export const PicksSections = ({
   fixtures,
   margins: byRound,
   myTeams,
+  eachLeader,
   adjusted,
 }: {
   players: any[];
@@ -97,6 +116,7 @@ export const PicksSections = ({
   // bookmaker margins by club, for the rounds that have odds
   margins: Record<string, Margins>;
   myTeams: MyTeams;
+  eachLeader: LeaderTeamList[];
   // predictions with modifiers, by round, with the same margins
   adjusted: Record<
     number,
@@ -156,31 +176,49 @@ export const PicksSections = ({
     why,
     read,
   }: RoleSection) => {
+    // the leaders picked from their own squads: only where everyone is eligible
+    const leaders = fromSquad ? [] : eachLeader;
+    const shown: { key: string; label: string }[] = [
+      ...columns.filter(({ key }) => key !== 'best'),
+      ...leaders.map(({ rank }) => ({
+        key: `leader${rank}`,
+        label: `Leader #${rank}`,
+      })),
+      ...columns.filter(({ key }) => key === 'best'),
+    ];
     const results = perRound.flatMap(({ round, mine, ...predictions }) => {
       if (fromSquad && !mine) return [];
-      return [
-        {
-          round,
-          result: comparePicks({
-            role,
-            ...predictions,
-            yourId: role === 'captain' ? mine?.captainId : mine?.teamIds[15],
-            squad: fromSquad ? mine!.teamIds : undefined,
-          }),
-        },
-      ];
+      const result: Record<string, Pick | null> = comparePicks({
+        role,
+        ...predictions,
+        yourId: getTeamPick(mine, role),
+        squad: fromSquad ? mine!.teamIds : undefined,
+      });
+      for (const { rank, teams } of leaders) {
+        result[`leader${rank}`] = getChosenPick(
+          predictions.current,
+          getTeamPick(teams[String(round)], role),
+          role,
+        );
+      }
+      return [{ round, result }];
     });
     // average only rounds where every column has a pick, to compare like with like
     const complete = results.filter(({ result }) =>
-      columns.every(({ key }) => result[key]),
+      shown.every(({ key }) => result[key]),
     );
     return (
-      <section key={role} className="flex flex-col gap-2">
+      <section key={title} className="flex flex-col gap-2">
         <h2 className="font-bold">{title}</h2>
         <Explanation
           why={why}
           read={[
             ...read,
+            ...(leaders.length
+              ? [
+                  '"Leader #1" to "#3" are the real picks of the top of the general ranking at your last "Save my picks", you left out. They lead partly because such picks came off.',
+                ]
+              : []),
             'Methods know who started and use the bookmakers\' margins. Compare the averages in the bottom line.',
             'A method is only ahead if it wins over many rounds: one big score can carry an average.',
           ]}
@@ -198,7 +236,7 @@ export const PicksSections = ({
               <thead>
                 <tr>
                   <th className="text-left">Round</th>
-                  {columns.map(({ key, label }) => (
+                  {shown.map(({ key, label }) => (
                     <th key={key} className="pl-4">
                       {label}
                     </th>
@@ -209,7 +247,7 @@ export const PicksSections = ({
                 {results.map(({ round, result }) => (
                   <tr key={round}>
                     <td className="text-left">{round}</td>
-                    {columns.map(({ key }) => {
+                    {shown.map(({ key }) => {
                       const pick = result[key];
                       return (
                         <td key={key} className="pl-4">
@@ -225,7 +263,7 @@ export const PicksSections = ({
                   <td className="text-left">
                     Average ({complete.length} rounds)
                   </td>
-                  {columns.map(({ key }) => (
+                  {shown.map(({ key }) => (
                     <td key={key} className="pl-4">
                       {mean(
                         complete.map(({ result }) => result[key]!.points),

@@ -237,23 +237,36 @@ export const getLeaderPoints = (
     ),
   );
 
+export type LeaderTeamList = { rank: number; teams: MyTeams };
+
+// The teams of each of the top LEADER_COUNT of the leaders' group, by rank, you
+// left out (so two of them when you are one). The ranks are those at the last
+// save, whatever the round.
+export const getEachLeader = (
+  top: TopPicks[],
+  mine?: TeamSheets,
+): LeaderTeamList[] => {
+  const groupId = getGroups(top).leaders;
+  return top
+    .filter(
+      (t) =>
+        t.groupId === groupId &&
+        t.rank <= LEADER_COUNT &&
+        !(mine && isSameTeam(t.sheets, mine)),
+    )
+    .sort((a, b) => a.rank - b.rank)
+    .map((t) => ({ rank: t.rank, teams: readMyTeams(t.sheets).teams }));
+};
+
 // The best team of each round among the top LEADER_COUNT of the leaders' group,
 // by game points; yours is left out like in getLeaderPoints
 export const getLeaderTeams = (
   top: TopPicks[],
   mine?: TeamSheets,
 ): MyTeams => {
-  const groupId = getGroups(top).leaders;
   const teams: MyTeams = {};
-  for (const leader of top.filter(
-    (t) =>
-      t.groupId === groupId &&
-      t.rank <= LEADER_COUNT &&
-      !(mine && isSameTeam(t.sheets, mine)),
-  )) {
-    for (const [round, team] of Object.entries(
-      readMyTeams(leader.sheets).teams,
-    )) {
+  for (const leader of getEachLeader(top, mine)) {
+    for (const [round, team] of Object.entries(leader.teams)) {
       if (!teams[round] || team.gamePoints > teams[round].gamePoints) {
         teams[round] = team;
       }

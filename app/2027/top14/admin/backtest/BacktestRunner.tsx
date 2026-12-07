@@ -28,6 +28,7 @@ import { MAX_TRIES } from '../../team-builder/projectPlayer';
 import { getMarginGap, getResultMargins, moveMargins } from './marginWhatIf';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { MyTeams } from '../../myTeam';
+import type { LeaderTeamList } from '../../myTeam';
 import Explanation from './Explanation';
 import TableScroll from './TableScroll';
 import ExperimentRunner from './ExperimentRunner';
@@ -72,6 +73,7 @@ const BacktestRunner = ({
   myTeams = {},
   leaders = {},
   league = {},
+  eachLeader = [],
   bookMargins = {},
   priceMargins = {},
 }: {
@@ -84,6 +86,8 @@ const BacktestRunner = ({
   leaders?: Record<string, number>;
   // best points of the friends' league's top players by round
   league?: Record<string, number>;
+  // each of the top 3 leaders' teams, for their captain and supersub
+  eachLeader?: LeaderTeamList[];
   bookMargins?: Record<string, Margins>;
   priceMargins?: Record<string, Margins>;
 }) => {
@@ -371,6 +375,7 @@ const BacktestRunner = ({
         fixtures={fixtures}
         margins={clubMargins}
         myTeams={myTeams}
+        eachLeader={eachLeader}
         adjusted={Object.fromEntries(
           tested.map((t) => [
             t.round,

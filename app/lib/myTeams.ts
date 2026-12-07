@@ -2,6 +2,7 @@
 import 'server-only';
 import { get, put } from '@vercel/blob';
 import {
+  getEachLeader,
   getLeaderPoints,
   getLeaderTeams,
   getLeagueBestPoints,
@@ -10,6 +11,7 @@ import {
   readMyTeams,
   type Picks,
   type StoredRounds,
+  type LeaderTeamList,
   type MyTeams,
   type StoredPicks,
   type TeamSheets,
@@ -42,15 +44,17 @@ export const getLeaders = async (
 ): Promise<{
   leaders: Record<string, number>;
   league: Record<string, number>;
+  each: LeaderTeamList[];
 }> => {
   const result = await get(myTeamsBlobKey(userId), { access: 'public' });
-  if (!result || result.statusCode !== 200) return { leaders: {}, league: {} };
+  if (!result || result.statusCode !== 200) return { leaders: {}, league: {}, each: [] };
   const { top = [], ...mine } = JSON.parse(
     await new Response(result.stream).text(),
   ) as StoredPicks;
   return {
     leaders: getLeaderPoints(top, mine as TeamSheets),
     league: getLeagueBestPoints(top, mine as TeamSheets),
+    each: getEachLeader(top, mine as TeamSheets),
   };
 };
 

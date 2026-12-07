@@ -127,6 +127,17 @@ export const getPickPoints = (p: Prediction, role: PickRole): number =>
     ? 2 * p.actual
     : (p.isTeamsheetSub ? 3 : 0.5) * p.actual;
 
+// What a real choice was worth: a pick who did not play scored nothing
+export const getChosenPick = (
+  predictions: Prediction[],
+  id: number | undefined,
+  role: PickRole,
+): Pick | null => {
+  if (id === undefined) return null;
+  const player = predictions.find((p) => p.id === id);
+  return { id, points: player ? getPickPoints(player, role) : 0 };
+};
+
 // Compares each method's choice with yours. Captains are chosen among players
 // who started, supersubs among those who came off the bench. `squad` limits the
 // choice to those ids.
@@ -166,7 +177,6 @@ export const comparePicks = ({
       ? { id: chosen.id, points: getPickPoints(chosen, role) }
       : null;
   };
-  const yours = current.find((p) => p.id === yourId);
   const chooseByChecklist = () => {
     if (role !== 'supersub' || !checks) return null;
     const rows = current.filter(eligible).flatMap((prediction) => {
@@ -195,11 +205,7 @@ export const comparePicks = ({
     all: choose(all, expected),
     rate: choose(current, (p) => rate.get(p.id) ?? 0),
     checklist: chooseByChecklist(),
-    you:
-      yourId === undefined
-        ? null
-        : // a pick who did not play scored nothing
-          { id: yourId, points: yours ? getPickPoints(yours, role) : 0 },
+    you: getChosenPick(current, yourId, role),
     best: choose(current, (p) => getPickPoints(p, role)),
   };
 };

@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   getLeaderPoints,
+  getEachLeader,
   getLeaderTeams,
   getLeagueBestPoints,
   isSameTeam,
@@ -198,6 +199,25 @@ describe("getLeaderTeams", () => {
     const mine = leader(1, 1, 99).sheets;
     const result = getLeaderTeams([leader(1, 1, 99), leader(1, 2, 10)], mine);
     assert.equal(result["3"].teamIds[0], (makeSlots()[0].id ?? 0) + 2000);
+  });
+});
+
+describe("getEachLeader", () => {
+  const leader = (groupId: number, rank: number) => ({
+    groupId,
+    rank,
+    idjg: rank,
+    sheets: {},
+  });
+
+  it("lists the top 3 of the leaders' group by rank", () => {
+    const result = getEachLeader(
+      [3, 1, 4, 2].map((rank) => leader(1, rank)).concat(leader(3, 1)),
+    );
+    assert.deepEqual(
+      result.map((l) => l.rank),
+      [1, 2, 3],
+    );
   });
 });
 
