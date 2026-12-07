@@ -14,7 +14,15 @@ import sortBy from 'lodash/sortBy';
 import { TEAMS } from '../bestTeams';
 import rounds from '../../../../2027/top14/data/rounds';
 import getDznFromStats from '../../../../2027/top14/minizinc/getDznFromStats';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { getActualAppearance } from './actualAppearance';
 import SelectedPlayers from '../SelectedPlayers';
 import { solve } from '../solve';
 import fantasyModel from '../../../../2027/top14/minizinc/fantasy_total.mzn';
@@ -46,7 +54,9 @@ import {
   getPriceModels,
   getPricePrior,
   getPriceShrinkModifier,
+  getPriceBefore,
 } from './priceShrink';
+import { getDisciplineRates } from './disciplineRates';
 import { filterByOwner } from './filterByOwner';
 import {
   entryName,
@@ -97,6 +107,7 @@ Chart.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 const TeamBuilder = ({
   players: snapshot,
   currentRound,
+  adminRound,
   initialResultsForRound,
   teamsheets,
   shirtModel,
@@ -107,7 +118,9 @@ const TeamBuilder = ({
 }: {
   // the whole snapshot: may hold the current round and later ones
   players: any[];
+  // the round on screen: the admin's unless overridden
   currentRound: number;
+  adminRound: number;
   initialResultsForRound: Record<string, number> | null;
   teamsheets: Record<string, Teamsheet>;
   shirtModel: ShirtModel;
@@ -149,6 +162,16 @@ const TeamBuilder = ({
     }
   }, [players]);
 
+  const router = useRouter();
+  const pathname = usePathname();
+  const [isChangingRound, startRoundChange] = useTransition();
+  const changeRound = (round: number) =>
+    startRoundChange(() =>
+      router.push(
+        round === adminRound ? pathname : `${pathname}?round=${round}`,
+        { scroll: false },
+      ),
+    );
   const [club, setClub] = useState('');
   const [position, setPosition] = useState('');
   const [owner, setOwner] = useState('');
@@ -323,16 +346,15 @@ const TeamBuilder = ({
     setPopover((p) => ({ ...p, visible: false }));
   };
 
+  const shownRound = maxRound ? maxRound + 1 : currentRound;
   const roundInfo = rounds.find(
-    (round) =>
-      parseInt(String(round.journee.numero)) ===
-      (maxRound ? maxRound + 1 : currentRound),
+    (round) => parseInt(String(round.journee.numero)) === shownRound,
   );
   if (!roundInfo) {
-    throw new Error(
-      `Round not found ${maxRound ? maxRound + 1 : currentRound}`,
-    );
+    throw new Error(`Round not found ${shownRound}`);
   }
+  // from the whole snapshot: `seen` stops before the round being picked
+  const snapshotById = new Map(snapshot.map((p) => [p.id, p]));
 
   const benchSplits = Object.fromEntries(
     Object.entries(teamsheets).map(([name, sheet]) => [
@@ -474,18 +496,6 @@ const TeamBuilder = ({
     );
     const subFactor = getMinutesFactor(typedSubMinutes, defaultSubMinutes);
 
-    const totalMinutes = p.stats.detail.reduce(
-      (sum: number, r: any) => sum + (r.minutes ?? 0),
-      0,
-    );
-    const getStat = (libelle: string) => {
-      const action = p.stats.stats_individuelles?.find(
-        (a: any) => a.libelle.trim().toLowerCase() === libelle.toLowerCase(),
-      );
-      if (!action || !totalMinutes) return 0;
-      return Math.round((action.total / totalMinutes) * 80 * 10) / 10;
-    };
-
     const bidWinner = bidWinners[p.id];
     const proprietaire =
       bidWinner === undefined
@@ -496,6 +506,8 @@ const TeamBuilder = ({
 
     return {
       ...p,
+      // for display only: no score or solver input may use it
+      actual: getActualAppearance(snapshotById.get(p.id), shownRound),
       proprietaire,
       isTeamsheetStarter,
       isTeamsheetSub,
@@ -532,12 +544,28 @@ const TeamBuilder = ({
       starterNextRoundPoints,
       nextRoundMinutes,
       subNextRoundPoints,
-      avgPenalties: getStat('Conceded penalty'),
-      avgYellowCards: getStat('Yellow cards'),
-      avgOrangeCards: getStat('lib_carton_orange'),
-      avgRedCards: getStat('Red cards'),
+      ...getDisciplineRates(p.stats.detail, shownRound),
+      // a past round's budget goes by the prices of the time
+      valeur:
+        shownRound < adminRound
+          ? getPriceBefore(snapshotById.get(p.id), shownRound)
+          : p.valeur,
     };
   });
+
+  const hasActuals = allPlayersWithPoints.some((p) => p.actual);
+  const actualTooltip = (p: (typeof allPlayersWithPoints)[number]) =>
+    hasActuals
+      ? [
+          `${'Actual'.padEnd(13)}${
+            p.actual
+              ? `${p.actual.points} pts in ${p.actual.minutes}' (${
+                  p.actual.started ? 'start' : 'bench'
+                })`
+              : '–'
+          }`,
+        ]
+      : [];
 
   const clubsWithoutTeamsheet = getClubsWithoutTeamsheet(
     roundInfo.journee.matchs,
@@ -686,6 +714,28 @@ const TeamBuilder = ({
 
       <div className="flex flex-col gap-2 rounded-lg bg-white p-3 text-sm">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <label title="Look at another round. Not saved">
+            Round{` `}
+            <select
+              className="rounded border border-slate-300 bg-white px-1 py-0.5"
+              value={currentRound}
+              disabled={isChangingRound}
+              onChange={(e) => changeRound(Number(e.target.value))}
+            >
+              {rounds.map((r) => {
+                const number = parseInt(String(r.journee.numero));
+                return (
+                  <option key={number} value={number}>
+                    {number}
+                    {number === adminRound ? ' (current)' : ''}
+                  </option>
+                );
+              })}
+            </select>
+            {isChangingRound && (
+              <span className="ml-1 text-slate-500">Loading…</span>
+            )}
+          </label>
           <label title="Charts only">
             Team{` `}
             <select className="rounded border border-slate-300 bg-white px-1 py-0.5" onChange={(e) => setClub(e.target.value)}>
@@ -790,6 +840,16 @@ const TeamBuilder = ({
           )}
         </div>
       </div>
+      {currentRound !== adminRound && (
+        <div className="rounded border border-sky-300 bg-sky-50 p-3 text-sm text-sky-900">
+          <strong>
+            Looking at round {currentRound}, not the current round {adminRound}.
+          </strong>{' '}
+          {currentRound < adminRound
+            ? 'Owners are today’s. Prices are those of the round, estimated for a player who had not played for a while.'
+            : 'Prices and owners are today’s.'}
+        </div>
+      )}
       {filterByTeamsheet && clubsWithoutTeamsheet.length > 0 && (
         <div
           role="alert"
@@ -821,7 +881,7 @@ const TeamBuilder = ({
             >
               {resultsSaveStatus === 'saving'
                 ? 'Saving…'
-                : 'Save expected results'}
+                : `Save expected results for round ${currentRound}`}
             </button>
             {resultsSaveStatus === 'saved' && (
               <span className="text-emerald-700 text-sm">Saved</span>
@@ -979,6 +1039,7 @@ const TeamBuilder = ({
                       }`,
                       `${f('Starts')}${p.startCount}`,
                       `${f('Avg minutes')}${Math.round(p.starterMinutes)}`,
+                      ...actualTooltip(p),
                       ...(p.avgPenalties
                         ? [`${f('Pen/80min')}${p.avgPenalties}`]
                         : []),
@@ -1097,6 +1158,7 @@ const TeamBuilder = ({
                       }`,
                       `${f('Subs')}${p.subCount}`,
                       `${f('Avg minutes')}${Math.round(p.subMinutes)}`,
+                      ...actualTooltip(p),
                       ...(p.avgPenalties
                         ? [`${f('Pen/80min')}${p.avgPenalties}`]
                         : []),
@@ -1139,10 +1201,12 @@ const TeamBuilder = ({
           margins={teamResultsExpected}
           selectedIds={selectedPlayerIds}
           round={currentRound}
+          showActual={hasActuals}
         />
       )}
       <Shortlists
         round={currentRound}
+        showActual={hasActuals}
         players={allPlayersWithPoints}
         availablePlayers={filteredOwner}
         margins={teamResultsExpected}
@@ -1177,6 +1241,7 @@ const TeamBuilder = ({
           margins={teamResultsExpected}
           supersubChecks={supersub ? checkSupersub(supersub) : undefined}
           filterByTeamsheet={filterByTeamsheet}
+          showActual={hasActuals}
           onMinutes={setTypedMinutes}
           // a past round keeps its own figures
           minutesDisabled={!!maxRound}

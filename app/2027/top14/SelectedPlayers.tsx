@@ -1,6 +1,8 @@
 import { useState } from "react";
 import BenchSplitBadge from "./BenchSplitBadge";
 import MarginBadge from "./MarginBadge";
+import ActualResult from "./team-builder/ActualResult";
+import { getActualTotal } from "./team-builder/actualTotal";
 import MinutesInput from "./team-builder/MinutesInput";
 import { getSquadMinutesRole } from "./team-builder/minutesOverride";
 import { PassBadge, SupersubChips } from "./team-builder/SupersubChips";
@@ -39,6 +41,8 @@ const SelectedPlayers = ({
   // checklist of the player in the supersub slot
   supersubChecks,
   filterByTeamsheet,
+  // the round has stats: show what each player really did
+  showActual,
   // typed expected minutes, shared with the shortlists
   onMinutes,
   minutesDisabled,
@@ -79,6 +83,10 @@ const SelectedPlayers = ({
                 : bestIndex,
             -1,
           );
+
+  const actual = showActual
+    ? getActualTotal(players, captainIndex)
+    : undefined;
 
   const toggleCaptainLock = (player) => {
     setLockedCaptainId((currentId) =>
@@ -176,6 +184,14 @@ const SelectedPlayers = ({
               Minutes
             </th>
             <th className="pl-5 text-right">Score</th>
+            {showActual && (
+              <th
+                className="pl-5 text-left"
+                title="The player's real points and minutes this round, before any captain or slot weighting"
+              >
+                Actual
+              </th>
+            )}
             <th className="pl-5 text-left">Actions</th>
           </tr>
         </thead>
@@ -198,6 +214,7 @@ const SelectedPlayers = ({
               }
               onMinutes={onMinutes}
               minutesDisabled={minutesDisabled}
+              showActual={showActual}
               removePlayer={removePlayer}
               excludePlayer={slotIndex === 15 ? excludeSub : excludeStarter}
               isLocked={player ? lockedPlayerIds.includes(player.id) : false}
@@ -262,6 +279,17 @@ const SelectedPlayers = ({
             : 0)
         ).toFixed(0)}{" "}
       </div>
+      {actual && (
+        <div
+          className="text-base font-bold"
+          title="Real points with the same weights: captain ×2, supersub ×3 off the bench or half as a starter, subs half, reserves not counted"
+        >
+          Actual total: {actual.total.toFixed(1)}{" "}
+          <span className="text-xs font-normal text-slate-500">
+            {actual.appeared} of {actual.picked} picked have played
+          </span>
+        </div>
+      )}
       <div className="mt-2 flex flex-wrap gap-2 text-xs">
         {(
           Object.entries(
@@ -337,6 +365,7 @@ const Player = ({
   minutesRole,
   onMinutes,
   minutesDisabled,
+  showActual,
   removePlayer,
   excludePlayer,
   isLocked,
@@ -466,6 +495,11 @@ const Player = ({
         ? (getSlotScore({ player, slotIndex }) || 0).toFixed(1)
         : "–"}
     </td>
+    {showActual && (
+      <td className="pl-5 text-xs">
+        {player && <ActualResult actual={player.actual} />}
+      </td>
+    )}
     <td className="pl-5">
       {player ? (
         <div className={"flex gap-2"}>

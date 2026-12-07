@@ -16,15 +16,29 @@ import { getVenueModel } from './venueModifier';
 import { getPriceMargins } from './priceMargin';
 import { getUsualHomeMargin } from '../admin/backtest/margins';
 import TeamBuilder from './TeamBuilder';
+import { getViewedRound } from './viewedRound';
 
-const Fantasy = async () => {
+const Fantasy = async ({
+  searchParams,
+}: {
+  // ?round=N looks at another round than the admin's
+  searchParams: Promise<{ round?: string }>;
+}) => {
   const session = await auth();
   if (!session?.user?.id)
     redirect('/signin?callbackUrl=/2027/top14/team-builder');
   const players = (await getPlayers(session.user.id)) as any[];
   if (players.length === 0) return <NoPlayers />;
   const admin = await getAdminData();
-  const { currentRound } = admin;
+  const fixtures = Object.fromEntries(
+    rounds.map((r) => [parseInt(String(r.journee.numero)), r.journee.matchs]),
+  );
+  // everything below is for this round
+  const currentRound = getViewedRound(
+    (await searchParams).round,
+    admin.currentRound,
+    Object.keys(fixtures).map(Number),
+  );
   const expected = await getExpectedResults(session.user.id);
   const initialResultsForRound = expected[String(currentRound)] ?? null;
   const teamsheets = admin.teamsheets[String(currentRound)] ?? {};
@@ -36,14 +50,14 @@ const Fantasy = async () => {
       (s) => s.round < currentRound,
     ),
   );
-  const fixtures = Object.fromEntries(
-    rounds.map((r) => [parseInt(String(r.journee.numero)), r.journee.matchs]),
-  );
   const venueModel = getVenueModel(players, fixtures, currentRound);
   return (
     <TeamBuilder
+      // another round starts afresh: margins, squad, filters
+      key={currentRound}
       players={players}
       currentRound={currentRound}
+      adminRound={admin.currentRound}
       initialResultsForRound={initialResultsForRound}
       teamsheets={teamsheets}
       shirtModel={shirtModel}

@@ -4,6 +4,7 @@ import TableScroll from '../admin/backtest/TableScroll';
 import BenchSplitBadge from '../BenchSplitBadge';
 import MarginBadge from '../MarginBadge';
 import { POSITION_LABELS } from '../statsUtil';
+import ActualResult from './ActualResult';
 import LatestGames from './LatestGames';
 import MinutesInput from './MinutesInput';
 import {
@@ -45,6 +46,7 @@ type Role = 'starter' | 'sub';
 
 const Shortlists = ({
   round,
+  showActual,
   players,
   availablePlayers,
   margins,
@@ -60,6 +62,8 @@ const Shortlists = ({
 }: {
   // the round being picked
   round: number;
+  // the round has stats
+  showActual: boolean;
   // everyone, for position baselines
   players: any[];
   // those the owner filter allows
@@ -235,7 +239,7 @@ const Shortlists = ({
                     </th>
                   ))}
                   <th className="px-1 text-left">Latest games</th>
-                  <ScoreHeaders />
+                  <ScoreHeaders showActual={showActual} />
                 </tr>
               </thead>
               <tbody>
@@ -270,7 +274,7 @@ const Shortlists = ({
                         <LatestGames games={row.form.recent} />
                       </td>
                       <MinutesCell role="sub" row={row} {...inputProps} />
-                      <ScoreCells row={row}>
+                      <ScoreCells row={row} showActual={showActual}>
                         <ActionButton
                           primary
                           disabled={selected}
@@ -316,7 +320,7 @@ const Shortlists = ({
                   <th className="px-1 text-left" title="Information only: none beat the expected points consistently in the backtest">
                     Checks
                   </th>
-                  <ScoreHeaders withPlain />
+                  <ScoreHeaders withPlain showActual={showActual} />
                 </tr>
               </thead>
               <tbody>
@@ -344,7 +348,7 @@ const Shortlists = ({
                       />
                     </td>
                     <MinutesCell role="starter" row={row} {...inputProps} />
-                    <ScoreCells row={row} withPlain>
+                    <ScoreCells row={row} withPlain showActual={showActual}>
                       <ActionButton
                         onClick={() => onExcludeStarter(row.player)}
                       >
@@ -433,7 +437,13 @@ const MinutesCell = ({
   );
 };
 
-const ScoreHeaders = ({ withPlain }: { withPlain?: boolean }) => (
+const ScoreHeaders = ({
+  withPlain,
+  showActual,
+}: {
+  withPlain?: boolean;
+  showActual: boolean;
+}) => (
   <>
     <th className="px-1" title="Your expected minutes">
       Minutes →
@@ -455,6 +465,11 @@ const ScoreHeaders = ({ withPlain }: { withPlain?: boolean }) => (
     <th className="px-1" title="Mixed with the typical score for the position">
       Blended
     </th>
+    {showActual && (
+      <th className="px-1" title="Real points and minutes this round">
+        Actual
+      </th>
+    )}
     <th></th>
   </>
 );
@@ -462,10 +477,13 @@ const ScoreHeaders = ({ withPlain }: { withPlain?: boolean }) => (
 const ScoreCells = ({
   row,
   withPlain,
+  showActual,
   children,
 }: {
   withPlain?: boolean;
+  showActual: boolean;
   row: {
+    player: any;
     plain: number;
     defaultPlain?: number;
     estimate: number;
@@ -489,6 +507,11 @@ const ScoreCells = ({
       <Score value={row.current} was={row.defaultCurrent} />
     </td>
     <td className="px-1 text-right text-slate-500">{row.blended.toFixed(1)}</td>
+    {showActual && (
+      <td className="px-1 text-center">
+        <ActualResult actual={row.player.actual} />
+      </td>
+    )}
     <td className="whitespace-nowrap px-2 text-right">{children}</td>
   </>
 );

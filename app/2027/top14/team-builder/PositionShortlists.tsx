@@ -1,4 +1,5 @@
 import MarginBadge from '../MarginBadge';
+import ActualResult from './ActualResult';
 import { StarterChips } from './StarterChips';
 import { getStarterChecks } from './starterChecks';
 import { POSITION_LABELS } from '../statsUtil';
@@ -18,6 +19,7 @@ const PositionShortlists = ({
   margins,
   selectedIds,
   round,
+  showActual,
 }: {
   // those the owner filter and the exclusions allow
   players: any[];
@@ -26,6 +28,8 @@ const PositionShortlists = ({
   selectedIds: (number | null)[];
   // the round being picked
   round: number;
+  // the round has stats
+  showActual: boolean;
 }) => (
   <details className="rounded border border-slate-200 p-2">
     <summary className="cursor-pointer text-base font-bold">
@@ -36,6 +40,7 @@ const PositionShortlists = ({
       slot, 8 with two, 10 with three. In the squad: highlighted. The chips are
       checks to judge by, not a ranking: none beat the expected points
       consistently in the backtest.
+      {showActual && ' After the expected points: real points and minutes.'}
     </p>
     <div className="mt-2 flex flex-wrap gap-6">
       {POSITION_ORDER.map((position) => {
@@ -66,6 +71,11 @@ const PositionShortlists = ({
                     <td className="pr-3 text-right">
                       {p.expectedStarterPoints.toFixed(1)}
                     </td>
+                    {showActual && (
+                      <td className="pr-3 text-xs">
+                        <ActualResult actual={p.actual} />
+                      </td>
+                    )}
                     <td>
                       <StarterChips
                         checks={getStarterChecks({
