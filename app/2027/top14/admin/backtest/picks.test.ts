@@ -29,9 +29,6 @@ const compare = (overrides: any = {}) => {
   return comparePicks({
     role: "supersub",
     current,
-    shirt: current,
-    venue: current,
-    thin: current,
     all: current,
     ...overrides,
   });

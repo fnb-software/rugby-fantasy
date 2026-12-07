@@ -17,9 +17,6 @@ export type Pick = { id: number; points: number };
 
 export type PickResult = {
   current: Pick | null;
-  shirt: Pick | null;
-  venue: Pick | null;
-  thin: Pick | null;
   all: Pick | null;
   // bench tries capped as the starters', and no bench price pull
   oneTry: Pick | null;
@@ -151,6 +148,18 @@ export const getChecklistOrder = (
   }));
 };
 
+// The pick a method makes from its own scores, limited to `squad` when given
+export const getTopPick = (
+  predictions: Prediction[],
+  role: PickRole,
+  squad?: number[],
+): Pick | null =>
+  chooseBest(
+    predictions.filter((p) => isEligible(p, role, squad)),
+    (p) => getExpected(p, role),
+    role,
+  );
+
 // What a captain or supersub choice was worth, with the game's weights
 export const getPickPoints = (p: Prediction, role: PickRole): number =>
   role === 'captain'
@@ -184,9 +193,6 @@ export const getBestChosenPick = (
 export const comparePicks = ({
   role,
   current,
-  shirt,
-  venue,
-  thin,
   all,
   oneTry = [],
   noBenchPrice = [],
@@ -196,9 +202,6 @@ export const comparePicks = ({
 }: {
   role: PickRole;
   current: Prediction[];
-  shirt: Prediction[];
-  venue: Prediction[];
-  thin: Prediction[];
   all: Prediction[];
   oneTry?: Prediction[];
   noBenchPrice?: Prediction[];
@@ -206,19 +209,10 @@ export const comparePicks = ({
   yourId?: number;
   squad?: number[];
 }): PickResult => {
-  const eligible = (p: Prediction) =>
-    (role === 'captain' ? p.isTeamsheetStarter : p.isTeamsheetSub) &&
-    (!squad || squad.includes(p.id));
-  const expected = (p: Prediction) =>
-    role === 'captain' ? p.expectedStarterPoints : p.expectedSubPoints;
-  const choose = (pool: Prediction[], value: (p: Prediction) => number) => {
-    const chosen = pool
-      .filter(eligible)
-      .sort((a, b) => value(b) - value(a))[0];
-    return chosen
-      ? { id: chosen.id, points: getPickPoints(chosen, role) }
-      : null;
-  };
+  const eligible = (p: Prediction) => isEligible(p, role, squad);
+  const expected = (p: Prediction) => getExpected(p, role);
+  const choose = (pool: Prediction[], value: (p: Prediction) => number) =>
+    chooseBest(pool.filter(eligible), value, role);
   const chooseByChecklist = () => {
     if (role !== 'supersub' || !checks) return null;
     const rows = current.filter(eligible).flatMap((prediction) => {
@@ -241,9 +235,6 @@ export const comparePicks = ({
 
   return {
     current: choose(current, expected),
-    shirt: choose(shirt, expected),
-    venue: choose(venue, expected),
-    thin: choose(thin, expected),
     all: choose(all, expected),
     oneTry: choose(oneTry, expected),
     noBenchPrice: choose(noBenchPrice, expected),
@@ -254,6 +245,22 @@ export const comparePicks = ({
 };
 
 // --- helpers ---
+
+const isEligible = (p: Prediction, role: PickRole, squad?: number[]) =>
+  (role === 'captain' ? p.isTeamsheetStarter : p.isTeamsheetSub) &&
+  (!squad || squad.includes(p.id));
+
+const getExpected = (p: Prediction, role: PickRole) =>
+  role === 'captain' ? p.expectedStarterPoints : p.expectedSubPoints;
+
+const chooseBest = (
+  pool: Prediction[],
+  value: (p: Prediction) => number,
+  role: PickRole,
+): Pick | null => {
+  const chosen = [...pool].sort((a, b) => value(b) - value(a))[0];
+  return chosen ? { id: chosen.id, points: getPickPoints(chosen, role) } : null;
+};
 
 // Players as they stood before the round
 const getHistory = (players: any[], round: number): any[] =>

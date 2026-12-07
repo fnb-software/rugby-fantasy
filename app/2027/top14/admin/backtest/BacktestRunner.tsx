@@ -4,7 +4,6 @@ import {
   applyMinAppearances,
   getTestableRounds,
   getRoleTypicalScores,
-  getTypicalScores,
   mean,
   predictRound,
   withHindsight,
@@ -18,10 +17,6 @@ import { getMarginCalls, getUsualHomeMargin } from './margins';
 import { PicksSections } from './PicksSections';
 import BenchAccuracy from './BenchAccuracy';
 import { getShirtStarts, type Lineups } from './shirtNumbers';
-import {
-  getShirtModel,
-  getShirtModifier,
-} from '../../team-builder/shirtModifier';
 import {
   getVenueModel,
   getVenueModifier,
@@ -43,9 +38,6 @@ import { getPriceModels, PRICE_WEIGHT } from '../../team-builder/priceShrink';
 
 type Method =
   | 'current'
-  | 'shirt'
-  | 'venue'
-  | 'thin'
   | 'all'
   // predicted for the supersub picks only: they only change bench scores
   | 'minutes'
@@ -54,7 +46,7 @@ type Method =
   | 'oneTry'
   | 'half';
 
-// The adjusted methods are still predicted (the picks section compares them) but
+// The other methods are still predicted (the bench sections compare them) but
 // only these are solved
 const METHODS: { method: Method; label: string }[] = [
   { method: 'current', label: 'Plain' },
@@ -139,24 +131,6 @@ const BacktestRunner = ({
       getTestableRounds(players).map((round) => {
         const matches = fixtures[round] ?? [];
         const margins = clubMargins[String(round)];
-        const typical = getTypicalScores(players, round);
-        // fitted on earlier rounds, applied to the numbers worn in this one
-        const model = getShirtModel(
-          shirtStarts.filter((s) => s.round < round),
-        );
-        const numbers = new Map(
-          shirtStarts
-            .filter((s) => s.round === round)
-            .map((s) => [s.playerId, s.number]),
-        );
-        const shirtAdjustment = (p: any, minutes: number) =>
-          getShirtModifier({
-            model,
-            playerId: p.id,
-            position: p.position,
-            number: numbers.get(p.id),
-            minutes,
-          })?.delta ?? 0;
         const venueModel = getVenueModel(players, fixtures, round);
         const venueAdjustment = (
           p: any,
@@ -166,9 +140,6 @@ const BacktestRunner = ({
           getVenueModifier({ model: venueModel, playerId: p.id, ...fixture });
         const adjustments = {
           current: undefined,
-          shirt: shirtAdjustment,
-          venue: venueAdjustment,
-          thin: undefined,
           all: venueAdjustment,
           minutes: venueAdjustment,
           noStarts: venueAdjustment,
@@ -223,17 +194,14 @@ const BacktestRunner = ({
                 price: likeBuilder(method)
                   ? { models: priceModels, weight: PRICE_WEIGHT }
                   : undefined,
-                blend:
-                  method === 'thin' || likeBuilder(method)
-                    ? {
-                        typical: likeBuilder(method)
-                          ? cappedTypicals[benchCap(method)].thin
-                          : typical,
-                        weight: THIN_WEIGHT,
-                        maxCount: THIN_MAX_COUNT,
-                        minutes: likeBuilder(method) ? baselines : undefined,
-                      }
-                    : undefined,
+                blend: likeBuilder(method)
+                  ? {
+                      typical: cappedTypicals[benchCap(method)].thin,
+                      weight: THIN_WEIGHT,
+                      maxCount: THIN_MAX_COUNT,
+                      minutes: baselines,
+                    }
+                  : undefined,
                 subPrice:
                   likeBuilder(method) && method !== 'noBenchPrice'
                     ? {
@@ -268,9 +236,6 @@ const BacktestRunner = ({
           // results don't depend on margins, so none are needed here
           everyone: predictRound({ players, matches, round, margins: {} }),
           current: predict('current'),
-          shirt: predict('shirt'),
-          venue: predict('venue'),
-          thin: predict('thin'),
           all: predict('all'),
           minutes: predict('minutes'),
           noStarts: predict('noStarts'),
@@ -282,7 +247,7 @@ const BacktestRunner = ({
           >,
         };
       }),
-    [players, fixtures, clubMargins, shirtStarts],
+    [players, fixtures, clubMargins],
   );
 
   // a round needs at least as much history as the minimum asks for
@@ -448,13 +413,11 @@ const BacktestRunner = ({
         myTeams={myTeams}
         eachLeader={eachLeader}
         leagueTeams={leagueTeams}
+        wetClubs={wetClubs}
         adjusted={Object.fromEntries(
           tested.map((t) => [
             t.round,
             {
-              shirt: t.shirt,
-              venue: t.venue,
-              thin: t.thin,
               all: t.all,
               oneTry: t.oneTry,
               noBenchPrice: t.noBenchPrice,

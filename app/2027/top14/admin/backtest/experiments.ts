@@ -1,0 +1,142 @@
+import {
+  getRoleTypicalScores,
+  predictRound,
+  type Margins,
+  type Match,
+  type Prediction,
+} from './backtest';
+import { getVenueModel, getVenueModifier } from '../../team-builder/venueModifier';
+import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
+import { getPriceModels, PRICE_WEIGHT } from '../../team-builder/priceShrink';
+import { getBaselines } from '../../team-builder/shortlist';
+import { getPlayersBefore } from '../../team-builder/playersBefore';
+import {
+  MAX_BENCH_TRIES,
+  MAX_TRIES,
+  type Fade,
+  type Form,
+} from '../../team-builder/projectPlayer';
+import { WET_POINTS } from '../../matchHints';
+
+// New ideas are tried here against the settled strategy: in the experiments'
+// solver and accuracy tables, and in the captain picks. Once an idea has proved
+// itself, move it to the team builder's defaults and drop it from this list.
+export type Variant = {
+  key: string;
+  label: string;
+  // the team builder's cap unless a column sets its own (0 or more) or `uncapped`
+  maxTries?: number;
+  uncapped?: boolean;
+  fade?: Fade;
+  form?: Form;
+  // thin records: how many earlier appearances still blend, and the weight
+  thin?: { maxCount: number; weight: number };
+  // the team builder's price pull for starters (PRICE_WEIGHT matches) unless a
+  // column sets its own weight or `noPrice`
+  price?: { weight: number };
+  noPrice?: boolean;
+  // the fixture card's rain hint, applied as points (WET_POINTS)
+  wet?: boolean;
+};
+
+// The latest three results weigh almost the same, then each older one halves:
+// 1, .98, .95, .48, .24, .12 (the sixth back counts a ninth of the latest)
+const PLATEAU_FADE: Fade = (ago) =>
+  ago < 3 ? 1 - 0.025 * ago : 0.95 * 0.5 ** (ago - 2);
+
+export const REFERENCE: Variant = { key: 'reference', label: 'Team builder' };
+export const EXPERIMENTS: Variant[] = [
+  // the team builder counts one try a match: this is how it did without
+  { key: 'uncapped', label: 'No try cap', uncapped: true },
+  { key: 'wet', label: `Wet: ${WET_POINTS}`, wet: true },
+  // the team builder pulls toward the price: this is how it did without
+  { key: 'noPrice', label: 'No price pull', noPrice: true },
+  { key: 'price8', label: 'Price pull, weight 8', price: { weight: 8 } },
+  { key: 'fade90', label: 'Fade 0.9', fade: 0.9 },
+  { key: 'plateau', label: 'Fade: last 3 flat, then halving', fade: PLATEAU_FADE },
+  { key: 'form50', label: 'Form: half last 3', form: { games: 3, weight: 0.5 } },
+  { key: 'form100', label: 'Form: only last 3', form: { games: 3, weight: 1 } },
+];
+
+// Same settings as the team builder (bookmaker margins, home adjustment, max 1 try, thin
+// records, bench starts) plus the variant's change
+export const predictVariant = ({
+  players,
+  matches,
+  round,
+  margins,
+  venueModel,
+  variant: {
+    maxTries: variantTries,
+    uncapped,
+    fade,
+    form,
+    thin,
+    price,
+    noPrice,
+    wet,
+  },
+  wetClubs = [],
+}: {
+  players: any[];
+  matches: Match[];
+  round: number;
+  margins: Margins;
+  venueModel: ReturnType<typeof getVenueModel>;
+  variant: Variant;
+  wetClubs?: string[];
+}): Prediction[] => {
+  const maxTries = uncapped ? undefined : variantTries ?? MAX_TRIES;
+  // bench scores keep their own cap, unless the column has none
+  const benchMaxTries = uncapped ? undefined : MAX_BENCH_TRIES;
+  const typical = getRoleTypicalScores(players, round, {
+    maxTries,
+    benchMaxTries,
+  });
+  const baselines = getBaselines(getPlayersBefore(players, round));
+  const predictions = predictRound({
+    benchStarts: { scale: 'position', typical: typical.bench, minutes: baselines },
+    players,
+    matches,
+    round,
+    margins,
+    maxTries,
+    benchMaxTries,
+    fade,
+    form,
+    subPrice: {
+      models: getPriceModels(players, round, {
+        maxTries: benchMaxTries,
+        role: 'sub',
+      }),
+      weight: PRICE_WEIGHT,
+    },
+    price: noPrice
+      ? undefined
+      : {
+          models: getPriceModels(players, round, { maxTries }),
+          weight: price?.weight ?? PRICE_WEIGHT,
+        },
+    blend: {
+      typical: typical.thin,
+      weight: thin?.weight ?? THIN_WEIGHT,
+      maxCount: thin?.maxCount ?? THIN_MAX_COUNT,
+      minutes: baselines,
+    },
+    starterAdjustment: (p, _minutes, fixture) =>
+      getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
+  });
+  if (!wet) return predictions;
+  const ids = new Set(
+    players.filter((p) => wetClubs.includes(p.club)).map((p) => p.id),
+  );
+  return predictions.map((p) =>
+    ids.has(p.id)
+      ? {
+          ...p,
+          expectedStarterPoints: p.expectedStarterPoints + WET_POINTS,
+          expectedSubPoints: p.expectedSubPoints + WET_POINTS,
+        }
+      : p,
+  );
+};

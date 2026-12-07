@@ -13,15 +13,19 @@ import {
   getBestChosenPick,
   getBenchChecks,
   getChosenPick,
+  getTopPick,
   type Pick,
   type PickResult,
   type PickRole,
 } from './picks';
 import type { LeaderTeamList, MyTeam, MyTeams } from '../../myTeam';
 import Explanation from './Explanation';
+import { EXPERIMENTS, predictVariant } from './experiments';
+import { getVenueModel } from '../../team-builder/venueModifier';
 import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 
-type Column = { key: keyof PickResult; label: string };
+// an experiment column is `exp:` and the experiment's key
+type Column = { key: keyof PickResult | `exp:${string}`; label: string };
 
 // the id a real team chose for a role
 const getTeamPick = (team: MyTeam | undefined, role: PickRole) =>
@@ -29,14 +33,14 @@ const getTeamPick = (team: MyTeam | undefined, role: PickRole) =>
 
 const CAPTAIN_COLUMNS: Column[] = [
   { key: 'current', label: 'Plain' },
-  { key: 'venue', label: '+ home' },
-  { key: 'thin', label: '+ thin' },
-  { key: 'shirt', label: '+ shirt' },
   { key: 'all', label: 'Builder' },
+  ...EXPERIMENTS.map(({ key, label }) => ({
+    key: `exp:${key}` as const,
+    label,
+  })),
   { key: 'you', label: 'You' },
   { key: 'best', label: 'Best' },
 ];
-// the home and shirt adjustments only change starters
 const SUPERSUB_COLUMNS: Column[] = [
   { key: 'all', label: 'Builder' },
   { key: 'noBenchPrice', label: 'Without price' },
@@ -70,7 +74,9 @@ const ROLES: RoleSection[] = [
     read: [
       'Each cell is who that method would have picked from your own squad that round, and the points it brought, doubled.',
       '"You" is your real pick, "Best" the best there was in your squad, so the comparison with you is like for like.',
-      '"Plain" is the formula without adjustments; "+ home", "+ thin" and "+ shirt" add one adjustment each; "Builder" is what the team builder does by default: home, thin records, at most one try a match and the average pulled toward the price.',
+      '"Plain" is the formula without adjustments. "Builder" is what the team builder does by default: home, thin records, at most one try a match and the average pulled toward the price.',
+      'The columns after "Builder" are those of the experiments\' solver table below, each "Builder" with one change: "No try cap" and "No price pull" leave a setting out, "Wet" counts the rain, "Price pull, weight 8" counts the price for more, the "Fade" ones weigh older games less and the "Form" ones mix in the last three.',
+      'These ideas were tried on the rounds shown: judge them on later ones.',
       'The safest source of captains is a starter from a side expected to win big.',
     ],
   },
@@ -115,6 +121,7 @@ export const PicksSections = ({
   eachLeader,
   leagueTeams,
   adjusted,
+  wetClubs,
 }: {
   players: any[];
   rounds: number[];
@@ -124,13 +131,12 @@ export const PicksSections = ({
   myTeams: MyTeams;
   eachLeader: LeaderTeamList[];
   leagueTeams: MyTeams[];
+  // by round, for the "Wet" experiment
+  wetClubs: Record<number, string[]>;
   // predictions with modifiers, by round, with the same margins
   adjusted: Record<
     number,
     Record<
-      | 'shirt'
-      | 'venue'
-      | 'thin'
       | 'all'
       | 'oneTry'
       | 'noBenchPrice',
@@ -155,17 +161,21 @@ export const PicksSections = ({
             round,
             mine,
             current,
-            shirt: adjusted[round]?.shirt ?? current,
-            venue: adjusted[round]?.venue ?? current,
-            thin: adjusted[round]?.thin ?? current,
             all: adjusted[round]?.all ?? current,
             oneTry: adjusted[round]?.oneTry ?? current,
             noBenchPrice: adjusted[round]?.noBenchPrice ?? current,
             checks: getBenchChecks({ players, matches, round, margins }),
+            experiments: predictExperiments({
+              players,
+              fixtures,
+              round,
+              margins,
+              wetClubs: wetClubs[round],
+            }),
           },
         ];
       }),
-    [players, rounds, fixtures, byRound, myTeams, adjusted],
+    [players, rounds, fixtures, byRound, myTeams, adjusted, wetClubs],
   );
 
   // rounds where the app's weights do not reproduce the game's total
@@ -205,7 +215,7 @@ export const PicksSections = ({
       ...(league.length ? [{ key: 'league', label: 'League best' }] : []),
       ...columns.filter(({ key }) => key === 'best'),
     ];
-    const results = perRound.flatMap(({ round, mine, ...predictions }) => {
+    const results = perRound.flatMap(({ round, mine, experiments, ...predictions }) => {
       if (fromSquad && !mine) return [];
       const result: Record<string, Pick | null> = comparePicks({
         role,
@@ -213,6 +223,13 @@ export const PicksSections = ({
         yourId: getTeamPick(mine, role),
         squad: fromSquad ? mine!.teamIds : undefined,
       });
+      for (const [key, predicted] of Object.entries(experiments)) {
+        result[`exp:${key}`] = getTopPick(
+          predicted,
+          role,
+          fromSquad ? mine!.teamIds : undefined,
+        );
+      }
       for (const { rank, teams } of leaders) {
         result[`leader${rank}`] = getChosenPick(
           predictions.current,
@@ -337,5 +354,38 @@ export const PicksSections = ({
       )}
       {ROLES.map(table)}
     </>
+  );
+};
+
+// --- helpers ---
+
+// Each experiment's predictions of a round, by its key
+const predictExperiments = ({
+  players,
+  fixtures,
+  round,
+  margins,
+  wetClubs,
+}: {
+  players: any[];
+  fixtures: Record<number, Match[]>;
+  round: number;
+  margins: Margins;
+  wetClubs?: string[];
+}): Record<string, Prediction[]> => {
+  const venueModel = getVenueModel(players, fixtures, round);
+  return Object.fromEntries(
+    EXPERIMENTS.map((variant) => [
+      variant.key,
+      predictVariant({
+        players,
+        matches: fixtures[round] ?? [],
+        round,
+        margins,
+        venueModel,
+        variant,
+        wetClubs,
+      }),
+    ]),
   );
 };
