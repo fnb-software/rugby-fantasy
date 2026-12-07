@@ -115,6 +115,7 @@ const TeamBuilder = ({
   usualHomeMargin,
   bookmakerOdds,
   priceMargins,
+  actualMargins,
 }: {
   // the whole snapshot: may hold the current round and later ones
   players: any[];
@@ -128,6 +129,8 @@ const TeamBuilder = ({
   usualHomeMargin: number | null;
   bookmakerOdds: RoundOdds;
   priceMargins: Record<string, number>;
+  // of the matches already played, by home club; for display only
+  actualMargins: Record<string, number>;
 }) => {
   const players = snapshot;
   const allClubs = useMemo(() => CLUBS, [players]);
@@ -868,6 +871,7 @@ const TeamBuilder = ({
             usualHomeMargin={usualHomeMargin}
             bookmakerOdds={bookmakerOdds}
             priceMargins={priceMargins}
+            actualMargins={actualMargins}
             onChange={(next) => {
               setTeamResultsExpected(next);
               setResultsSaveStatus('idle');

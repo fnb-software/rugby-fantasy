@@ -76,6 +76,16 @@ export const applyResults = <T extends Fixture>(
     ...results.find((r) => isSameMatch(r, fixture)),
   }));
 
+// Home margin of each finished match, keyed by home club
+export const getActualMargins = (
+  matches: GameMatch[],
+): Record<string, number> =>
+  Object.fromEntries(
+    matches
+      .filter(isFinished)
+      .map((m) => [m.clubdom, Number(m.but_dom) - Number(m.but_ext)]),
+  );
+
 // Rounds that have kicked off and still have a match without a result
 export const getMissingRounds = (
   fixtures: RoundFixtures,

@@ -1,6 +1,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyResults, getMissingRounds, readResults } from './results';
+import {
+  applyResults,
+  getActualMargins,
+  getMissingRounds,
+  readResults,
+} from './results';
 
 const makeMatch = (overrides = {}) => ({
   clubdom: 'Pau',
@@ -49,6 +54,13 @@ describe('applyResults', () => {
       readResults([makeMatch()], [upcoming]).results,
     );
     assert.deepEqual(match, makeMatch());
+  });
+});
+
+describe('getActualMargins', () => {
+  it("gives the home side's margin of finished matches only", () => {
+    const away = makeMatch({ clubdom: 'Lyon', but_dom: 10, but_ext: 25 });
+    assert.deepEqual(getActualMargins([away, upcoming]), { Lyon: -15 });
   });
 });
 

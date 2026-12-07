@@ -14,6 +14,8 @@ type Props = {
   bookmakerOdds?: RoundOdds;
   // home margin from the teamsheets' player prices, keyed by home club
   priceMargins?: Record<string, number>;
+  // home margin of the matches already played, keyed by home club
+  actualMargins?: Record<string, number>;
 };
 
 const ALLRUGBY_SLUGS: Record<string, string> = {
@@ -78,6 +80,7 @@ const TeamResultsEditor = ({
   usualHomeMargin,
   bookmakerOdds,
   priceMargins,
+  actualMargins,
 }: Props) => {
   const unset = getFixturesWithoutMargin(matches, teamResultsExpected);
   const homeMargin =
@@ -150,6 +153,7 @@ const TeamResultsEditor = ({
         const homeResult = teamResultsExpected[match.clubdom] ?? "";
         const odds = bookmakerOdds?.[match.clubdom];
         const priceMargin = priceMargins?.[match.clubdom];
+        const actualMargin = actualMargins?.[match.clubdom];
         return (
           <div
             key={match.clubdom}
@@ -168,9 +172,19 @@ const TeamResultsEditor = ({
               }
               className="ml-auto w-16 border border-slate-300 rounded px-2 py-1 text-center text-sm"
             />
-            {(odds || priceMargin !== undefined) && (
+            {(odds ||
+              priceMargin !== undefined ||
+              actualMargin !== undefined) && (
               // stacked, so a card with long club names stays on one line
               <span className="w-20 text-xs leading-tight">
+                {actualMargin !== undefined && (
+                  <span
+                    className="block font-bold text-slate-900"
+                    title="The home side's real margin"
+                  >
+                    actual {formatMargin(actualMargin)}
+                  </span>
+                )}
                 {odds && (
                   <span
                     className="block text-slate-600"
