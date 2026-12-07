@@ -10,6 +10,7 @@ import {
 } from './backtest';
 import {
   comparePicks,
+  getBestChosenPick,
   getBenchChecks,
   getChosenPick,
   getRateEstimates,
@@ -56,6 +57,8 @@ type RoleSection = {
   title: string;
   // limit every method to the 18 you picked that round
   fromSquad: boolean;
+  // adds the best pick among the league's top players
+  withLeague?: boolean;
   columns: Column[];
   why: string;
   read: string[];
@@ -91,6 +94,7 @@ const ROLES: RoleSection[] = [
     role: 'supersub',
     title: 'Supersub, chosen from everyone',
     fromSquad: false,
+    withLeague: true,
     columns: SUPERSUB_COLUMNS,
     why: "A supersub's points count three times if they come off the bench, and half if they start. It is the other deciding pick.",
     read: [
@@ -113,6 +117,7 @@ export const PicksSections = ({
   margins: byRound,
   myTeams,
   eachLeader,
+  leagueTeams,
   adjusted,
 }: {
   players: any[];
@@ -122,6 +127,7 @@ export const PicksSections = ({
   margins: Record<string, Margins>;
   myTeams: MyTeams;
   eachLeader: LeaderTeamList[];
+  leagueTeams: MyTeams[];
   // predictions with modifiers, by round, with the same margins
   adjusted: Record<
     number,
@@ -189,18 +195,21 @@ export const PicksSections = ({
     role,
     title,
     fromSquad,
+    withLeague,
     columns,
     why,
     read,
   }: RoleSection) => {
     // the leaders picked from their own squads: only where everyone is eligible
     const leaders = fromSquad ? [] : eachLeader;
+    const league = withLeague ? leagueTeams : [];
     const shown: { key: string; label: string }[] = [
       ...columns.filter(({ key }) => key !== 'best'),
       ...leaders.map(({ rank }) => ({
         key: `leader${rank}`,
         label: `Leader #${rank}`,
       })),
+      ...(league.length ? [{ key: 'league', label: 'League best' }] : []),
       ...columns.filter(({ key }) => key === 'best'),
     ];
     const results = perRound.flatMap(({ round, mine, ...predictions }) => {
@@ -215,6 +224,13 @@ export const PicksSections = ({
         result[`leader${rank}`] = getChosenPick(
           predictions.current,
           getTeamPick(teams[String(round)], role),
+          role,
+        );
+      }
+      if (league.length) {
+        result.league = getBestChosenPick(
+          predictions.current,
+          league.flatMap((teams) => getTeamPick(teams[String(round)], role) ?? []),
           role,
         );
       }
@@ -234,6 +250,11 @@ export const PicksSections = ({
             ...(leaders.length
               ? [
                   '"Leader #1" to "#3" are the real picks of the top of the general ranking at your last "Save my picks", you left out. They lead partly because such picks came off.',
+                ]
+              : []),
+            ...(league.length
+              ? [
+                  '"League best" is, each round, the pick that paid most among the saved top players of your friends\' league, you left out. It is chosen after the fact among several people, so it flatters: no one of them need have done that well.',
                 ]
               : []),
             'Methods know who started and use the bookmakers\' margins. Compare the averages in the bottom line.',

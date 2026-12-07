@@ -82,6 +82,7 @@ const BacktestRunner = ({
   leaders = {},
   league = {},
   eachLeader = [],
+  leagueTeams = [],
   bookMargins = {},
   priceMargins = {},
   wetClubs = {},
@@ -97,6 +98,8 @@ const BacktestRunner = ({
   league?: Record<string, number>;
   // each of the top 3 leaders' teams, for their captain and supersub
   eachLeader?: LeaderTeamList[];
+  // the teams of the friends' league's top players
+  leagueTeams?: MyTeams[];
   bookMargins?: Record<string, Margins>;
   priceMargins?: Record<string, Margins>;
   wetClubs?: Record<number, string[]>;
@@ -429,6 +432,7 @@ const BacktestRunner = ({
         margins={clubMargins}
         myTeams={myTeams}
         eachLeader={eachLeader}
+        leagueTeams={leagueTeams}
         adjusted={Object.fromEntries(
           tested.map((t) => [
             t.round,

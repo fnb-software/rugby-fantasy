@@ -143,6 +143,16 @@ export const getChosenPick = (
   return { id, points: player ? getPickPoints(player, role) : 0 };
 };
 
+// The choice that paid most among several real teams' picks for a role
+export const getBestChosenPick = (
+  predictions: Prediction[],
+  ids: number[],
+  role: PickRole,
+): Pick | null =>
+  ids
+    .map((id) => getChosenPick(predictions, id, role)!)
+    .sort((a, b) => b.points - a.points)[0] ?? null;
+
 // Compares each method's choice with yours. Captains are chosen among players
 // who started, supersubs among those who came off the bench. `squad` limits the
 // choice to those ids.

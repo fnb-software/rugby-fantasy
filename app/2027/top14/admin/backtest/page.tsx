@@ -26,7 +26,9 @@ const BacktestPage = async () => {
   if (players.length === 0) return <NoPlayers />;
   const savedMargins = await getExpectedResults(session.user.id);
   const myTeams = await getMyTeams(session.user.id);
-  const { leaders, league, each } = await getLeaders(session.user.id);
+  const { leaders, league, each, leagueTeams } = await getLeaders(
+    session.user.id,
+  );
   const { teamsheets, currentRound } = await getAdminData();
   const bookMargins = Object.fromEntries(
     await Promise.all(
@@ -62,6 +64,7 @@ const BacktestPage = async () => {
       leaders={leaders}
       league={league}
       eachLeader={each}
+      leagueTeams={leagueTeams}
       bookMargins={bookMargins}
       priceMargins={getPlayedPriceMargins(players, fixtures)}
       wetClubs={wetClubs}

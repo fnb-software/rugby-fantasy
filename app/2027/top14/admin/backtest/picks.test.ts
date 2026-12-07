@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { comparePicks, getRateEstimates } from "./picks";
+import { comparePicks,
+  getBestChosenPick, getRateEstimates } from "./picks";
 
 const makePrediction = (id: number, overrides: any = {}) => ({
   id,
@@ -96,5 +97,23 @@ describe("getRateEstimates", () => {
 
   it("does not depend on what happened in the round tested", () => {
     assert.equal(estimate(0), estimate(99));
+  });
+});
+
+describe('getBestChosenPick', () => {
+  const predictions = [
+    { id: 1, actual: 10, isTeamsheetSub: true },
+    { id: 2, actual: 40, isTeamsheetSub: false },
+  ] as any[];
+
+  it('takes the pick that paid most, with the supersub multiplier', () => {
+    assert.deepEqual(getBestChosenPick(predictions, [2, 1], 'supersub'), {
+      id: 1,
+      points: 30,
+    });
+  });
+
+  it('is empty without a team', () => {
+    assert.equal(getBestChosenPick(predictions, [], 'supersub'), null);
   });
 });

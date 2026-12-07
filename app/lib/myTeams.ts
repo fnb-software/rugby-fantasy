@@ -6,6 +6,7 @@ import {
   getLeaderPoints,
   getLeaderTeams,
   getLeagueBestPoints,
+  getLeagueTeams,
   getStoredRounds,
   mergePicks,
   readMyTeams,
@@ -45,9 +46,11 @@ export const getLeaders = async (
   leaders: Record<string, number>;
   league: Record<string, number>;
   each: LeaderTeamList[];
+  leagueTeams: MyTeams[];
 }> => {
   const result = await get(myTeamsBlobKey(userId), { access: 'public' });
-  if (!result || result.statusCode !== 200) return { leaders: {}, league: {}, each: [] };
+  if (!result || result.statusCode !== 200)
+    return { leaders: {}, league: {}, each: [], leagueTeams: [] };
   const { top = [], ...mine } = JSON.parse(
     await new Response(result.stream).text(),
   ) as StoredPicks;
@@ -55,6 +58,7 @@ export const getLeaders = async (
     leaders: getLeaderPoints(top, mine as TeamSheets),
     league: getLeagueBestPoints(top, mine as TeamSheets),
     each: getEachLeader(top, mine as TeamSheets),
+    leagueTeams: getLeagueTeams(top, mine as TeamSheets),
   };
 };
 

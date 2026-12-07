@@ -299,6 +299,19 @@ export const getLeagueBestPoints = (
     ),
   );
 
+// The teams of each saved top player of the league, you left out
+export const getLeagueTeams = (
+  top: TopPicks[],
+  mine?: TeamSheets,
+): MyTeams[] => {
+  const groupId = getGroups(top).league;
+  return top
+    .filter(
+      (t) => t.groupId === groupId && !(mine && isSameTeam(t.sheets, mine)),
+    )
+    .map((t) => readMyTeams(t.sheets).teams);
+};
+
 // The same players in every round both have: you, found in a ranking
 export const isSameTeam = (a: TeamSheets, b: TeamSheets): boolean => {
   const common = Object.keys(a).filter((round) => round in b);
