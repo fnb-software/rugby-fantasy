@@ -1,3 +1,4 @@
+import { getRoleTypicalScores } from "./backtest";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -149,5 +150,33 @@ describe("scoreTeam without the supersub", () => {
       scoreTeam(team) - scoreTeam({ ...team, withoutSupersub: true }),
       30,
     );
+  });
+});
+
+describe("getRoleTypicalScores", () => {
+  // two tries as a starter and two off the bench, for a back
+  const game = (numero: number, titulaire: boolean) => ({
+    numero,
+    titulaire,
+    remplacant: !titulaire,
+    stats: [{ libelle: "lib_essai", total: 2 }],
+  });
+  const players = [
+    {
+      position: "lib_34aile",
+      stats: { detail: [game(1, true), game(2, false)] },
+    },
+  ];
+  const { thin, bench } = getRoleTypicalScores(players, 3, {
+    maxTries: 1,
+    benchMaxTries: 0.5,
+  });
+
+  it("mixes each role under its own cap", () => {
+    assert.equal(thin["lib_34aile:starter"], 2 * thin["lib_34aile:sub"]);
+  });
+
+  it("puts every role under the bench cap to scale starts", () => {
+    assert.equal(bench["lib_34aile:starter"], bench["lib_34aile:sub"]);
   });
 });

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import {
   getTestableRounds,
-  getTypicalScores,
+  getRoleTypicalScores,
   mean,
   predictRound,
   withHindsight,
@@ -17,6 +17,7 @@ import { getPriceModels, PRICE_WEIGHT } from '../../team-builder/priceShrink';
 import { getBaselines } from '../../team-builder/shortlist';
 import { getPlayersBefore } from '../../team-builder/playersBefore';
 import {
+  MAX_BENCH_TRIES,
   MAX_TRIES,
   type Fade,
   type Form,
@@ -280,7 +281,7 @@ const ExperimentRunner = ({
     <section className="flex flex-col gap-2 items-start">
       <h2 className="font-bold">Experiments: solver team score</h2>
       <Explanation
-        why="Tries new ideas against the settled strategy without running the whole backtest. Only the ideas listed here are replayed, each with the team builder's defaults (bookmaker margins, home adjustment, price pull for starters, thin records, max 1 try a match, bench starts scaled by position) underneath."
+        why="Tries new ideas against the settled strategy without running the whole backtest. Only the ideas listed here are replayed, each with the team builder's defaults (bookmaker margins, home adjustment, price pull for starters, thin records, max 1 try a match (half for bench scores), bench starts scaled by position) underneath."
         read={[
           '"Team builder" is the reference, the same column as in the full backtest above. Each other column changes one thing about the individual points projected.',
           'The team builder counts no more than one try per match when averaging a player\'s points, as does every column here except "No try cap", which shows what that setting adds. Team points and the game\'s real scores are untouched.',
@@ -647,15 +648,21 @@ const predictVariant = ({
   wetClubs?: string[];
 }): Prediction[] => {
   const maxTries = uncapped ? undefined : variantTries ?? MAX_TRIES;
-  const typical = getTypicalScores(players, round, { maxTries });
+  // bench scores keep their own cap, unless the column has none
+  const benchMaxTries = uncapped ? undefined : MAX_BENCH_TRIES;
+  const typical = getRoleTypicalScores(players, round, {
+    maxTries,
+    benchMaxTries,
+  });
   const baselines = getBaselines(getPlayersBefore(players, round));
   const predictions = predictRound({
-    benchStarts: { scale: 'position', typical, minutes: baselines },
+    benchStarts: { scale: 'position', typical: typical.bench, minutes: baselines },
     players,
     matches,
     round,
     margins,
     maxTries,
+    benchMaxTries,
     fade,
     form,
     price: noPrice
@@ -665,7 +672,7 @@ const predictVariant = ({
           weight: price?.weight ?? PRICE_WEIGHT,
         },
     blend: {
-      typical,
+      typical: typical.thin,
       weight: thin?.weight ?? THIN_WEIGHT,
       maxCount: thin?.maxCount ?? THIN_MAX_COUNT,
       minutes: baselines,

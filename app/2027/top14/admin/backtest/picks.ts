@@ -9,6 +9,7 @@ import {
   orderSupersubs,
   type SupersubCheck,
 } from '../../team-builder/supersubChecks';
+import { getPriceBefore } from '../../team-builder/priceShrink';
 import type { Margins, Match, Prediction } from './backtest';
 
 export type PickRole = 'captain' | 'supersub';
@@ -21,12 +22,9 @@ export type PickResult = {
   venue: Pick | null;
   thin: Pick | null;
   all: Pick | null;
-  // the builder with bench starts counted by minutes, or not at all, and with
-  // the bench average pulled toward the price
-  minutes: Pick | null;
-  noStarts: Pick | null;
-  benchPrice: Pick | null;
-  rate: Pick | null;
+  // bench tries capped as the starters', and the "Builder and price" order
+  oneTry: Pick | null;
+  builderPrice: Pick | null;
   // supersub only: the first of the shortlist's "checklist" order
   checklist: Pick | null;
   you: Pick | null;
@@ -154,6 +152,39 @@ export const getChecklistOrder = (
   }));
 };
 
+// "Builder and price": bench players ordered by their place on the builder's
+// bench score added to their place on price, ties by the score. As with the
+// checklist, the numbers are places, not points.
+export const getBuilderPriceOrder = ({
+  predictions,
+  players,
+  round,
+}: {
+  predictions: Prediction[];
+  players: any[];
+  round: number;
+}): Prediction[] => {
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const bench = predictions
+    .filter((p) => p.isTeamsheetSub && byId.has(p.id))
+    .map((prediction) => ({
+      prediction,
+      score: prediction.expectedSubPoints,
+      price: getPriceBefore(byId.get(prediction.id), round),
+    }));
+  const below = (key: 'score' | 'price', value: number) =>
+    bench.filter((b) => b[key] < value).length;
+  const place = (b: (typeof bench)[number]) =>
+    below('score', b.score) + below('price', b.price);
+  const ordered = [...bench].sort(
+    (a, b) => place(b) - place(a) || b.score - a.score,
+  );
+  return ordered.map(({ prediction }, i) => ({
+    ...prediction,
+    expectedSubPoints: ordered.length - i,
+  }));
+};
+
 // What a captain or supersub choice was worth, with the game's weights
 export const getPickPoints = (p: Prediction, role: PickRole): number =>
   role === 'captain'
@@ -191,10 +222,8 @@ export const comparePicks = ({
   venue,
   thin,
   all,
-  minutes = [],
-  noStarts = [],
-  benchPrice = [],
-  rate,
+  oneTry = [],
+  builderPrice = [],
   checks,
   yourId,
   squad,
@@ -205,10 +234,8 @@ export const comparePicks = ({
   venue: Prediction[];
   thin: Prediction[];
   all: Prediction[];
-  minutes?: Prediction[];
-  noStarts?: Prediction[];
-  benchPrice?: Prediction[];
-  rate: Map<number, number>;
+  oneTry?: Prediction[];
+  builderPrice?: Prediction[];
   checks?: Map<number, SupersubCheck[]>;
   yourId?: number;
   squad?: number[];
@@ -252,10 +279,8 @@ export const comparePicks = ({
     venue: choose(venue, expected),
     thin: choose(thin, expected),
     all: choose(all, expected),
-    minutes: choose(minutes, expected),
-    noStarts: choose(noStarts, expected),
-    benchPrice: choose(benchPrice, expected),
-    rate: choose(current, (p) => rate.get(p.id) ?? 0),
+    oneTry: choose(oneTry, expected),
+    builderPrice: choose(builderPrice, expected),
     checklist: chooseByChecklist(),
     you: getChosenPick(current, yourId, role),
     best: choose(current, (p) => getPickPoints(p, role)),

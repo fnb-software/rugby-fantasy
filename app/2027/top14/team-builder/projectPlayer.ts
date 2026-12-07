@@ -3,6 +3,9 @@ import { getRoundPlayerOnlyPoints, getTeamPoints } from '../statsUtil';
 // The most tries counted in a match when averaging (the team builder's default;
 // the backtest's "max 1 try")
 export const MAX_TRIES = 1;
+// The same for bench scores: a try in a few minutes inflates a short record, and
+// half a try ordered bench players better in both seasons
+export const MAX_BENCH_TRIES = 0.5;
 
 // Used when a player has no appearance in a role, so team points still show.
 const DEFAULT_STARTER_MINUTES = 60;

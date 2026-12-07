@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from 'react';
 import {
   applyMinAppearances,
   getTestableRounds,
+  getRoleTypicalScores,
   getTypicalScores,
   mean,
   predictRound,
@@ -25,7 +26,7 @@ import {
   getVenueModel,
   getVenueModifier,
 } from '../../team-builder/venueModifier';
-import { MAX_TRIES } from '../../team-builder/projectPlayer';
+import { MAX_BENCH_TRIES, MAX_TRIES } from '../../team-builder/projectPlayer';
 import { getMarginGap, getResultMargins, moveMargins } from './marginWhatIf';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { MyTeams } from '../../myTeam';
@@ -50,6 +51,7 @@ type Method =
   | 'minutes'
   | 'noStarts'
   | 'benchPrice'
+  | 'oneTry'
   | 'half';
 
 // The adjusted methods are still predicted (the picks section compares them) but
@@ -171,6 +173,7 @@ const BacktestRunner = ({
           minutes: venueAdjustment,
           noStarts: venueAdjustment,
           benchPrice: venueAdjustment,
+          oneTry: venueAdjustment,
           half: venueAdjustment,
         };
         const results = getResultMargins(matches);
@@ -187,11 +190,21 @@ const BacktestRunner = ({
           method === 'minutes' ||
           method === 'noStarts' ||
           method === 'benchPrice' ||
+          method === 'oneTry' ||
           method === 'half';
         const baselines = getBaselines(getPlayersBefore(players, round));
-        const cappedTypical = getTypicalScores(players, round, {
-          maxTries: MAX_TRIES,
-        });
+        // "oneTry" caps bench tries as the starters', every other the bench's own
+        const benchCap = (method: Method) =>
+          method === 'oneTry' ? MAX_TRIES : MAX_BENCH_TRIES;
+        const capped = (benchMaxTries: number) =>
+          getRoleTypicalScores(players, round, {
+            maxTries: MAX_TRIES,
+            benchMaxTries,
+          });
+        const cappedTypicals = {
+          [MAX_TRIES]: capped(MAX_TRIES),
+          [MAX_BENCH_TRIES]: capped(MAX_BENCH_TRIES),
+        };
         const priceModels = getPriceModels(players, round, {
           maxTries: MAX_TRIES,
         });
@@ -204,13 +217,18 @@ const BacktestRunner = ({
                 round,
                 margins: used,
                 maxTries: likeBuilder(method) ? MAX_TRIES : undefined,
+                benchMaxTries: likeBuilder(method)
+                  ? benchCap(method)
+                  : undefined,
                 price: likeBuilder(method)
                   ? { models: priceModels, weight: PRICE_WEIGHT }
                   : undefined,
                 blend:
                   method === 'thin' || likeBuilder(method)
                     ? {
-                        typical: likeBuilder(method) ? cappedTypical : typical,
+                        typical: likeBuilder(method)
+                          ? cappedTypicals[benchCap(method)].thin
+                          : typical,
                         weight: THIN_WEIGHT,
                         maxCount: THIN_MAX_COUNT,
                         minutes: likeBuilder(method) ? baselines : undefined,
@@ -222,7 +240,7 @@ const BacktestRunner = ({
                   method === 'benchPrice'
                     ? {
                         models: getPriceModels(players, round, {
-                          maxTries: MAX_TRIES,
+                          maxTries: MAX_BENCH_TRIES,
                           role: 'sub',
                         }),
                         weight: PRICE_WEIGHT,
@@ -234,7 +252,7 @@ const BacktestRunner = ({
                   method !== 'benchPrice'
                   ? {
                       scale: method === 'minutes' ? 'minutes' : 'position',
-                      typical: cappedTypical,
+                      typical: cappedTypicals[benchCap(method)].bench,
                       minutes: baselines,
                     }
                   : undefined,
@@ -261,6 +279,7 @@ const BacktestRunner = ({
           minutes: predict('minutes'),
           noStarts: predict('noStarts'),
           benchPrice: predict('benchPrice'),
+          oneTry: predict('oneTry'),
           half: predict('half'),
           gaps: { half: marginGap('half') } as Partial<
             Record<Method, number>
@@ -441,9 +460,7 @@ const BacktestRunner = ({
               venue: t.venue,
               thin: t.thin,
               all: t.all,
-              minutes: t.minutes,
-              noStarts: t.noStarts,
-              benchPrice: t.benchPrice,
+              oneTry: t.oneTry,
             },
           ]),
         )}
@@ -462,7 +479,7 @@ const BacktestRunner = ({
           read={[
             'Each cell is the real score of the team solved for that round with that method, under the bookmakers\' margins.',
             '"Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings: no home adjustment, no price pull, no cap on tries, no mix for thin records, no bench starts.',
-            '"Team builder" is what the team builder does by default: "Plain" with the home adjustment, at most one try counted a match, bench starts, and starters\' averages pulled toward what their price implies (the thin-record mix is used where there is no price).',
+            '"Team builder" is what the team builder does by default: "Plain" with the home adjustment, at most one try counted a match (half for bench scores), bench starts, and starters\' averages pulled toward what their price implies (the thin-record mix is used where there is no price).',
             'The supersub is not counted anywhere in this table, yours, the leaders\' and the league\'s included: its points are mostly luck and hid the rest. Scores are therefore lower than in the game. Supersub ideas are compared in the sections above.',
             '"Best possible" is the team the solver picks knowing the results, then scored the same way. "Your team" is what you scored in the game, less your supersub.',
             'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',

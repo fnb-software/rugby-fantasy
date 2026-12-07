@@ -30,7 +30,11 @@ import WantedPlayers from '../WantedPlayers';
 import { assignPlayerToSlot } from '../slots';
 import { getEffectiveStarterPoints } from './getEffectiveStarterPoints';
 import { getSolverPool } from './getSolverPool';
-import { MAX_TRIES, projectPlayer } from './projectPlayer';
+import {
+  MAX_BENCH_TRIES,
+  MAX_TRIES,
+  projectPlayer,
+} from './projectPlayer';
 import { getBenchSplit } from './benchSplit';
 import ClubNotesPanel from './ClubNotesPanel';
 import PositionShortlists from './PositionShortlists';
@@ -52,7 +56,7 @@ import {
 } from './minutesOverride';
 import { getShirtModifier, type ShirtModel } from './shirtModifier';
 import { getVenueModifier, type VenueModel } from './venueModifier';
-import { getTypicalScores } from '../admin/backtest/backtest';
+import { getRoleTypicalScores } from '../admin/backtest/backtest';
 import { getThinRecordMinutes, getThinRecordModifier } from './thinRecord';
 import {
   getPriceModels,
@@ -253,6 +257,7 @@ const TeamBuilder = ({
   // on: it predicted bench players better over two seasons
   const [useBenchStarts, setUseBenchStarts] = useState(true);
   const maxTries = useTryCap ? MAX_TRIES : undefined;
+  const benchMaxTries = useTryCap ? MAX_BENCH_TRIES : undefined;
   // the round still to be played goes by today's prices; both price functions get
   // the whole snapshot, which holds a past round's real prices
   const livePrices = currentRound >= adminRound;
@@ -263,15 +268,16 @@ const TeamBuilder = ({
   const benchPriceModels = useMemo(
     () =>
       getPriceModels(players, currentRound, {
-        maxTries,
+        maxTries: benchMaxTries,
         role: 'sub',
         live: livePrices,
       }),
-    [players, currentRound, maxTries, livePrices],
+    [players, currentRound, benchMaxTries, livePrices],
   );
-  const typicalScores = useMemo(
-    () => getTypicalScores(seen, currentRound, { maxTries }),
-    [seen, currentRound, maxTries],
+  const { thin: typicalScores, bench: benchTypicalScores } = useMemo(
+    () =>
+      getRoleTypicalScores(seen, currentRound, { maxTries, benchMaxTries }),
+    [seen, currentRound, maxTries, benchMaxTries],
   );
   const [teamResultsExpected, setTeamResultsExpected] = useState<
     Record<string, number>
@@ -410,7 +416,7 @@ const TeamBuilder = ({
     const nextRoundPoints = nextRound && getRoundOnlyPoints(nextRound);
     const starterNextRoundPoints = nextRound?.titulaire ? nextRoundPoints : 0;
     const subNextRoundPoints = nextRound?.remplacant ? nextRoundPoints : 0;
-    const projection = projectPlayer({
+    const fixture = {
       player: p,
       isMatchHome,
       // when looking at a past round, use its actual result
@@ -419,9 +425,22 @@ const TeamBuilder = ({
           parseInt(String(!isMatchHome ? match.but_dom : match.but_ext))
         : teamResultsExpected[p.club] ?? 0,
       maxRound: maxRound || undefined,
-      // a past round is shown without adjustments
+    };
+    // a past round is shown without adjustments
+    const starterProjection = projectPlayer({
+      ...fixture,
       maxTries: maxRound ? undefined : maxTries,
     });
+    // bench scores have their own cap on tries
+    const benchProjection = projectPlayer({
+      ...fixture,
+      maxTries: maxRound ? undefined : benchMaxTries,
+    });
+    const projection = {
+      ...starterProjection,
+      subPlayerAverage: benchProjection.subPlayerAverage,
+      expectedSubPoints: benchProjection.expectedSubPoints,
+    };
     const nextRoundMinutes = nextRound?.minutes;
     const actualTeamPoints =
       (projection.expectedTeamPoints * nextRoundMinutes) / 80;
@@ -489,10 +508,10 @@ const TeamBuilder = ({
     const withStarts =
       useBenchStarts && thinRole === 'sub' && !maxRound
         ? getBenchWithStarts({
-            projection,
+            projection: benchProjection,
             scale: 'position',
-            typicalSub: typicalScores[`${p.position}:sub`] ?? 0,
-            typicalStarter: typicalScores[`${p.position}:starter`] ?? 0,
+            typicalSub: benchTypicalScores[`${p.position}:sub`] ?? 0,
+            typicalStarter: benchTypicalScores[`${p.position}:starter`] ?? 0,
             typicalSubMinutes: baselines[p.position].subMinutes,
           })
         : undefined;
@@ -956,10 +975,10 @@ const TeamBuilder = ({
             'Adjusts starters for playing at home or away and your predicted margin, compared with their earlier starts',
           )}
           {toggle(
-            'Max 1 try a match',
+            'Cap tries (1 a match, bench half)',
             useTryCap,
             setUseTryCap,
-            'Counts no more than one try per match in a player’s average: more than one is mostly luck. Team points are unchanged',
+            'Counts no more than one try per match in a player’s average, and half a try in a bench score: more is mostly luck. Team points are unchanged',
           )}
           {toggle(
             'Pull starters toward their price',

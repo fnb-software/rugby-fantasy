@@ -1,12 +1,12 @@
 import {
-  getTypicalScores,
+  getRoleTypicalScores,
   predictRound,
   type Margins,
   type Match,
   type Prediction,
 } from '../admin/backtest/backtest';
 import { getUsualHomeMargin } from '../admin/backtest/margins';
-import { MAX_TRIES } from './projectPlayer';
+import { MAX_BENCH_TRIES, MAX_TRIES } from './projectPlayer';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from './thinRecord';
 import { getBaselines } from './shortlist';
 import { getPlayersBefore } from './playersBefore';
@@ -37,7 +37,7 @@ export const toClubMargins = (
 export type BuilderOptions = {
   // home and margin modifier
   venue: boolean;
-  // at most one try a match
+  // at most one try a match, half for bench scores
   tries: boolean;
   // thin records mixed with the position's typical score
   thin: boolean;
@@ -57,7 +57,7 @@ export const DEFAULT_OPTIONS: BuilderOptions = {
 
 export const OPTION_LABELS: Record<keyof BuilderOptions, string> = {
   venue: 'Home and margin',
-  tries: 'Max 1 try',
+  tries: 'Try cap',
   thin: 'Thin records',
   price: 'Price',
   starts: 'Bench starts',
@@ -67,7 +67,7 @@ export const OPTION_LABELS: Record<keyof BuilderOptions, string> = {
 export const describeOptions = (o: BuilderOptions): string =>
   [
     o.venue && 'home',
-    o.tries && '1 try',
+    o.tries && 'try cap',
     o.thin && 'thin',
     o.price && 'price',
     o.starts && 'starts',
@@ -102,12 +102,17 @@ export const getBuilderPrediction = ({
     ? getVenueModel(players, fixtures, round)
     : undefined;
   const maxTries = options.tries ? MAX_TRIES : undefined;
+  const benchMaxTries = options.tries ? MAX_BENCH_TRIES : undefined;
+  const typical = getRoleTypicalScores(players, round, {
+    maxTries,
+    benchMaxTries,
+  });
   const baselines = getBaselines(getPlayersBefore(players, round));
   return predictRound({
     benchStarts: options.starts
       ? {
           scale: 'position',
-          typical: getTypicalScores(players, round, { maxTries }),
+          typical: typical.bench,
           minutes: baselines,
         }
       : undefined,
@@ -116,6 +121,7 @@ export const getBuilderPrediction = ({
     round,
     margins,
     maxTries,
+    benchMaxTries,
     price: options.price
       ? {
           models: getPriceModels(players, round, { maxTries }),
@@ -124,7 +130,7 @@ export const getBuilderPrediction = ({
       : undefined,
     blend: options.thin
       ? {
-          typical: getTypicalScores(players, round, { maxTries }),
+          typical: typical.thin,
           weight: THIN_WEIGHT,
           maxCount: THIN_MAX_COUNT,
           minutes: baselines,

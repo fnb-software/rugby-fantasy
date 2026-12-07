@@ -73,6 +73,28 @@ export const getTypicalScores = (
   );
 };
 
+// Typical scores when the bench has its own cap on tries. `thin` is for the
+// thin-record mix: each role under its own cap. `bench` is all under the bench's,
+// to bring starts down to bench level.
+export const getRoleTypicalScores = (
+  players: any[],
+  round: number,
+  {
+    maxTries,
+    benchMaxTries,
+  }: { maxTries?: number; benchMaxTries?: number },
+): { thin: TypicalScores; bench: TypicalScores } => {
+  const starter = getTypicalScores(players, round, { maxTries });
+  const bench = getTypicalScores(players, round, { maxTries: benchMaxTries });
+  const thin = Object.fromEntries(
+    Object.keys(starter).map((key) => [
+      key,
+      key.endsWith(':sub') ? bench[key] : starter[key],
+    ]),
+  );
+  return { thin, bench };
+};
+
 // Counts the typical score as `weight` extra matches, so it dominates with
 // little history and fades as appearances add up. A weight of 0 changes nothing.
 export const blendAverage = ({
@@ -100,6 +122,7 @@ export const predictRound = ({
   blend,
   starterAdjustment,
   maxTries,
+  benchMaxTries = maxTries,
   fade,
   form,
   price,
@@ -128,6 +151,8 @@ export const predictRound = ({
   ) => number;
   // experiments, see projectPlayer
   maxTries?: number;
+  // the cap for bench scores, the same as the starters' unless given
+  benchMaxTries?: number;
   fade?: Fade;
   form?: Form;
   // experiment: a starter's average is pulled toward what his price implies for
@@ -153,16 +178,21 @@ export const predictRound = ({
     const actual = parseFloat(played.points);
     if (!match || Number.isNaN(actual)) return [];
 
-    const projection = projectPlayer({
+    const fixture = {
       player: p,
       isMatchHome: match.clubdom === p.club,
       // same default as the team builder for a fixture left empty
       margin: margins[p.club] ?? 0,
       maxRound: round - 1,
-      maxTries,
       fade,
       form,
-    });
+    };
+    const projection = projectPlayer({ ...fixture, maxTries });
+    // the bench score has its own cap on tries
+    const benchProjection =
+      benchMaxTries === maxTries
+        ? projection
+        : projectPlayer({ ...fixture, maxTries: benchMaxTries });
     const expected = (role: Role) => {
       const isStarter = role === "starter";
       const roleCount = isStarter ? projection.startCount : projection.subCount;
@@ -170,7 +200,7 @@ export const predictRound = ({
       const withStarts =
         benchStarts && !isStarter && !played.titulaire
           ? getBenchWithStarts({
-              projection,
+              projection: benchProjection,
               scale: benchStarts.scale,
               typicalSub: benchStarts.typical[typicalKey(p.position, "sub")] ?? 0,
               typicalStarter:
@@ -182,7 +212,7 @@ export const predictRound = ({
         withStarts?.average ??
         (isStarter
           ? projection.starterPlayerAverage
-          : projection.subPlayerAverage);
+          : benchProjection.subPlayerAverage);
       const count = withStarts?.count ?? roleCount;
       const pull = isStarter ? price : subPrice;
       const prior = pull ? getPricePrior(pull.models, p, round) : undefined;
