@@ -1,7 +1,7 @@
 // A player's average is partly luck, most for a cheap player doing well. The game's
 // price, set before the round, says what a player of that position is worth: the
 // average is pulled toward it, as if the price counted for `weight` matches.
-// For starters it is a team builder option, off by default, replacing the
+// For starters it is on by default in the team builder, replacing the
 // thin-record blend. For bench players it is only shown in the supersub
 // shortlist and tried in the backtest.
 import { getRoundPlayerOnlyPoints } from '../statsUtil';

@@ -51,7 +51,7 @@ export const DEFAULT_OPTIONS: BuilderOptions = {
   venue: true,
   tries: true,
   thin: true,
-  price: false,
+  price: true,
   starts: true,
 };
 

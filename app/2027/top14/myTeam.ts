@@ -53,7 +53,15 @@ export type MyTeam = {
   captainId: number;
   // the team's score by the game's own points and multipliers
   gamePoints: number;
+  // the part of gamePoints the supersub brought
+  supersubPoints: number;
 };
+
+// What the backtest's team scores compare with
+export const getPointsWithoutSupersub = ({
+  gamePoints,
+  supersubPoints,
+}: MyTeam): number => Math.round((gamePoints - supersubPoints) * 100) / 100;
 
 // round number -> team
 export type MyTeams = Record<string, MyTeam>;
@@ -197,8 +205,8 @@ const getGroups = (top: TopPicks[]) => {
   return { leaders, league };
 };
 
-// Game points of each saved top player of a group, by round: the teams that are
-// readable in it
+// Game points, supersub left out, of each saved top player of a group, by round:
+// the teams that are readable in it
 const getGroupScores = (
   top: TopPicks[],
   groupId: number | undefined,
@@ -215,13 +223,14 @@ const getGroupScores = (
     for (const [round, team] of Object.entries(
       readMyTeams(leader.sheets).teams,
     )) {
-      (scores[round] ??= []).push(team.gamePoints);
+      (scores[round] ??= []).push(getPointsWithoutSupersub(team));
     }
   }
   return scores;
 };
 
-// Average game points of the top LEADER_COUNT of the leaders' group per round
+// Average game points, supersub left out, of the top LEADER_COUNT of the leaders'
+// group per round
 export const getLeaderPoints = (
   top: TopPicks[],
   mine?: TeamSheets,
@@ -275,9 +284,9 @@ export const getLeaderTeams = (
   return teams;
 };
 
-// Best game points per round among the saved top players of the league. Only the
-// top of its general ranking is saved (10), so a better round may exist outside
-// it.
+// Best game points, supersub left out, per round among the saved top players of
+// the league. Only the top of its general ranking is saved (10), so a better round
+// may exist outside it.
 // Your own team is left out (`mine`): the best of the others is what you compare
 // with.
 export const getLeagueBestPoints = (
@@ -309,14 +318,14 @@ export const getMyTeam = (slots: Slot[]): MyTeam | null => {
   if (starters.length !== 15 || !supersub || subs.length !== 2 || !captain) {
     return null;
   }
-  const points = slots.reduce(
-    (sum, s) => sum + (Number(s.points) || 0) * (Number(s.tituremp) || 0),
-    0,
-  );
+  const worth = (s: Slot) =>
+    (Number(s.points) || 0) * (Number(s.tituremp) || 0);
+  const points = slots.reduce((sum, s) => sum + worth(s), 0);
   return {
     // an empty slot has no id
     teamIds: [...starters, supersub, ...subs].map((s) => Number(s.id) || 0),
     captainId: Number(captain.id) || 0,
     gamePoints: Math.round(points * 100) / 100,
+    supersubPoints: Math.round(worth(supersub) * 100) / 100,
   };
 };

@@ -249,7 +249,7 @@ const TeamBuilder = ({
   const [useTryCap, setUseTryCap] = useState(true);
   // off: it ranked players better but its team scores were better only because
   // of one round
-  const [usePriceShrink, setUsePriceShrink] = useState(false);
+  const [usePriceShrink, setUsePriceShrink] = useState(true);
   // on: it predicted bench players better over two seasons
   const [useBenchStarts, setUseBenchStarts] = useState(true);
   const maxTries = useTryCap ? MAX_TRIES : undefined;
@@ -598,6 +598,8 @@ const TeamBuilder = ({
       shirtHint,
       venueModifier,
       thinModifier,
+      // which of the two mixes the modifier is
+      pulledToPrice: priceModifier !== undefined,
       thinCount,
       startsModifier,
       subWithPrice:

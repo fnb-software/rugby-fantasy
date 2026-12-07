@@ -13,7 +13,7 @@ import {
 import { getVenueModel, getVenueModifier } from '../../team-builder/venueModifier';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { ShirtStart } from './shirtNumbers';
-import { getPriceModels } from '../../team-builder/priceShrink';
+import { getPriceModels, PRICE_WEIGHT } from '../../team-builder/priceShrink';
 import { getBaselines } from '../../team-builder/shortlist';
 import { getPlayersBefore } from '../../team-builder/playersBefore';
 import {
@@ -47,9 +47,10 @@ type Variant = {
   form?: Form;
   // thin records: how many earlier appearances still blend, and the weight
   thin?: { maxCount: number; weight: number };
-  // a starter's average pulled toward what his price implies, counted as that
-  // many matches (replaces the thin blend for starters)
+  // the team builder's price pull for starters (PRICE_WEIGHT matches) unless a
+  // column sets its own weight or `noPrice`
   price?: { weight: number };
+  noPrice?: boolean;
   // the fixture card's rain hint, applied as points (WET_POINTS)
   wet?: boolean;
 };
@@ -64,8 +65,9 @@ const EXPERIMENTS: Variant[] = [
   // the team builder counts one try a match: this is how it did without
   { key: 'uncapped', label: 'No try cap', uncapped: true },
   { key: 'wet', label: `Wet: ${WET_POINTS}`, wet: true },
-  { key: 'price5', label: 'Price: average pulled toward the price, weight 5', price: { weight: 5 } },
-  { key: 'price8', label: 'Price: average pulled toward the price, weight 8', price: { weight: 8 } },
+  // the team builder pulls toward the price: this is how it did without
+  { key: 'noPrice', label: 'No price pull', noPrice: true },
+  { key: 'price8', label: 'Price pull, weight 8', price: { weight: 8 } },
   { key: 'fade90', label: 'Fade 0.9', fade: 0.9 },
   { key: 'plateau', label: 'Fade: last 3 flat, then halving', fade: PLATEAU_FADE },
   { key: 'form50', label: 'Form: half last 3', form: { games: 3, weight: 0.5 } },
@@ -137,9 +139,6 @@ type Result = {
   round: number;
   scores: Record<string, number>;
   best?: number;
-  // the same without the supersub
-  rest: Record<string, number>;
-  bestRest?: number;
   error?: string;
 };
 
@@ -182,15 +181,13 @@ const ExperimentRunner = ({
     setRunning(true);
     setResults([]);
     for (const round of rounds) {
-      const result: Result = { round, scores: {}, rest: {} };
+      const result: Result = { round, scores: {} };
       try {
         const matches = fixtures[round] ?? [];
         const margins = clubMargins[String(round)];
         const venueModel = getVenueModel(players, fixtures, round);
         const everyone = predictRound({ players, matches, round, margins: {} });
-        const best = await solveAndScore(withHindsight(everyone), everyone);
-        result.best = best.total;
-        result.bestRest = best.rest;
+        result.best = await solveAndScore(withHindsight(everyone), everyone);
         for (const variant of VARIANTS) {
           const predictions = predictVariant({
             players,
@@ -201,9 +198,10 @@ const ExperimentRunner = ({
             variant,
             wetClubs: wetClubs[round],
           });
-          const score = await solveAndScore(predictions, predictions);
-          result.scores[variant.key] = score.total;
-          result.rest[variant.key] = score.rest;
+          result.scores[variant.key] = await solveAndScore(
+            predictions,
+            predictions,
+          );
         }
       } catch (e) {
         console.error(`Experiment on round ${round} failed`, e);
@@ -275,14 +273,6 @@ const ExperimentRunner = ({
     );
     return gain === null ? '-' : `${gain > 0 ? '+' : ''}${gain.toFixed(1)}`;
   };
-  const averageRestShare = (key: string) =>
-    percent(mean(complete.map((r) => r.rest[key] / r.bestRest!)));
-  const averageRestGain = (key: string) => {
-    const gain = mean(
-      complete.map((r) => r.rest[key] - r.rest[REFERENCE.key]),
-    );
-    return gain === null ? '-' : `${gain > 0 ? '+' : ''}${gain.toFixed(1)}`;
-  };
   const wins = (key: string) =>
     complete.filter((r) => r.scores[key] > r.scores[REFERENCE.key]).length;
 
@@ -290,14 +280,16 @@ const ExperimentRunner = ({
     <section className="flex flex-col gap-2 items-start">
       <h2 className="font-bold">Experiments: solver team score</h2>
       <Explanation
-        why="Tries new ideas against the settled strategy without running the whole backtest. Only the ideas listed here are replayed, each with the team builder's defaults (bookmaker margins, home adjustment, thin records, max 1 try a match, bench starts scaled by position) underneath."
+        why="Tries new ideas against the settled strategy without running the whole backtest. Only the ideas listed here are replayed, each with the team builder's defaults (bookmaker margins, home adjustment, price pull for starters, thin records, max 1 try a match, bench starts scaled by position) underneath."
         read={[
           '"Team builder" is the reference, the same column as in the full backtest above. Each other column changes one thing about the individual points projected.',
           'The team builder counts no more than one try per match when averaging a player\'s points, as does every column here except "No try cap", which shows what that setting adds. Team points and the game\'s real scores are untouched.',
+          '"No price pull" leaves starters\' averages as they are (thin records still mixed), to show what the pull adds. "Weight 8" counts the price as 8 matches instead of 5.',
           '"Wet" takes the fixture card\'s rain hint off the expected points of everyone in a wet match. It needs the round\'s weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.',
           '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
           '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
-          '"Without the supersub" leaves it out of every team and of the best possible: its luck hides the rest, so judge ideas about starters there. Ideas about the bench are compared in the supersub picks above.',
+          'The supersub is not counted anywhere in this table, the leaders\' and the league\'s scores included: its points are mostly luck and hid the rest.',
+          '"Best possible" is the team the solver picks knowing the results, then scored the same way.',
           '"Gain" is the average points per round against the reference, and "Rounds won" how many rounds beat it. A gain that comes from one round, or flips sign, is luck.',
           'Nothing here changes the team builder or the round solver. An idea that proves itself still has to be switched on there.',
         ]}
@@ -386,30 +378,10 @@ const ExperimentRunner = ({
                 </td>
               </tr>
               <tr>
-                <td className="text-left">Without the supersub</td>
-                {VARIANTS.map(({ key }) => (
-                  <td key={key}>{averageRestShare(key)}</td>
-                ))}
-                <td></td>
-                <td></td>
-                <td></td>
-              </tr>
-              <tr>
                 <td className="text-left">Gain on reference, per round</td>
                 {VARIANTS.map(({ key }) => (
                   <td key={key}>
                     {key === REFERENCE.key ? '' : averageGain(key)}
-                  </td>
-                ))}
-                <td></td>
-                <td></td>
-                <td></td>
-              </tr>
-              <tr>
-                <td className="text-left">Gain without the supersub</td>
-                {VARIANTS.map(({ key }) => (
-                  <td key={key}>
-                    {key === REFERENCE.key ? '' : averageRestGain(key)}
                   </td>
                 ))}
                 <td></td>
@@ -438,7 +410,9 @@ const ExperimentRunner = ({
       <Explanation
         why="A steadier test than team scores: one different pick can swing a round by 50 points, but every player's prediction counts here. It shows whether an idea predicts individual players better, whatever team the solver then picks."
         read={[
-          'The first column is the full backtest’s "Plain", to compare the experiments with. Each cell is "error · correlation", by round and overall; the lowest error and the highest correlation of each row are highlighted in green. Each prediction is the expected points of a player in the role he played that round (individual and team points), against the points the game gave him. Rounds start at "From round" above.',
+          'The first column is the full backtest’s "Plain", to compare the experiments with.',
+          '"Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings: no home adjustment, no price pull, no cap on tries, no mix for thin records, no bench starts.',
+          'Each cell is "error · correlation", by round and overall; the lowest error and the highest correlation of each row are highlighted in green. Each prediction is the expected points of a player in the role he played that round (individual and team points), against the points the game gave him. Rounds start at "From round" above.',
           '"Error" is the average gap in points: lower is better. "Correlation" is how well the predictions order players the way the results did: higher is better, and it is what picking cares about, since only the ranking matters.',
           '"Top 30 starters" and "Top 15 bench players" are each column\'s own best predictions of each round, the players it would pick, so no column is handicapped by another\'s choice. "All starters" are the same players for every column.',
           'Differences in the second decimal of the correlation, or a point of error, are noise.',
@@ -651,6 +625,7 @@ const predictVariant = ({
     form,
     thin,
     price,
+    noPrice,
     wet,
   },
   wetClubs = [],
@@ -675,10 +650,12 @@ const predictVariant = ({
     maxTries,
     fade,
     form,
-    price: price && {
-      models: getPriceModels(players, round, { maxTries }),
-      weight: price.weight,
-    },
+    price: noPrice
+      ? undefined
+      : {
+          models: getPriceModels(players, round, { maxTries }),
+          weight: price?.weight ?? PRICE_WEIGHT,
+        },
     blend: {
       typical,
       weight: thin?.weight ?? THIN_WEIGHT,

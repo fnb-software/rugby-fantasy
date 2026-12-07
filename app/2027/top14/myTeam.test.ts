@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   getLeaderPoints,
+  getPointsWithoutSupersub,
   getEachLeader,
   getLeaderTeams,
   getLeagueBestPoints,
@@ -152,7 +153,7 @@ describe("getLeaderPoints", () => {
     idjg: 1,
     sheets: sheetOf(points),
   });
-  const total = (points: number) => getMyTeam(makeSlots().map((s) => ({ ...s, points })))!.gamePoints;
+  const total = (points: number) => getPointsWithoutSupersub(getMyTeam(makeSlots().map((s) => ({ ...s, points })))!);
 
   it("averages the leaders of group 1 by round", () => {
     const result = getLeaderPoints([leader(1, 1, 10), leader(1, 2, 20), leader(1, 3, 30)]);
@@ -192,7 +193,10 @@ describe("getLeaderTeams", () => {
 
   it("leaves out ranks below 3 and the other groups", () => {
     const result = getLeaderTeams([leader(1, 1, 10), leader(1, 4, 99), leader(3, 1, 99)]);
-    assert.equal(result["3"].gamePoints, getLeaderPoints([leader(1, 1, 10)])["3"]);
+    assert.equal(
+      getPointsWithoutSupersub(result["3"]),
+      getLeaderPoints([leader(1, 1, 10)])["3"],
+    );
   });
 
   it("leaves out your own team", () => {
@@ -232,7 +236,7 @@ describe("getLeagueBestPoints", () => {
     sheets: sheets(points),
   });
   const total = (points: number) =>
-    getMyTeam(makeSlots().map((s) => ({ ...s, points })))!.gamePoints;
+    getPointsWithoutSupersub(getMyTeam(makeSlots().map((s) => ({ ...s, points })))!);
 
   it("takes the best of the last group, not the leaders' group", () => {
     const result = getLeagueBestPoints([
@@ -289,7 +293,7 @@ describe("saved top players", () => {
       ...t,
       sheets: { "3": makeSlots().map((s) => ({ ...s, points: i < 3 ? 10 : 99 })) },
     }));
-    const expected = getMyTeam(makeSlots().map((s) => ({ ...s, points: 10 })))!.gamePoints;
+    const expected = getPointsWithoutSupersub(getMyTeam(makeSlots().map((s) => ({ ...s, points: 10 })))!);
     assert.equal(getLeaderPoints(players)["3"], expected);
   });
 });
@@ -394,5 +398,19 @@ describe("isSameTeam", () => {
 
   it("needs a round in common", () => {
     assert.equal(isSameTeam(sheet([1]), { "4": sheet([1])["3"] }), false);
+  });
+});
+
+describe("getPointsWithoutSupersub", () => {
+  it("takes off what the supersub brought, multiplier included", () => {
+    const slots = makeSlots().map((s) =>
+      s.supersub ? { ...s, points: 30, tituremp: "3" } : s,
+    );
+    const others = slots.filter((s) => !s.supersub);
+    const expected = others.reduce(
+      (sum, s) => sum + (Number(s.points) || 0) * (Number(s.tituremp) || 0),
+      0,
+    );
+    assert.equal(getPointsWithoutSupersub(getMyTeam(slots)!), expected);
   });
 });

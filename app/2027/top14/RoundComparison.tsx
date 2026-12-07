@@ -58,7 +58,10 @@ const RoundComparison = ({
       });
       if (!predictions) throw new Error('No margins');
       const { teamIds, captainId } = await solveTeam(predictions);
-      result = { label, team: { teamIds, captainId, gamePoints: 0 } };
+      result = {
+        label,
+        team: { teamIds, captainId, gamePoints: 0, supersubPoints: 0 },
+      };
     } catch (e) {
       console.error(`Solver for round ${round} failed`, e);
       result = { label, error: 'No team found' };

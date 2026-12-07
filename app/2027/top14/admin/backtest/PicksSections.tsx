@@ -71,7 +71,7 @@ const ROLES: RoleSection[] = [
     read: [
       'Each cell is who that method would have picked from your own squad that round, and the points it brought, doubled.',
       '"You" is your real pick, "Best" the best there was in your squad, so the comparison with you is like for like.',
-      '"Plain" is the formula without adjustments; "+ home", "+ thin" and "+ shirt" add one adjustment each; "Builder" is what the team builder does by default (home and thin).',
+      '"Plain" is the formula without adjustments; "+ home", "+ thin" and "+ shirt" add one adjustment each; "Builder" is what the team builder does by default: home, thin records, at most one try a match and the average pulled toward the price.',
       'The safest source of captains is a starter from a side expected to win big.',
     ],
   },

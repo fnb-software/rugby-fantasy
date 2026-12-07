@@ -427,6 +427,7 @@ const Player = ({
       )}
       {player && player.thinModifier !== 0 && (
         <span className="ml-1 text-xs text-slate-500" title="Included in the score">
+          {player.pulledToPrice && "price, "}
           {player.thinCount} game{player.thinCount === 1 ? "" : "s"}:{" "}
           {player.thinModifier > 0 ? "+" : ""}
           {player.thinModifier.toFixed(1)}

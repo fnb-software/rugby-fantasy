@@ -44,6 +44,8 @@ const BenchAccuracy = ({ tested }: { tested: BenchRound[] }) => {
         why="A steadier test of the bench ideas than the supersub picks: one pick a round is mostly luck, while here every bench player's prediction counts."
         read={[
           'Each cell is "error · correlation": the average gap in points (lower is better), and how well the predictions order players as the results did (higher is better, and what picking cares about). The best of each row is in green.',
+          '"Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings: no home adjustment, no price pull, no cap on tries, no mix for thin records, no bench starts.',
+          '"Builder" is what the team builder does by default for the bench: at most one try counted a match, the thin-record mix and starts scaled by position. "Starts by minutes" scales them by minutes instead, "No bench starts" leaves them out, and "With price" leaves them out and mixes the bench average with what the price implies.',
           'The columns are those of the supersub picks above. Each prediction is the expected bench score of a player who came off the bench that round, against the points the game gave him.',
           '"All bench players" are the same players for every column. "Top 15 bench players" are each column\'s own best of each round, the ones a supersub would come from.',
           'The last two rows give each column\'s correlation minus "Builder", with the 95% range from resampling whole rounds. Anything not green or red could be luck.',
