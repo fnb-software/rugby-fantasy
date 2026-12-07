@@ -35,6 +35,7 @@ import { getBenchSplit } from './benchSplit';
 import ClubNotesPanel from './ClubNotesPanel';
 import PositionShortlists from './PositionShortlists';
 import { getPlayersBefore } from './playersBefore';
+import ReturningPlayers from './ReturningPlayers';
 import { getPositionRanks } from './positionRanks';
 import { getClubNotes } from './clubNotes';
 import Shortlists from './Shortlists';
@@ -1221,6 +1222,20 @@ const TeamBuilder = ({
                 hasEntries(teamsheets[club]),
               ),
             )}
+        />
+      )}
+      {!maxRound && (
+        <ReturningPlayers
+          players={filteredOwner.filter(
+            (p) =>
+              !(p.isTeamsheetSub
+                ? excludedSubPlayers
+                : excludedStarterPlayers
+              ).includes(p.id),
+          )}
+          histories={snapshotById}
+          round={currentRound}
+          showActual={hasActuals}
         />
       )}
       {!maxRound && (
