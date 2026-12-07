@@ -50,7 +50,7 @@ type Method =
   // predicted for the supersub picks only: they only change bench scores
   | 'minutes'
   | 'noStarts'
-  | 'benchPrice'
+  | 'noBenchPrice'
   | 'oneTry'
   | 'half';
 
@@ -172,7 +172,7 @@ const BacktestRunner = ({
           all: venueAdjustment,
           minutes: venueAdjustment,
           noStarts: venueAdjustment,
-          benchPrice: venueAdjustment,
+          noBenchPrice: venueAdjustment,
           oneTry: venueAdjustment,
           half: venueAdjustment,
         };
@@ -183,13 +183,13 @@ const BacktestRunner = ({
           if (share === undefined) return margins ?? null;
           return margins && results ? moveMargins(margins, results, share) : null;
         };
-        // the builder's settings: its try cap, price pull, thin records and bench
+        // the builder's settings: its try cap, price pulls, thin records and bench
         // starts
         const likeBuilder = (method: Method) =>
           method === 'all' ||
           method === 'minutes' ||
           method === 'noStarts' ||
-          method === 'benchPrice' ||
+          method === 'noBenchPrice' ||
           method === 'oneTry' ||
           method === 'half';
         const baselines = getBaselines(getPlayersBefore(players, round));
@@ -234,10 +234,8 @@ const BacktestRunner = ({
                         minutes: likeBuilder(method) ? baselines : undefined,
                       }
                     : undefined,
-                // judged on bench games alone, as the supersub shortlist's
-                // "With price" shows it
                 subPrice:
-                  method === 'benchPrice'
+                  likeBuilder(method) && method !== 'noBenchPrice'
                     ? {
                         models: getPriceModels(players, round, {
                           maxTries: MAX_BENCH_TRIES,
@@ -247,9 +245,7 @@ const BacktestRunner = ({
                       }
                     : undefined,
                 benchStarts:
-                  likeBuilder(method) &&
-                  method !== 'noStarts' &&
-                  method !== 'benchPrice'
+                  likeBuilder(method) && method !== 'noStarts'
                   ? {
                       scale: method === 'minutes' ? 'minutes' : 'position',
                       typical: cappedTypicals[benchCap(method)].bench,
@@ -278,7 +274,7 @@ const BacktestRunner = ({
           all: predict('all'),
           minutes: predict('minutes'),
           noStarts: predict('noStarts'),
-          benchPrice: predict('benchPrice'),
+          noBenchPrice: predict('noBenchPrice'),
           oneTry: predict('oneTry'),
           half: predict('half'),
           gaps: { half: marginGap('half') } as Partial<
@@ -479,7 +475,7 @@ const BacktestRunner = ({
           read={[
             'Each cell is the real score of the team solved for that round with that method, under the bookmakers\' margins.',
             '"Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings: no home adjustment, no price pull, no cap on tries, no mix for thin records, no bench starts.',
-            '"Team builder" is what the team builder does by default: "Plain" with the home adjustment, at most one try counted a match (half for bench scores), bench starts, and starters\' averages pulled toward what their price implies (the thin-record mix is used where there is no price).',
+            '"Team builder" is what the team builder does by default: "Plain" with the home adjustment, at most one try counted a match (half for bench scores), bench starts, and starters\' and bench averages pulled toward what the price implies (the thin-record mix is used where there is no price).',
             'The supersub is not counted anywhere in this table, yours, the leaders\' and the league\'s included: its points are mostly luck and hid the rest. Scores are therefore lower than in the game. Supersub ideas are compared in the sections above.',
             '"Best possible" is the team the solver picks knowing the results, then scored the same way. "Your team" is what you scored in the game, less your supersub.',
             'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',

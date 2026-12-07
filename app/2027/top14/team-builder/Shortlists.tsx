@@ -11,8 +11,6 @@ import {
 
 const SUPERSUB_COUNT = 10;
 const CAPTAIN_COUNT = 5;
-// bench players listed for their price-pulled score, whatever their rank
-const PRICE_COUNT = 3;
 
 const ORDERS: { key: SupersubOrder; label: string }[] = [
   { key: 'current', label: 'Current' },
@@ -39,18 +37,11 @@ const Shortlists = (
   const bench = availablePlayers
     .filter((p) => p.isTeamsheetSub && !excludedSubIds.includes(p.id))
     .map((p) => ({ ...toRow(p, 'sub'), checks: checkSupersub(p) }));
-  const topPriced = new Set<number>(
-    bench
-      .filter((row) => row.player.subWithPrice !== undefined)
-      .sort((a, b) => b.player.subWithPrice - a.player.subWithPrice)
-      .slice(0, PRICE_COUNT)
-      .map((row) => row.player.id),
-  );
   const supersubs = orderSupersubs(
     bench,
     order,
     SUPERSUB_COUNT,
-    (row) => row.typed || topPriced.has(row.player.id),
+    (row) => row.typed,
   );
   const starters = availablePlayers
     .filter((p) => p.isTeamsheetStarter && !excludedStarterIds.includes(p.id))
@@ -105,13 +96,6 @@ const Shortlists = (
               &quot;Checklist&quot; order puts the most checks passed first.
             </p>
             <p>
-              &quot;With price&quot; pulls the bench average toward what the
-              price implies for a bench player of that position, counted as 5
-              matches. The best {PRICE_COUNT} by it are always listed, marked $.
-              It predicted bench players better over two seasons, but has not
-              been shown to pick a better supersub. The solver does not use it.
-            </p>
-            <p>
               &quot;By rate&quot; is points per minute from starts and bench
               games (with {PRIOR_MINUTES} typical minutes mixed in) over the
               expected minutes, plus team points. It did not pick better than
@@ -132,7 +116,7 @@ const Shortlists = (
         {supersubs.length === 0 ? (
           <p>No candidate on the teamsheets.</p>
         ) : (
-          <SupersubTable {...props} rows={supersubs} topPriced={topPriced} />
+          <SupersubTable {...props} rows={supersubs} />
         )}
       </section>
 

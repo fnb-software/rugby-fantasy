@@ -45,6 +45,8 @@ export type BuilderOptions = {
   price: boolean;
   // starts counted for bench players, scaled by position
   starts: boolean;
+  // bench players pulled toward their price
+  benchPrice: boolean;
 };
 
 export const DEFAULT_OPTIONS: BuilderOptions = {
@@ -53,14 +55,16 @@ export const DEFAULT_OPTIONS: BuilderOptions = {
   thin: true,
   price: true,
   starts: true,
+  benchPrice: true,
 };
 
 export const OPTION_LABELS: Record<keyof BuilderOptions, string> = {
   venue: 'Home and margin',
   tries: 'Try cap',
   thin: 'Thin records',
-  price: 'Price',
+  price: 'Starter price',
   starts: 'Bench starts',
+  benchPrice: 'Bench price',
 };
 
 // A short name for a set of options, e.g. "home, 1 try, thin" ("plain" for none)
@@ -71,6 +75,7 @@ export const describeOptions = (o: BuilderOptions): string =>
     o.thin && 'thin',
     o.price && 'price',
     o.starts && 'starts',
+    o.benchPrice && 'bench price',
   ]
     .filter(Boolean)
     .join(', ') || 'plain';
@@ -122,6 +127,15 @@ export const getBuilderPrediction = ({
     margins,
     maxTries,
     benchMaxTries,
+    subPrice: options.benchPrice
+      ? {
+          models: getPriceModels(players, round, {
+            maxTries: benchMaxTries,
+            role: 'sub',
+          }),
+          weight: PRICE_WEIGHT,
+        }
+      : undefined,
     price: options.price
       ? {
           models: getPriceModels(players, round, { maxTries }),

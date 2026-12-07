@@ -1,4 +1,3 @@
-import { getBuilderPriceOrder } from './picks';
 import { getChecklistOrder } from './picks';
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -138,28 +137,6 @@ describe('getChecklistOrder', () => {
         [2, 2],
         [1, 1],
       ],
-    );
-  });
-});
-
-describe('getBuilderPriceOrder', () => {
-  const prediction = (id: number, points: number) =>
-    ({ id, isTeamsheetSub: true, expectedSubPoints: points }) as any;
-  const player = (id: number, price: number) => ({
-    id,
-    valeur: price,
-    stats: { detail: [] },
-  });
-
-  it('adds the places on score and price, ties going to the score', () => {
-    const order = getBuilderPriceOrder({
-      predictions: [prediction(1, 30), prediction(2, 20), prediction(3, 10)],
-      players: [player(1, 5), player(2, 20), player(3, 10)],
-      round: 2,
-    });
-    assert.deepEqual(
-      order.map((p) => p.id),
-      [2, 1, 3],
     );
   });
 });

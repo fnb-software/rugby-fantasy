@@ -118,7 +118,6 @@ export const StarterTable = ({
 // Bench players, as in the supersub list
 export const SupersubTable = ({
   rows,
-  topPriced,
   breaks,
   showActual,
   weatherByClub,
@@ -129,8 +128,6 @@ export const SupersubTable = ({
   onExcludeSub,
 }: ShortlistProps & {
   rows: (ShortlistRow & { checks: SupersubCheck[] })[];
-  // marked $: among the best by the price-pulled score
-  topPriced?: Set<number>;
 }) => (
   <TableScroll>
     <table className="w-full rounded-lg bg-white">
@@ -149,7 +146,7 @@ export const SupersubTable = ({
             Weather
           </th>
           <th className="px-1 text-left">Latest games</th>
-          <ScoreHeaders withPrice showActual={showActual} />
+          <ScoreHeaders showActual={showActual} />
         </tr>
       </thead>
       <tbody>
@@ -199,10 +196,6 @@ export const SupersubTable = ({
               />
               <ScoreCells
                 row={row}
-                price={{
-                  value: row.player.subWithPrice,
-                  top: !!topPriced?.has(row.player.id),
-                }}
                 showActual={showActual}
               >
                 <ActionButton
@@ -303,11 +296,9 @@ const MinutesCell = ({
 
 const ScoreHeaders = ({
   withPlain,
-  withPrice,
   showActual,
 }: {
   withPlain?: boolean;
-  withPrice?: boolean;
   showActual: boolean;
 }) => (
   <>
@@ -331,11 +322,6 @@ const ScoreHeaders = ({
     <th className="px-1" title="Mixed with the typical score for the position">
       Blended
     </th>
-    {withPrice && (
-      <th className="px-1" title="Bench average pulled toward the price">
-        With price
-      </th>
-    )}
     {showActual && (
       <th className="px-1" title="Real points and minutes this round">
         Actual
@@ -348,13 +334,10 @@ const ScoreHeaders = ({
 const ScoreCells = ({
   row,
   withPlain,
-  price,
   showActual,
   children,
 }: {
   withPlain?: boolean;
-  // `top`: among the best by this score
-  price?: { value?: number; top: boolean };
   showActual: boolean;
   row: {
     player: any;
@@ -381,14 +364,6 @@ const ScoreCells = ({
       <Score value={row.current} was={row.defaultCurrent} />
     </td>
     <td className="px-1 text-right text-slate-500">{row.blended.toFixed(1)}</td>
-    {price && (
-      <td className="whitespace-nowrap px-1 text-right">
-        {price.top && <span className="mr-1 text-violet-700">$</span>}
-        <span className={price.top ? 'font-bold text-violet-700' : ''}>
-          {price.value?.toFixed(1) ?? '-'}
-        </span>
-      </td>
-    )}
     {showActual && (
       <td className="px-1 text-center">
         <ActualResult actual={row.player.actual} />

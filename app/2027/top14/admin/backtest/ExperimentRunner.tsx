@@ -281,7 +281,7 @@ const ExperimentRunner = ({
     <section className="flex flex-col gap-2 items-start">
       <h2 className="font-bold">Experiments: solver team score</h2>
       <Explanation
-        why="Tries new ideas against the settled strategy without running the whole backtest. Only the ideas listed here are replayed, each with the team builder's defaults (bookmaker margins, home adjustment, price pull for starters, thin records, max 1 try a match (half for bench scores), bench starts scaled by position) underneath."
+        why="Tries new ideas against the settled strategy without running the whole backtest. Only the ideas listed here are replayed, each with the team builder's defaults (bookmaker margins, home adjustment, price pull for starters, thin records, max 1 try a match (half for bench scores), bench starts scaled by position, the bench price pull) underneath."
         read={[
           '"Team builder" is the reference, the same column as in the full backtest above. Each other column changes one thing about the individual points projected.',
           'The team builder counts no more than one try per match when averaging a player\'s points, as does every column here except "No try cap", which shows what that setting adds. Team points and the game\'s real scores are untouched.',
@@ -665,6 +665,13 @@ const predictVariant = ({
     benchMaxTries,
     fade,
     form,
+    subPrice: {
+      models: getPriceModels(players, round, {
+        maxTries: benchMaxTries,
+        role: 'sub',
+      }),
+      weight: PRICE_WEIGHT,
+    },
     price: noPrice
       ? undefined
       : {

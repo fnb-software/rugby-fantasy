@@ -256,6 +256,8 @@ const TeamBuilder = ({
   const [usePriceShrink, setUsePriceShrink] = useState(true);
   // on: it predicted bench players better over two seasons
   const [useBenchStarts, setUseBenchStarts] = useState(true);
+  // on: it predicted bench players better in both seasons
+  const [useBenchPrice, setUseBenchPrice] = useState(true);
   const maxTries = useTryCap ? MAX_TRIES : undefined;
   const benchMaxTries = useTryCap ? MAX_BENCH_TRIES : undefined;
   // the round still to be played goes by today's prices; both price functions get
@@ -518,9 +520,26 @@ const TeamBuilder = ({
     const startsModifier = withStarts
       ? withStarts.average - projection.subPlayerAverage
       : 0;
+    // the bench average, starts counted, pulled toward the bench price line
+    const benchCount = withStarts?.count ?? projection.subCount;
+    const benchPricePull =
+      useBenchPrice && thinRole === 'sub' && !maxRound
+        ? getPriceShrinkModifier({
+            average: withStarts?.average ?? projection.subPlayerAverage,
+            count: benchCount,
+            prior: getPricePrior(
+              benchPriceModels,
+              snapshotById.get(p.id) ?? p,
+              currentRound,
+              { live: livePrices },
+            ),
+          })
+        : undefined;
+    // either role's pull: it replaces the thin-record mix
+    const pull = priceModifier ?? benchPricePull;
     const thinModifier =
-      priceModifier !== undefined
-        ? priceModifier
+      pull !== undefined
+        ? pull
         : useThinModifier && thinRole && !maxRound
         ? getThinRecordModifier({
             average:
@@ -578,19 +597,6 @@ const TeamBuilder = ({
       expected.expectedSubPoints +
       startsModifier +
       (thinRole === 'sub' ? thinModifier : 0);
-    // for the supersub shortlist only: no solver input uses it
-    const benchPriceModifier = maxRound
-      ? undefined
-      : getPriceShrinkModifier({
-          average: projection.subPlayerAverage,
-          count: projection.subCount,
-          prior: getPricePrior(
-            benchPriceModels,
-            snapshotById.get(p.id) ?? p,
-            currentRound,
-            { live: livePrices },
-          ),
-        });
     // a past round keeps its own figures
     const typedStarterMinutes = maxRound
       ? undefined
@@ -636,13 +642,10 @@ const TeamBuilder = ({
       venueModifier,
       thinModifier,
       // which of the two mixes the modifier is
-      pulledToPrice: priceModifier !== undefined,
-      thinCount,
+      pulledToPrice: pull !== undefined,
+      // a pulled bench average counts the starts too
+      thinCount: benchPricePull !== undefined ? benchCount : thinCount,
       startsModifier,
-      subWithPrice:
-        benchPriceModifier === undefined
-          ? undefined
-          : (expected.expectedSubPoints + benchPriceModifier) * subFactor,
       isMatchHome,
       usualShirtNumber: shirt?.usualNumber,
       // only official lineups come with numbers
@@ -997,6 +1000,12 @@ const TeamBuilder = ({
             useBenchStarts,
             setUseBenchStarts,
             'A bench player’s average takes in their starts too, each counted for the typical bench score over the typical start score of the position',
+          )}
+          {toggle(
+            'Pull bench players toward their price',
+            useBenchPrice,
+            setUseBenchPrice,
+            'Mixes a bench player’s average, starts included, with what the price implies for a bench player of that position, counted as 5 matches. Replaces the thin-record mix for bench players with a price',
           )}
           {resettable(
             'starters excluded',

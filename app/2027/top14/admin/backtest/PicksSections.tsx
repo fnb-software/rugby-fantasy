@@ -12,7 +12,6 @@ import {
   comparePicks,
   getBestChosenPick,
   getBenchChecks,
-  getBuilderPriceOrder,
   getChosenPick,
   type Pick,
   type PickResult,
@@ -40,7 +39,6 @@ const CAPTAIN_COLUMNS: Column[] = [
 // the home and shirt adjustments only change starters
 const SUPERSUB_COLUMNS: Column[] = [
   { key: 'all', label: 'Builder' },
-  { key: 'builderPrice', label: 'Builder and price' },
   { key: 'oneTry', label: 'Bench: 1 try' },
   { key: 'checklist', label: 'Checklist' },
   { key: 'you', label: 'You' },
@@ -98,8 +96,7 @@ const ROLES: RoleSection[] = [
       'Each cell is who that method would have picked from every bench player that round, and the points it brought, multiplier included.',
       'It chooses from everyone because your squad usually holds only one player who comes off the bench, leaving nothing to compare.',
       'So compare the methods with each other. "You" is your real pick, from a much smaller choice: not like for like.',
-      '"Builder" is what the team builder does for bench players: half a try a match at most, the thin-record mix and their starts scaled by position, with no home adjustment. The supersub shortlist orders by it, as "Current".',
-      '"Builder and price" adds a player\'s place on the "Builder" score to their place on price, and picks the highest total. It was one of several rules tried on rounds up to 11: judge it from round 12.',
+      '"Builder" is what the team builder does for bench players: half a try a match at most, the thin-record mix, their starts scaled by position and the average pulled toward the bench price, with no home adjustment. The supersub shortlist orders by it, as "Current".',
       '"Bench: 1 try" counts up to one try a match for the bench, as the starters do and the builder did before.',
       '"Checklist" picks among the players passing the most checks (then back row, then the score of the formula without adjustments), as the shortlist\'s "Checklist" order does. The checklist was drawn up from rounds 2–10, so those rounds flatter it: judge it from round 11.',
       'Bench scores are far less predictable than starters\', so expect big swings between rounds. A big favourite still gives the best odds.',
@@ -160,11 +157,6 @@ export const PicksSections = ({
             thin: adjusted[round]?.thin ?? current,
             all: adjusted[round]?.all ?? current,
             oneTry: adjusted[round]?.oneTry ?? current,
-            builderPrice: getBuilderPriceOrder({
-              predictions: adjusted[round]?.all ?? current,
-              players,
-              round,
-            }),
             checks: getBenchChecks({ players, matches, round, margins }),
           },
         ];
