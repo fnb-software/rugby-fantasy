@@ -21,8 +21,9 @@ export type PickResult = {
   venue: Pick | null;
   thin: Pick | null;
   all: Pick | null;
-  // bench tries capped as the starters'
+  // bench tries capped as the starters', and no bench price pull
   oneTry: Pick | null;
+  noBenchPrice: Pick | null;
   // supersub only: the first of the shortlist's "checklist" order
   checklist: Pick | null;
   you: Pick | null;
@@ -188,6 +189,7 @@ export const comparePicks = ({
   thin,
   all,
   oneTry = [],
+  noBenchPrice = [],
   checks,
   yourId,
   squad,
@@ -199,6 +201,7 @@ export const comparePicks = ({
   thin: Prediction[];
   all: Prediction[];
   oneTry?: Prediction[];
+  noBenchPrice?: Prediction[];
   checks?: Map<number, SupersubCheck[]>;
   yourId?: number;
   squad?: number[];
@@ -243,6 +246,7 @@ export const comparePicks = ({
     thin: choose(thin, expected),
     all: choose(all, expected),
     oneTry: choose(oneTry, expected),
+    noBenchPrice: choose(noBenchPrice, expected),
     checklist: chooseByChecklist(),
     you: getChosenPick(current, yourId, role),
     best: choose(current, (p) => getPickPoints(p, role)),

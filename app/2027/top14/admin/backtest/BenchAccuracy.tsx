@@ -31,7 +31,7 @@ const COLUMNS: { key: Key; label: string }[] = [
   { key: 'oneTry', label: 'Bench: 1 try' },
   { key: 'minutes', label: 'Starts by minutes' },
   { key: 'noStarts', label: 'No bench starts' },
-  { key: 'noBenchPrice', label: 'No bench price' },
+  { key: 'noBenchPrice', label: 'Without price' },
   { key: 'checklist', label: 'Checklist' },
 ];
 const REFERENCE: Key = 'all';
@@ -114,7 +114,7 @@ const BenchAccuracy = ({
         read={[
           'Each cell is "error · correlation": the average gap in points (lower is better), and how well the predictions order players as the results did (higher is better, and what picking cares about). The best of each row is in green.',
           '"Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings: no home adjustment, no price pull, no cap on tries, no mix for thin records, no bench starts.',
-          '"Builder" is what the team builder does by default for the bench: half a try counted a match at most, the thin-record mix, starts scaled by position and the average pulled toward the bench price. "Bench: 1 try" counts up to one. "Starts by minutes" scales them by minutes instead, "No bench starts" leaves them out, and "No bench price" leaves out the price pull.',
+          '"Builder" is what the team builder does by default for the bench: half a try counted a match at most, the thin-record mix, starts scaled by position and the average pulled toward the bench price. "Bench: 1 try" counts up to one. "Starts by minutes" scales them by minutes instead, "No bench starts" leaves them out, and "Without price" leaves out the price pull.',
           'Columns named as in the supersub picks above are the same methods. Each prediction is the expected bench score of a player who came off the bench that round, against the points the game gave him.',
           '"All bench players" are the same players for every column. "Top 15 bench players" are each column\'s own best of each round, the ones a supersub would come from.',
           'The "against Builder" rows give each column\'s correlation minus "Builder", with the 95% range from resampling whole rounds. Anything not green or red could be luck.',

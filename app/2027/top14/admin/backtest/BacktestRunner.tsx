@@ -457,6 +457,7 @@ const BacktestRunner = ({
               thin: t.thin,
               all: t.all,
               oneTry: t.oneTry,
+              noBenchPrice: t.noBenchPrice,
             },
           ]),
         )}
