@@ -46,7 +46,17 @@ describe('getBreak', () => {
     assert.equal(getBreak(makePlayer([makeGame(4)]), 8), undefined);
   });
 
-  it('lists nobody before round 5', () => {
-    assert.equal(getBreak(makePlayer([], '15.0'), 4), undefined);
+  it('lists nobody in round 1', () => {
+    assert.equal(getBreak(makePlayer([], '20.0'), 1), undefined);
+  });
+
+  it('asks for 14 or more in rounds 2 to 4', () => {
+    assert.equal(getBreak(makePlayer([], '13.0'), 4), undefined);
+    assert.equal(getBreak(makePlayer([], '13.1'), 4)?.price, 14);
+  });
+
+  it('leaves out anyone with a game in rounds 2 to 4', () => {
+    const player = makePlayer([makeGame(1, { valeurapres: 20 })]);
+    assert.equal(getBreak(player, 4), undefined);
   });
 });

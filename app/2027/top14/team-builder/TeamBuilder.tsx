@@ -36,6 +36,7 @@ import ClubNotesPanel from './ClubNotesPanel';
 import PositionShortlists from './PositionShortlists';
 import { getPlayersBefore } from './playersBefore';
 import ReturningPlayers from './ReturningPlayers';
+import type { ShortlistProps } from './shortlistRows';
 import { getPositionRanks } from './positionRanks';
 import { getClubNotes } from './clubNotes';
 import Shortlists from './Shortlists';
@@ -723,6 +724,40 @@ const TeamBuilder = ({
     </span>
   );
 
+  const shortlistProps: ShortlistProps = {
+    round: currentRound,
+    showActual: hasActuals,
+    players: allPlayersWithPoints,
+    margins: teamResultsExpected,
+    weatherByClub: Object.fromEntries(
+      (roundInfo.journee.matchs as any[]).flatMap((m) =>
+        weather[m.clubdom]
+          ? [
+              [m.clubdom, weather[m.clubdom]],
+              [m.clubext, weather[m.clubdom]],
+            ]
+          : [],
+      ),
+    ),
+    minutes: shortlistMinutes,
+    onMinutes: setTypedMinutes,
+    checkSupersub,
+    selectedSupersubId: supersub?.id,
+    onSetSupersub: (player) =>
+      setSelectedPlayerIds((ids) =>
+        // a player can only sit in one slot
+        addPlayerToSlots(
+          ids.map((id) => (id === player.id ? null : id)),
+          player,
+          15,
+        ),
+      ),
+    onExcludeStarter: (player) =>
+      setExcludedStarterPlayers((players) => players.concat([player.id])),
+    onExcludeSub: (player) =>
+      setExcludedSubPlayers((players) => players.concat([player.id])),
+  };
+
   return (
     // wider than the layout's centred column, which would spill off the left
     <div className="flex w-[calc(100vw-3rem)] flex-col gap-6 lg:w-[calc(100vw-13rem)]">
@@ -923,9 +958,11 @@ const TeamBuilder = ({
           </div>
         </section>
       )}
-      <section id="charts" className="flex scroll-mt-16 flex-col gap-2">
+      <section id="charts" className="scroll-mt-16">
+      <details className="rounded border border-slate-200 p-2">
+      <summary className="cursor-pointer text-base font-bold">Charts</summary>
+      <div className="mt-2 flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-        <h2 className="text-base font-bold">Charts</h2>
         <label>
           Min teamsheets per player{` `}
           <input
@@ -1210,6 +1247,8 @@ const TeamBuilder = ({
           }}
         />
       </div>
+      </div>
+      </details>
       </section>
       {!maxRound && (
         <ClubNotesPanel
@@ -1226,67 +1265,31 @@ const TeamBuilder = ({
       )}
       {!maxRound && (
         <ReturningPlayers
-          players={filteredOwner.filter(
+          {...shortlistProps}
+          availablePlayers={filteredOwner.filter(
             (p) =>
-              !(p.isTeamsheetSub
-                ? excludedSubPlayers
-                : excludedStarterPlayers
+              !(p.isTeamsheetStarter
+                ? excludedStarterPlayers
+                : excludedSubPlayers
               ).includes(p.id),
           )}
           histories={snapshotById}
-          round={currentRound}
-          showActual={hasActuals}
         />
       )}
       {!maxRound && (
         <PositionShortlists
-          players={filteredOwner.filter(
+          {...shortlistProps}
+          availablePlayers={filteredOwner.filter(
             (p) => !excludedStarterPlayers.includes(p.id),
           )}
-          margins={teamResultsExpected}
           selectedIds={selectedPlayerIds}
-          round={currentRound}
-          showActual={hasActuals}
         />
       )}
       <Shortlists
-        weatherByClub={Object.fromEntries(
-          (roundInfo.journee.matchs as any[]).flatMap((m) =>
-            weather[m.clubdom]
-              ? [
-                  [m.clubdom, weather[m.clubdom]],
-                  [m.clubext, weather[m.clubdom]],
-                ]
-              : [],
-          ),
-        )}
-        round={currentRound}
-        showActual={hasActuals}
-        players={allPlayersWithPoints}
+        {...shortlistProps}
         availablePlayers={filteredOwner}
-        margins={teamResultsExpected}
-        minutes={shortlistMinutes}
-        onMinutes={setTypedMinutes}
-        checkSupersub={checkSupersub}
-        selectedSupersubId={supersub?.id}
         excludedStarterIds={excludedStarterPlayers}
         excludedSubIds={excludedSubPlayers}
-        onSetSupersub={(player) =>
-          setSelectedPlayerIds((ids) =>
-            // a player can only sit in one slot
-            addPlayerToSlots(
-              ids.map((id) => (id === player.id ? null : id)),
-              player,
-              15,
-            ),
-          )
-        }
-        onExcludeStarter={(player) =>
-          setExcludedStarterPlayers((players) => players.concat([player.id]))
-        }
-        onExcludeSub={(player) =>
-          setExcludedSubPlayers((players) => players.concat([player.id]))
-        }
       />
       <section id="squad" className="flex scroll-mt-16 flex-col gap-2">
         <h2 className="text-base font-bold">Squad</h2>
