@@ -5,6 +5,7 @@ import {
   fetchJournee,
   fetchTeamSheet,
   fetchLeaders,
+  fetchRoundMatches,
   type Journee,
   type Player,
 } from '../../shared/api';
@@ -12,6 +13,7 @@ import { buildTeamsheetIndex } from '../../shared/teamsheetsIndex';
 import type { Teamsheet } from '../../../app/2027/top14/teamsheets';
 import { matchesName } from '../../../app/2027/top14/statsUtil';
 import { trimSlot } from '../../../app/2027/top14/myTeam';
+import { trimMatch } from '../../../app/2027/top14/results';
 
 declare const __APP_URL__: string;
 const APP_URL = __APP_URL__;
@@ -185,6 +187,38 @@ const uploadPlayersToApp = async (players: Player[]) => {
   return { ok: true, count: players.length };
 };
 
+// Sends the app the match results it lacks, for an admin. Returns what to add to
+// the status; a failure is returned, not thrown, so the players stay uploaded.
+const saveResults = async (token: string): Promise<string> => {
+  try {
+    const url = `${APP_URL}/api/results`;
+    const res = await fetch(url, { credentials: 'include' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const { missing } = (await res.json()) as { missing: number[] };
+    if (!missing.length) return '';
+
+    setStatus(`Fetching results of rounds ${missing.join(', ')}…`);
+    const rounds: Record<string, unknown[]> = {};
+    for (const round of missing) {
+      rounds[round] = (await fetchRoundMatches(token, round)).map(trimMatch);
+    }
+    const saved = await fetch(url, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ rounds }),
+    });
+    if (!saved.ok) throw new Error(`save: HTTP ${saved.status}`);
+    const body = (await saved.json()) as { saved: number; unknown: number };
+    if (body.unknown) {
+      throw new Error(`${body.unknown} matches are not in the app's fixtures`);
+    }
+    return `, ${body.saved} match results saved`;
+  } catch (err) {
+    return `. Match results not saved: ${(err as Error).message}`;
+  }
+};
+
 const run = async () => {
   els.run.disabled = true;
   setStatus('Starting…', 'muted');
@@ -254,9 +288,13 @@ const run = async () => {
       [LAST_REFRESH_KEY]: now,
     });
 
+    const results = await saveResults(token);
+    const failed = results.includes('not saved');
     setStatus(
-      `✓ Uploaded ${result.count} players (${updated.length} refreshed)`,
-      'success',
+      `${failed ? '✗' : '✓'} Uploaded ${result.count} players (${
+        updated.length
+      } refreshed)${results}`,
+      failed ? 'error' : 'success',
     );
     els.lastRefresh.textContent = `Last refresh: ${formatTime(now)}`;
   } catch (err) {

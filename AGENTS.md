@@ -17,7 +17,7 @@ A wrong number here costs real game points and usually looks plausible on screen
 | --- | --- |
 | `app/2027/top14/` | **Current season (26/27)** UI. Folders are named for the year the season ends. Route docs are in its `CLAUDE.md`. |
 | `2027/top14/minizinc/` | Models, DZN builders, result parsing, CLI scripts |
-| `2027/top14/data/rounds.js` | Generated fixtures and results (26 rounds). Committed; do not hand-edit. |
+| `2027/top14/data/rounds.js` | Generated fixtures and results (26 rounds). Committed; do not hand-edit. Later results are saved by the extension and added by `getFixtures` (`app/lib/resultsStore.ts`). |
 | `app/lib/`, `app/api/`, `auth.ts` | Vercel Blob storage, API routes, Google sign-in, teamsheet extraction by LLM |
 | `extension/` | Browser extension (WXT) that refreshes the user's player snapshot |
 | `2023/`, `2026/`, `app/2023/`, `app/2026/` | Past competitions. Leave alone unless asked. |
@@ -48,7 +48,7 @@ Ideas to improve scores, with the evidence so far: [docs/next-steps.md](docs/nex
 
 **Projection formula** lives in [projectPlayer.ts](app/2027/top14/team-builder/projectPlayer.ts). `maxRound` limits the history used (`undefined` = all, `0` = none).
 
-**Backtest** at `/2027/top14/admin/backtest` is how to judge a change to the projection. The "blended" formula applies in the team builder only to players with 0 or 1 appearance (`team-builder/thinRecord.ts`); blending everyone was tested and rejected. The shirt-number modifier (`team-builder/shirtModifier.ts`) is off by default, having not picked better teams: check its "Current + shirt" column as rounds are added. The same applies to the home and margin modifier (`team-builder/venueModifier.ts`, columns "Current + home" and "Team builder"). It needs an up-to-date player snapshot, and actual results in `rounds.js`.
+**Backtest** at `/2027/top14/admin/backtest` is how to judge a change to the projection. The "blended" formula applies in the team builder only to players with 0 or 1 appearance (`team-builder/thinRecord.ts`); blending everyone was tested and rejected. The shirt-number modifier (`team-builder/shirtModifier.ts`) is off by default, having not picked better teams: check its "Current + shirt" column as rounds are added. The same applies to the home and margin modifier (`team-builder/venueModifier.ts`, columns "Current + home" and "Team builder"). It needs an up-to-date player snapshot, and actual results (saved by the extension, or in `rounds.js`).
 
 **Squad indices** (everywhere): 0–14 starters, 15 supersub, 16–17 subs, 18–20 reserves (UI only, never sent to the solver).
 

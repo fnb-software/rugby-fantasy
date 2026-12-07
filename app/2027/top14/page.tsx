@@ -4,7 +4,7 @@ import { getPlayers } from '@/app/lib/players';
 import { getAdminData } from '@/app/lib/adminData';
 import { getLeaderTeamsOf, getMyTeams } from '@/app/lib/myTeams';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
-import rounds from '@/2027/top14/data/rounds';
+import { getFixtures } from '@/app/lib/resultsStore';
 import NoPlayers from './NoPlayers';
 import Team from './Team';
 import TeamsOfTheRound from './TeamsOfTheRound';
@@ -23,9 +23,7 @@ const Fantasy = async () => {
     getLeaderTeamsOf(session.user.id),
     getBookMargins(currentRound),
   ]);
-  const fixtures = Object.fromEntries(
-    rounds.map((r) => [parseInt(String(r.journee.numero)), r.journee.matchs]),
-  );
+  const fixtures = await getFixtures();
 
   return (
     <div className="w-full">

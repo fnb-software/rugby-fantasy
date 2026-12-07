@@ -4,7 +4,7 @@ import { getPlayers } from '@/app/lib/players';
 import { getExpectedResults } from '@/app/lib/expectedResults';
 import { getLeaders, getMyTeams } from '@/app/lib/myTeams';
 import { getAdminData } from '@/app/lib/adminData';
-import rounds from '@/2027/top14/data/rounds';
+import { getFixtures } from '@/app/lib/resultsStore';
 import lineups from '@/2027/top14/data/lineups';
 import NoPlayers from '../../NoPlayers';
 import BacktestRunner from './BacktestRunner';
@@ -39,9 +39,7 @@ const BacktestPage = async () => {
       ]),
     ),
   );
-  const fixtures = Object.fromEntries(
-    rounds.map((r) => [parseInt(String(r.journee.numero)), r.journee.matchs]),
-  );
+  const fixtures = await getFixtures();
 
   return (
     <BacktestRunner

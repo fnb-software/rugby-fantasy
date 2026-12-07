@@ -66,6 +66,21 @@ export const fetchJournee = async (token: string): Promise<Journee> => {
   return { round, idjg: data.idjg ?? null };
 };
 
+// The matches of a round, with their scores once played. Team names must be the
+// English ones, as in the app's fixtures.
+export const fetchRoundMatches = async (
+  token: string,
+  round: number,
+): Promise<any[]> => {
+  const path = `journeecalendrier/${round}`;
+  const res = await fetch(`${BASE}/${path}?lg=en`, { headers: headers(token) });
+  const matches = (await res.json().catch(() => null))?.journee?.matchs;
+  if (!res.ok || !Array.isArray(matches) || !matches.length) {
+    throw new Error(`${path}: HTTP ${res.status}, no fixtures`);
+  }
+  return matches;
+};
+
 export const fetchTeamSheet = async (
   token: string,
   round: number,

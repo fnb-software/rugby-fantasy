@@ -5,7 +5,7 @@ import { getAdminData } from '@/app/lib/adminData';
 import { getExpectedResults } from '@/app/lib/expectedResults';
 import lineups from '@/2027/top14/data/lineups';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
-import rounds from '@/2027/top14/data/rounds';
+import { getFixtures } from '@/app/lib/resultsStore';
 import NoPlayers from '../NoPlayers';
 import {
   getShirtStarts,
@@ -30,9 +30,7 @@ const Fantasy = async ({
   const players = (await getPlayers(session.user.id)) as any[];
   if (players.length === 0) return <NoPlayers />;
   const admin = await getAdminData();
-  const fixtures = Object.fromEntries(
-    rounds.map((r) => [parseInt(String(r.journee.numero)), r.journee.matchs]),
-  );
+  const fixtures = await getFixtures();
   // everything below is for this round
   const currentRound = getViewedRound(
     (await searchParams).round,
