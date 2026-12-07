@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getStarterChecks } from './starterChecks.js';
+import { getDryCheck, getStarterChecks } from './starterChecks.js';
 
 // a try is worth 10 points to a back
 const makeGame = (numero: number, tries: number, titulaire = true) => ({
@@ -56,5 +56,26 @@ describe('getStarterChecks', () => {
   it('passes a price of 10 or more', () => {
     const checks = getStarterChecks({ player: makePlayer(games), margin: 0, round: 5 });
     assert.equal(statusOf(checks, 'price'), 'pass');
+  });
+});
+
+describe('getDryCheck', () => {
+  const makeWeather = (rain: number) => ({
+    icon: '',
+    label: '',
+    temperature: 10,
+    rain,
+    gusts: 0,
+    isForecast: true,
+  });
+
+  it('fails a wet match and passes a dry or indoor one', () => {
+    assert.equal(getDryCheck(makeWeather(2)).status, 'fail');
+    assert.equal(getDryCheck(makeWeather(0)).status, 'pass');
+    assert.equal(getDryCheck({ indoor: true }).status, 'pass');
+  });
+
+  it('is unknown without weather', () => {
+    assert.equal(getDryCheck(undefined).status, 'unknown');
   });
 });

@@ -3,6 +3,7 @@ import MatchWeather from "./MatchWeather";
 import type { Weather } from "./weather";
 import PitchTag from "./PitchTag";
 import type { Pitch } from "./pitch";
+import { getMatchHints } from "./matchHints";
 
 type Match = {
   clubdom: string;
@@ -228,6 +229,18 @@ const TeamResultsEditor = ({
                 )}
               </span>
             )}
+            {getMatchHints(
+              weather?.[match.clubdom],
+              pitches?.[match.clubdom],
+            ).map((hint) => (
+              <p
+                key={hint.text}
+                className="basis-full text-xs text-amber-700"
+                title={hint.detail}
+              >
+                {hint.text}
+              </p>
+            ))}
           </div>
         );
       })}

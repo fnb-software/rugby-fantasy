@@ -16,7 +16,8 @@ import {
 } from './shortlist';
 import { CheckChip, PassBadge, SupersubGuide } from './SupersubChips';
 import { StarterChips } from './StarterChips';
-import { getStarterChecks } from './starterChecks';
+import { getDryCheck, getStarterChecks } from './starterChecks';
+import type { Weather } from '../weather';
 import {
   isValidChoice,
   MIN_PASSES,
@@ -51,6 +52,7 @@ const Shortlists = ({
   players,
   availablePlayers,
   margins,
+  weatherByClub,
   minutes,
   onMinutes,
   checkSupersub,
@@ -70,6 +72,8 @@ const Shortlists = ({
   // those the owner filter allows
   availablePlayers: any[];
   margins: Record<string, number>;
+  // of each club's match, home or away
+  weatherByClub: Record<string, Weather>;
   // typed expected minutes, by `role:id`
   minutes: Record<string, number>;
   onMinutes: (key: string, value: number | undefined) => void;
@@ -318,7 +322,7 @@ const Shortlists = ({
                   <th className="px-1">Margin</th>
                   <th className="px-1">Tries /80</th>
                   <th className="px-1 text-left">Latest games</th>
-                  <th className="px-1 text-left" title="Information only: none beat the expected points consistently in the backtest">
+                  <th className="px-1 text-left" title="Information only: none is proven to beat the expected points">
                     Checks
                   </th>
                   <ScoreHeaders withPlain showActual={showActual} />
@@ -346,11 +350,14 @@ const Shortlists = ({
                     </td>
                     <td className="px-1 py-1">
                       <StarterChips
-                        checks={getStarterChecks({
-                          player: row.player,
-                          margin: margins[row.player.club],
-                          round,
-                        })}
+                        checks={[
+                          ...getStarterChecks({
+                            player: row.player,
+                            margin: margins[row.player.club],
+                            round,
+                          }),
+                          getDryCheck(weatherByClub[row.player.club]),
+                        ]}
                       />
                     </td>
                     <MinutesCell role="starter" row={row} {...inputProps} />

@@ -1219,6 +1219,16 @@ const TeamBuilder = ({
         />
       )}
       <Shortlists
+        weatherByClub={Object.fromEntries(
+          (roundInfo.journee.matchs as any[]).flatMap((m) =>
+            weather[m.clubdom]
+              ? [
+                  [m.clubdom, weather[m.clubdom]],
+                  [m.clubext, weather[m.clubdom]],
+                ]
+              : [],
+          ),
+        )}
         round={currentRound}
         showActual={hasActuals}
         players={allPlayersWithPoints}

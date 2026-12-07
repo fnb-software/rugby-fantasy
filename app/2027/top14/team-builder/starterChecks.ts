@@ -2,7 +2,9 @@
 // the same idea as the supersub checklist, shown as chips. Information only: in the
 // backtest no check beat the expected points consistently over two seasons, so
 // they help to judge, not to rank.
+import { isWet } from '../matchHints';
 import { getRoundPlayerOnlyPoints } from '../statsUtil';
+import type { Weather } from '../weather';
 import { getPriceBefore } from './priceShrink';
 import { MAX_TRIES } from './projectPlayer';
 
@@ -14,7 +16,7 @@ const MIN_FORM_STARTS = 4;
 const FORM_GAMES = 3;
 
 export type StarterCheck = {
-  key: 'home' | 'margin' | 'form' | 'starts' | 'price';
+  key: 'home' | 'margin' | 'form' | 'starts' | 'price' | 'dry';
   status: 'pass' | 'fail' | 'unknown';
   label: string;
   title: string;
@@ -83,3 +85,12 @@ export const getStarterChecks = ({
     },
   ];
 };
+
+// For the captain list only. `weather` is that of the player's match.
+export const getDryCheck = (weather?: Weather): StarterCheck => ({
+  key: 'dry',
+  status: !weather ? 'unknown' : isWet(weather) ? 'fail' : 'pass',
+  label: 'Dry',
+  title:
+    'Less than 0.5 mm of rain, or under a roof. Captain candidates scored about 5 points less in the wet, on too few cases to be sure',
+});

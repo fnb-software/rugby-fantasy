@@ -11,6 +11,10 @@ import BacktestRunner from './BacktestRunner';
 import { mergeLineups } from './shirtNumbers';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
 import { getPlayedPriceMargins } from '../../team-builder/priceMargin';
+import { getSavedWeather } from '@/app/lib/weatherStore';
+import { getMatchInfo } from '@/app/lib/matchInfoStore';
+import { getPitch } from '../../pitch';
+import { getHintClubs } from '../../matchHints';
 
 const BacktestPage = async () => {
   const session = await auth();
@@ -41,6 +45,26 @@ const BacktestPage = async () => {
   );
   const fixtures = await getFixtures();
 
+  // which clubs had rain or visited a synthetic pitch
+  const hintClubs = Object.fromEntries(
+    await Promise.all(
+      Array.from({ length: currentRound }, async (_, i) => {
+        const matches = fixtures[i + 1] ?? [];
+        const info = await getMatchInfo(i + 1);
+        const pitches = Object.fromEntries(
+          matches.map((m) => [
+            m.clubdom,
+            getPitch(m.clubdom, info[m.clubdom]?.stadium),
+          ]),
+        );
+        return [
+          i + 1,
+          getHintClubs(matches, await getSavedWeather(i + 1), pitches),
+        ];
+      }),
+    ),
+  );
+
   return (
     <BacktestRunner
       players={players}
@@ -53,6 +77,7 @@ const BacktestPage = async () => {
       eachLeader={each}
       bookMargins={bookMargins}
       priceMargins={getPlayedPriceMargins(players, fixtures)}
+      hintClubs={hintClubs}
     />
   );
 };

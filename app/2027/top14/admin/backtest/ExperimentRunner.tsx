@@ -27,6 +27,7 @@ import {
   type Pair,
 } from './accuracy';
 import Explanation from './Explanation';
+import { HINT_POINTS, type Hint } from '../../matchHints';
 import TableScroll from './TableScroll';
 import { format, percent, solveAndScore } from './teamScore';
 
@@ -46,7 +47,12 @@ type Variant = {
   // a starter's average pulled toward what his price implies, counted as that
   // many matches (replaces the thin blend for starters)
   price?: { weight: number };
+  // the fixture card's hint, applied as points (HINT_POINTS)
+  hint?: Hint;
 };
+
+// Clubs each hint applies to, by round
+export type HintClubs = Record<number, Record<Hint, string[]>>;
 
 // The latest three results weigh almost the same, then each older one halves:
 // 1, .98, .95, .48, .24, .12 (the sixth back counts a ninth of the latest)
@@ -57,6 +63,12 @@ const REFERENCE: Variant = { key: 'reference', label: 'Team builder' };
 const EXPERIMENTS: Variant[] = [
   // the team builder counts one try a match: this is how it did without
   { key: 'uncapped', label: 'No try cap', uncapped: true },
+  { key: 'wet', label: `Wet: ${HINT_POINTS.wet}`, hint: 'wet' },
+  {
+    key: 'synthetic',
+    label: `Synthetic visitors: +${HINT_POINTS.syntheticVisitor}`,
+    hint: 'syntheticVisitor',
+  },
   { key: 'price5', label: 'Price: average pulled toward the price, weight 5', price: { weight: 5 } },
   { key: 'price8', label: 'Price: average pulled toward the price, weight 8', price: { weight: 8 } },
   { key: 'fade90', label: 'Fade 0.9', fade: 0.9 },
@@ -141,6 +153,7 @@ const ExperimentRunner = ({
   league,
   shirtStarts,
   proven,
+  hintClubs,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
@@ -154,6 +167,8 @@ const ExperimentRunner = ({
   shirtStarts: ShirtStart[];
   // the full backtest's predictions per round, by method
   proven: ProvenPredictions;
+  // rounds without saved weather have no wet clubs
+  hintClubs: HintClubs;
 }) => {
   const [fromRound, setFromRound] = useState(4);
   const [results, setResults] = useState<Result[]>([]);
@@ -184,6 +199,7 @@ const ExperimentRunner = ({
             margins,
             venueModel,
             variant,
+            hintClubs: hintClubs[round],
           });
           result.scores[variant.key] = await solveAndScore(
             predictions,
@@ -211,7 +227,15 @@ const ExperimentRunner = ({
       const byVariant: Record<string, Prediction[]> = Object.fromEntries(
         VARIANTS.map((variant) => [
           variant.key,
-          predictVariant({ players, matches, round, margins, venueModel, variant }),
+          predictVariant({
+            players,
+            matches,
+            round,
+            margins,
+            venueModel,
+            variant,
+            hintClubs: hintClubs[round],
+          }),
         ]),
       );
       for (const { key } of PROVEN) {
@@ -263,6 +287,7 @@ const ExperimentRunner = ({
         read={[
           '"Team builder" is the reference, the same column as in the full backtest above. Each other column changes one thing about the individual points projected.',
           'The team builder counts no more than one try per match when averaging a player\'s points, as does every column here except "No try cap", which shows what that setting adds. Team points and the game\'s real scores are untouched.',
+          '"Wet" and "Synthetic visitors" add the fixture card hints to the expected points of the players concerned. Wet needs the round\'s weather saved from the admin page. Only matches with rain or a synthetic pitch can differ. Their sizes were measured on matches up to round 11, so judge them from round 12.',
           '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
           '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
           '"Gain" is the average points per round against the reference, and "Rounds won" how many rounds beat it. A gain that comes from one round, or flips sign, is luck.',
@@ -658,7 +683,8 @@ const predictVariant = ({
   round,
   margins,
   venueModel,
-  variant: { maxTries: variantTries, uncapped, fade, form, thin, price },
+  variant: { maxTries: variantTries, uncapped, fade, form, thin, price, hint },
+  hintClubs,
 }: {
   players: any[];
   matches: Match[];
@@ -666,9 +692,10 @@ const predictVariant = ({
   margins: Margins;
   venueModel: ReturnType<typeof getVenueModel>;
   variant: Variant;
+  hintClubs?: Record<Hint, string[]>;
 }): Prediction[] => {
   const maxTries = uncapped ? undefined : variantTries ?? MAX_TRIES;
-  return predictRound({
+  const predictions = predictRound({
     players,
     matches,
     round,
@@ -688,6 +715,21 @@ const predictVariant = ({
     starterAdjustment: (p, _minutes, fixture) =>
       getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
   });
+  if (!hint) return predictions;
+  const ids = new Set(
+    players
+      .filter((p) => hintClubs?.[hint].includes(p.club))
+      .map((p) => p.id),
+  );
+  return predictions.map((p) =>
+    ids.has(p.id)
+      ? {
+          ...p,
+          expectedStarterPoints: p.expectedStarterPoints + HINT_POINTS[hint],
+          expectedSubPoints: p.expectedSubPoints + HINT_POINTS[hint],
+        }
+      : p,
+  );
 };
 
 export default ExperimentRunner;
