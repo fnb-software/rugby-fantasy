@@ -1,6 +1,7 @@
 // The figures behind a shortlist row, shared by every shortlist
 import { useMemo } from 'react';
 import { blendAverage, getTypicalScores } from '../admin/backtest/backtest';
+import type { Break } from './backAfterBreak';
 import {
   estimatePoints,
   getBaselines,
@@ -23,6 +24,8 @@ export type ShortlistProps = {
   // everyone, for position baselines
   players: any[];
   margins: Record<string, number>;
+  // players back after a break or not seen yet, by id: marked in every table
+  breaks: Map<number, Break>;
   // of each club's match, home or away
   weatherByClub: Record<string, Weather>;
   // typed expected minutes, by `role:id`

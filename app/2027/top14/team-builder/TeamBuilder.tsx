@@ -36,6 +36,7 @@ import ClubNotesPanel from './ClubNotesPanel';
 import PositionShortlists from './PositionShortlists';
 import { getPlayersBefore } from './playersBefore';
 import ReturningPlayers from './ReturningPlayers';
+import { getBreak, type Break } from './backAfterBreak';
 import type { ShortlistProps } from './shortlistRows';
 import { getPositionRanks } from './positionRanks';
 import { getClubNotes } from './clubNotes';
@@ -51,7 +52,7 @@ import {
 import { getShirtModifier, type ShirtModel } from './shirtModifier';
 import { getVenueModifier, type VenueModel } from './venueModifier';
 import { getTypicalScores } from '../admin/backtest/backtest';
-import { getThinRecordModifier } from './thinRecord';
+import { getThinRecordMinutes, getThinRecordModifier } from './thinRecord';
 import {
   getPriceModels,
   getPricePrior,
@@ -481,13 +482,51 @@ const TeamBuilder = ({
             typical: typicalScores[`${p.position}:${thinRole}`] ?? 0,
           })
         : 0;
+    // a thin record's minutes are mixed like its points, and the team points
+    // follow them
+    const mixed = useThinModifier && thinRole && !maxRound ? thinRole : null;
+    const starterMinutes =
+      mixed === 'starter'
+        ? getThinRecordMinutes({
+            minutes: projection.starterMinutes,
+            count: thinCount,
+            typical: baselines[p.position].starterMinutes,
+          })
+        : projection.starterMinutes;
+    const subMinutes =
+      mixed === 'sub'
+        ? getThinRecordMinutes({
+            minutes: projection.subMinutes,
+            count: thinCount,
+            typical: baselines[p.position].subMinutes,
+          })
+        : projection.subMinutes;
+    const expectedStarterTeamPoints =
+      mixed === 'starter'
+        ? (projection.expectedTeamPoints * starterMinutes) / 80
+        : projection.expectedStarterTeamPoints;
+    const expectedSubTeamPoints =
+      mixed === 'sub'
+        ? (projection.expectedTeamPoints * subMinutes) / 80
+        : projection.expectedSubTeamPoints;
+    // the projection with those figures: what every list and the solver read
+    const expected = {
+      ...projection,
+      starterMinutes,
+      subMinutes,
+      expectedStarterTeamPoints,
+      expectedSubTeamPoints,
+      expectedStarterPoints:
+        projection.starterPlayerAverage + expectedStarterTeamPoints,
+      expectedSubPoints: projection.subPlayerAverage + expectedSubTeamPoints,
+    };
     const starterPoints =
-      projection.expectedStarterPoints +
+      expected.expectedStarterPoints +
       shirtModifier +
       venueModifier +
       (thinRole === 'starter' ? thinModifier : 0);
     const subPoints =
-      projection.expectedSubPoints +
+      expected.expectedSubPoints +
       (thinRole === 'sub' ? thinModifier : 0);
     // for the supersub shortlist only: no solver input uses it
     const benchPriceModifier = maxRound
@@ -504,7 +543,7 @@ const TeamBuilder = ({
     const typedSubMinutes = maxRound
       ? undefined
       : shortlistMinutes[`sub:${p.id}`];
-    const usual = { ...p, ...projection };
+    const usual = { ...p, ...expected };
     const defaultStarterMinutes = getDefaultMinutes(
       usual,
       'starter',
@@ -545,7 +584,7 @@ const TeamBuilder = ({
       subWithPrice:
         benchPriceModifier === undefined
           ? undefined
-          : (projection.expectedSubPoints + benchPriceModifier) * subFactor,
+          : (expected.expectedSubPoints + benchPriceModifier) * subFactor,
       isMatchHome,
       usualShirtNumber: shirt?.usualNumber,
       // only official lineups come with numbers
@@ -553,7 +592,7 @@ const TeamBuilder = ({
       isTeamsheetUncertain,
       hasTeamsheet,
       benchSplit: benchSplits[p.club],
-      ...projection,
+      ...expected,
       typedStarterMinutes,
       typedSubMinutes,
       defaultStarterMinutes,
@@ -724,7 +763,14 @@ const TeamBuilder = ({
     </span>
   );
 
+  const breaks = new Map<number, Break>(
+    (maxRound ? [] : allPlayersWithPoints).flatMap((p) => {
+      const found = getBreak(snapshotById.get(p.id) ?? p, currentRound);
+      return found ? [[p.id, found] as const] : [];
+    }),
+  );
   const shortlistProps: ShortlistProps = {
+    breaks,
     round: currentRound,
     showActual: hasActuals,
     players: allPlayersWithPoints,
@@ -1273,7 +1319,6 @@ const TeamBuilder = ({
                 : excludedSubPlayers
               ).includes(p.id),
           )}
-          histories={snapshotById}
         />
       )}
       {!maxRound && (

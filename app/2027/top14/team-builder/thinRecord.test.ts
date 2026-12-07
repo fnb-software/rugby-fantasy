@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { getThinRecordModifier } from "./thinRecord";
+import { getThinRecordMinutes, getThinRecordModifier } from "./thinRecord";
 
 const modifier = (average: number, count: number) =>
   getThinRecordModifier({ average, count, typical: 20 });
@@ -17,5 +17,25 @@ describe("getThinRecordModifier", () => {
 
   it("leaves a player with two appearances alone", () => {
     assert.equal(modifier(60, 2), 0);
+  });
+});
+
+describe('getThinRecordMinutes', () => {
+  it('mixes one short game with the typical minutes', () => {
+    assert.equal(
+      getThinRecordMinutes({ minutes: 6, count: 1, typical: 74 }),
+      57,
+    );
+  });
+
+  it('takes the typical minutes without a game', () => {
+    assert.equal(
+      getThinRecordMinutes({ minutes: 60, count: 0, typical: 74 }),
+      74,
+    );
+  });
+
+  it('keeps the own minutes from two games', () => {
+    assert.equal(getThinRecordMinutes({ minutes: 6, count: 2, typical: 74 }), 6);
   });
 });

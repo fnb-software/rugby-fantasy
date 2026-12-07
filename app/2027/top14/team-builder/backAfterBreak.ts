@@ -54,3 +54,8 @@ const getOpeningPrice = (
   firstGame?.valeuravant != null
     ? Number(firstGame.valeuravant) + DECAY_PER_ROUND * (firstGame.numero - 1)
     : (Number(player.valeur) || 0) + DECAY_PER_ROUND * (round - 1);
+
+export const describeBreak = ({ price, lastRound }: Break): string =>
+  lastRound === undefined
+    ? `~${price.toFixed(1)}, no game yet`
+    : `${price.toFixed(1)}, last played round ${lastRound}`;

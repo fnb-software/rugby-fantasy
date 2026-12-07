@@ -8,6 +8,8 @@ import {
 import { getUsualHomeMargin } from '../admin/backtest/margins';
 import { MAX_TRIES } from './projectPlayer';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from './thinRecord';
+import { getBaselines } from './shortlist';
+import { getPlayersBefore } from './playersBefore';
 import { getVenueModel, getVenueModifier } from './venueModifier';
 import { getPriceModels, PRICE_WEIGHT } from './priceShrink';
 
@@ -112,6 +114,7 @@ export const getBuilderPrediction = ({
           typical: getTypicalScores(players, round, { maxTries }),
           weight: THIN_WEIGHT,
           maxCount: THIN_MAX_COUNT,
+          minutes: getBaselines(getPlayersBefore(players, round)),
         }
       : undefined,
     starterAdjustment: venueModel

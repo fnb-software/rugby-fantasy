@@ -1,6 +1,7 @@
 import { getRoundPlayerOnlyPoints } from "../../statsUtil";
 import { projectPlayer, type Fade, type Form } from "../../team-builder/projectPlayer";
 import { getPricePrior, type PriceModels } from "../../team-builder/priceShrink";
+import { getThinRecordMinutes } from "../../team-builder/thinRecord";
 
 export type Match = {
   clubdom: string;
@@ -109,7 +110,14 @@ export const predictRound = ({
   margins: Margins;
   // omit to predict as the team builder does
   // maxCount limits it to players with that many earlier appearances or fewer
-  blend?: { typical: TypicalScores; weight: number; maxCount?: number };
+  // `minutes`: typical ones by position, to mix those of a thin record too, as
+  // the team builder does (it needs maxCount)
+  blend?: {
+    typical: TypicalScores;
+    weight: number;
+    maxCount?: number;
+    minutes?: Record<string, { starterMinutes: number; subMinutes: number }>;
+  };
   // added to the starter score of players who started, e.g. for their shirt
   starterAdjustment?: (
     player: any,
@@ -168,7 +176,14 @@ export const predictRound = ({
       const team = isStarter
         ? projection.expectedStarterTeamPoints
         : projection.expectedSubTeamPoints;
-      return individual + team;
+      const typical = blend?.minutes?.[p.position];
+      if (!typical) return individual + team;
+      const minutes = getThinRecordMinutes({
+        minutes: isStarter ? projection.starterMinutes : projection.subMinutes,
+        count,
+        typical: isStarter ? typical.starterMinutes : typical.subMinutes,
+      });
+      return individual + (projection.expectedTeamPoints * minutes) / 80;
     };
     return [
       {

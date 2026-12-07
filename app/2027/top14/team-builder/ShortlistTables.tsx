@@ -7,6 +7,7 @@ import { POSITION_LABELS } from '../statsUtil';
 import ActualResult from './ActualResult';
 import LatestGames from './LatestGames';
 import MinutesInput from './MinutesInput';
+import { describeBreak, type Break } from './backAfterBreak';
 import type { getForm } from './shortlist';
 import type { Role, ShortlistProps, ShortlistRow } from './shortlistRows';
 import { CheckChip, PassBadge } from './SupersubChips';
@@ -30,7 +31,7 @@ const CHECK_COLUMNS: { key: SupersubCheck['key']; label: string }[] = [
 export const StarterTable = ({
   rows,
   highlightIds,
-  note,
+  breaks,
   round,
   showActual,
   margins,
@@ -41,8 +42,6 @@ export const StarterTable = ({
 }: ShortlistProps & {
   rows: ShortlistRow[];
   highlightIds?: (number | null)[];
-  // under the player's name
-  note?: (player: any) => ReactNode;
 }) => (
   <TableScroll>
     <table className="w-full rounded-lg bg-white">
@@ -69,9 +68,8 @@ export const StarterTable = ({
               highlightIds?.includes(row.player.id) ? 'bg-yellow-100' : ''
             }`}
           >
-            <PlayerCell player={row.player}>
+            <PlayerCell player={row.player} found={breaks.get(row.player.id)}>
               <ShirtHint player={row.player} />
-              {note?.(row.player)}
             </PlayerCell>
             <td className="px-1 text-center">
               <MarginBadge margin={margins[row.player.club]} />
@@ -121,7 +119,7 @@ export const StarterTable = ({
 export const SupersubTable = ({
   rows,
   topPriced,
-  note,
+  breaks,
   showActual,
   weatherByClub,
   minutes,
@@ -133,8 +131,6 @@ export const SupersubTable = ({
   rows: (ShortlistRow & { checks: SupersubCheck[] })[];
   // marked $: among the best by the price-pulled score
   topPriced?: Set<number>;
-  // under the player's name
-  note?: (player: any) => ReactNode;
 }) => (
   <TableScroll>
     <table className="w-full rounded-lg bg-white">
@@ -171,7 +167,10 @@ export const SupersubTable = ({
                   : ''
               }`}
             >
-              <PlayerCell player={row.player}>{note?.(row.player)}</PlayerCell>
+              <PlayerCell
+                player={row.player}
+                found={breaks.get(row.player.id)}
+              />
               <td className="px-1 text-center">
                 <PassBadge checks={row.checks} />
               </td>
@@ -227,12 +226,20 @@ export const SupersubTable = ({
 
 const PlayerCell = ({
   player,
+  found,
   children,
 }: {
   player: any;
+  // set for a player back after a break or not seen yet
+  found?: Break;
   children?: ReactNode;
 }) => (
-  <td className="whitespace-nowrap px-2 py-1 text-left">
+  // a violet bar, which shows whatever colour the row has
+  <td
+    className={`whitespace-nowrap px-2 py-1 text-left ${
+      found ? 'border-l-4 border-violet-500' : ''
+    }`}
+  >
     <div className="text-sm font-medium">
       {player.nom}
       {player.isTeamsheetUncertain ? ' ❓' : ''}
@@ -242,6 +249,7 @@ const PlayerCell = ({
       {POSITION_LABELS[player.position] ?? player.position} · {player.trgclub}{' '}
       <BenchSplitBadge split={player.benchSplit} position={player.position} />
     </div>
+    {found && <div className="text-violet-700">{describeBreak(found)}</div>}
     {children}
   </td>
 );
