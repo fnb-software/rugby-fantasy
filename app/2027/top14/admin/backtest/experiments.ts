@@ -1,5 +1,6 @@
 import {
   getRoleTypicalScores,
+  getTypicalScores,
   predictRound,
   type Margins,
   type Match,
@@ -39,6 +40,8 @@ export type Variant = {
   wet?: boolean;
   // the first card of the season forgiven (cardRelief.ts)
   cards?: boolean;
+  // bench games counted in a starter's average, each as this much of a game
+  benchGames?: number;
 };
 
 // The latest three results weigh almost the same, then each older one halves:
@@ -52,6 +55,7 @@ export const EXPERIMENTS: Variant[] = [
   { key: 'uncapped', label: 'No try cap', uncapped: true },
   { key: 'wet', label: `Wet: ${WET_POINTS}`, wet: true },
   { key: 'cards', label: 'First card forgiven', cards: true },
+  { key: 'benchGames', label: 'Bench games at half', benchGames: 0.5 },
   // the team builder pulls toward the price: this is how it did without
   { key: 'noPrice', label: 'No price pull', noPrice: true },
   { key: 'price8', label: 'Price pull, weight 8', price: { weight: 8 } },
@@ -79,6 +83,7 @@ export const predictVariant = ({
     noPrice,
     wet,
     cards,
+    benchGames,
   },
   wetClubs = [],
 }: {
@@ -109,6 +114,12 @@ export const predictVariant = ({
     fade,
     form,
     cardRelief: cards,
+    startsWithBench: benchGames
+      ? {
+          weight: benchGames,
+          typical: getTypicalScores(players, round, { maxTries }),
+        }
+      : undefined,
     subPrice: {
       models: getPriceModels(players, round, {
         maxTries: benchMaxTries,

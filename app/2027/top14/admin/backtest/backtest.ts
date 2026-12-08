@@ -2,7 +2,11 @@ import { getRoundPlayerOnlyPoints } from "../../statsUtil";
 import { projectPlayer, type Fade, type Form } from "../../team-builder/projectPlayer";
 import { getPricePrior, type PriceModels } from "../../team-builder/priceShrink";
 import { getThinRecordMinutes } from "../../team-builder/thinRecord";
-import { getBenchWithStarts, type StartsScale } from "../../team-builder/benchStarts";
+import {
+  getBenchWithStarts,
+  getStartsWithBench,
+  type StartsScale,
+} from "../../team-builder/benchStarts";
 import { relieveFirstCard } from "../../team-builder/cardRelief";
 
 export type Match = {
@@ -130,6 +134,7 @@ export const predictRound = ({
   subPrice,
   benchStarts,
   cardRelief,
+  startsWithBench,
 }: {
   players: any[];
   matches: Match[];
@@ -173,6 +178,9 @@ export const predictRound = ({
   // forgive the first card of the season in the player's own average (see
   // cardRelief.ts); price lines and typical scores are as without it
   cardRelief?: boolean;
+  // experiment: a starter's average counts their bench games too (see
+  // getStartsWithBench); `typical` under the starters' try cap
+  startsWithBench?: { weight: number; typical: TypicalScores };
 }): Prediction[] =>
   players.flatMap((p) => {
     const played = p.stats?.detail?.find((r: any) => r.numero === round);
@@ -213,12 +221,25 @@ export const predictRound = ({
               typicalSubMinutes: benchStarts.minutes[p.position]?.subMinutes ?? 0,
             })
           : undefined;
+      // only for those who started
+      const withBench =
+        startsWithBench && isStarter && played.titulaire
+          ? getStartsWithBench({
+              projection,
+              weight: startsWithBench.weight,
+              typicalSub:
+                startsWithBench.typical[typicalKey(p.position, "sub")] ?? 0,
+              typicalStarter:
+                startsWithBench.typical[typicalKey(p.position, "starter")] ?? 0,
+            })
+          : undefined;
       const average =
         withStarts?.average ??
+        withBench?.average ??
         (isStarter
           ? projection.starterPlayerAverage
           : benchProjection.subPlayerAverage);
-      const count = withStarts?.count ?? roleCount;
+      const count = withStarts?.count ?? withBench?.count ?? roleCount;
       const pull = isStarter ? price : subPrice;
       const prior = pull ? getPricePrior(pull.models, p, round) : undefined;
       const individual =

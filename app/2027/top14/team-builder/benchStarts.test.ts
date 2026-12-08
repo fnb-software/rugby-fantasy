@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getBenchWithStarts } from './benchStarts';
+import { getBenchWithStarts, getStartsWithBench } from './benchStarts';
 
 // one 6-point bench game of 10 minutes and one 20-point start of 80
 const makeInput = (overrides: Record<string, unknown> = {}) => ({
@@ -42,5 +42,25 @@ describe('getBenchWithStarts', () => {
     const input = makeInput();
     input.projection = { ...input.projection, subCount: 0, startCount: 0 };
     assert.deepEqual(getBenchWithStarts(input), { count: 0, average: 0 });
+  });
+});
+
+describe('getStartsWithBench', () => {
+  const input = { ...makeInput(), weight: 0.5 };
+
+  it('counts a bench game, brought up to start level, as half a game', () => {
+    // 20 once, and 6 x 16 / 8 = 12 for half a game
+    assert.deepEqual(getStartsWithBench(input), {
+      count: 1.5,
+      average: 52 / 3,
+    });
+  });
+
+  it('is the start average without a bench game', () => {
+    const projection = { ...input.projection, subCount: 0 };
+    assert.deepEqual(getStartsWithBench({ ...input, projection }), {
+      count: 1,
+      average: 20,
+    });
   });
 });
