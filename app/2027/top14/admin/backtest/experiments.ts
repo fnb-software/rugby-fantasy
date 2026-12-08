@@ -18,6 +18,7 @@ import {
   type Form,
 } from '../../team-builder/projectPlayer';
 import { WET_POINTS } from '../../matchHints';
+import { REFEREE_POINTS } from '../../referees';
 import type { LineupModel } from '../../team-builder/lineupStrength';
 
 // New ideas are tried here against the settled strategy: in the experiments'
@@ -39,6 +40,8 @@ export type Variant = {
   noPrice?: boolean;
   // the fixture card's rain hint, applied as points (WET_POINTS)
   wet?: boolean;
+  // points added in a high-scoring referee's match (referees.ts)
+  referee?: boolean;
   // the first card of the season forgiven (cardRelief.ts)
   cards?: boolean;
   // bench games counted in a starter's average, each as this much of a game
@@ -61,6 +64,7 @@ export const EXPERIMENTS: Variant[] = [
   { key: 'lineup', label: 'Line-up price', lineup: true },
   { key: 'noVenue', label: 'No home or margin', noVenue: true },
   { key: 'wet', label: `Wet: ${WET_POINTS}`, wet: true },
+  { key: 'referee', label: `Referee: +${REFEREE_POINTS}`, referee: true },
   { key: 'cards', label: 'First card forgiven', cards: true },
   { key: 'benchGames', label: 'Bench games at half', benchGames: 0.5 },
   // the team builder pulls toward the price: this is how it did without
@@ -89,6 +93,7 @@ export const predictVariant = ({
     price,
     noPrice,
     wet,
+    referee,
     cards,
     benchGames,
     lineup,
@@ -96,6 +101,7 @@ export const predictVariant = ({
   },
   lineupModel,
   wetClubs = [],
+  refereeClubs = [],
 }: {
   players: any[];
   matches: Match[];
@@ -106,6 +112,7 @@ export const predictVariant = ({
   // needed by the "Line-up price" column
   lineupModel?: LineupModel;
   wetClubs?: string[];
+  refereeClubs?: string[];
 }): Prediction[] => {
   const maxTries = uncapped ? undefined : variantTries ?? MAX_TRIES;
   // bench scores keep their own cap, unless the column has none
@@ -157,16 +164,19 @@ export const predictVariant = ({
       : (p, _minutes, fixture) =>
           getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
   });
-  if (!wet) return predictions;
+  // a column's flat points for everyone at the clubs concerned
+  const clubs = wet ? wetClubs : referee ? refereeClubs : [];
+  const points = wet ? WET_POINTS : REFEREE_POINTS;
+  if (!clubs.length) return predictions;
   const ids = new Set(
-    players.filter((p) => wetClubs.includes(p.club)).map((p) => p.id),
+    players.filter((p) => clubs.includes(p.club)).map((p) => p.id),
   );
   return predictions.map((p) =>
     ids.has(p.id)
       ? {
           ...p,
-          expectedStarterPoints: p.expectedStarterPoints + WET_POINTS,
-          expectedSubPoints: p.expectedSubPoints + WET_POINTS,
+          expectedStarterPoints: p.expectedStarterPoints + points,
+          expectedSubPoints: p.expectedSubPoints + points,
         }
       : p,
   );

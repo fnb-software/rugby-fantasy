@@ -106,6 +106,7 @@ const ExperimentRunner = ({
   shirtStarts,
   proven,
   wetClubs,
+  refereeClubs,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
@@ -121,6 +122,8 @@ const ExperimentRunner = ({
   proven: ProvenPredictions;
   // by round; rounds without saved weather have none
   wetClubs: Record<number, string[]>;
+  // clubs under a high-scoring referee, where referees are saved
+  refereeClubs: Record<number, string[]>;
 }) => {
   const [fromRound, setFromRound] = useState(4);
   const [results, setResults] = useState<Result[]>([]);
@@ -165,6 +168,7 @@ const ExperimentRunner = ({
             lineupModel,
             variant,
             wetClubs: wetClubs[round],
+            refereeClubs: refereeClubs[round],
           });
           result.scores[variant.key] = await solveAndScore(
             predictions,
@@ -203,6 +207,7 @@ const ExperimentRunner = ({
             lineupModel,
             variant,
             wetClubs: wetClubs[round],
+            refereeClubs: refereeClubs[round],
           }),
         ]),
       );
@@ -257,6 +262,7 @@ const ExperimentRunner = ({
           'The team builder counts no more than one try per match when averaging a player\'s points, as does every column here except "No try cap", which shows what that setting adds. Team points and the game\'s real scores are untouched.',
           '"No price pull" leaves starters\' averages as they are (thin records still mixed), to show what the pull adds. "Weight 8" counts the price as 8 matches instead of 5.',
           '"Wet" takes the fixture card\'s rain hint off the expected points of everyone in a wet match. It needs the round\'s weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.',
+          '"Referee" adds a few points to everyone in a match refereed by Benoit Rousselet, whose matches produced more points than projected (more carries and tackles, fewer penalties). It needs the referees saved from the admin page, and only rounds he refereed can differ. He was picked on matches up to round 11, so judge it from round 12.',
           '"First card forgiven" is the team builder\'s "Forgive the first card" setting: with a red or orange card earlier in the season, the first such match is left out of the player\'s average; otherwise the first yellow card\'s 10 points are given back. It was chosen on matches up to round 11, so judge it from round 12.',
           '"Bench games at half" adds a starter\'s bench games to their average, scaled up by the position\'s typical start score over its typical bench score, each counted as half a game. Bench scores are as the team builder\'s, so only starter rows can differ. It was chosen on matches up to round 11, so judge it from round 12.',
           `"Line-up price" and "No home or margin" are the other two choices of the team builder's match modifier; "Team builder" has home and margin. "Line-up price" corrects each earlier start for what the two line-ups of that match were worth, and adds back the coming match's, for starters only; who played stands in for the teamsheets. It was chosen on matches up to round 11, so judge it from round 12.`,

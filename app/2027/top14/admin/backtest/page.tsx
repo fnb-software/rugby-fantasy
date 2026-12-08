@@ -13,6 +13,8 @@ import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
 import { getPlayedPriceMargins } from '../../team-builder/priceMargin';
 import { getSavedWeather } from '@/app/lib/weatherStore';
 import { getWetClubs } from '../../matchHints';
+import { getSavedReferees } from '@/app/lib/refereeStore';
+import { getHighScoringClubs } from '../../referees';
 
 const BacktestPage = async () => {
   const session = await auth();
@@ -54,6 +56,18 @@ const BacktestPage = async () => {
     ),
   );
 
+  const refereeClubs = Object.fromEntries(
+    await Promise.all(
+      Array.from({ length: currentRound }, async (_, i) => [
+        i + 1,
+        getHighScoringClubs(
+          fixtures[i + 1] ?? [],
+          await getSavedReferees(i + 1),
+        ),
+      ]),
+    ),
+  );
+
   return (
     <BacktestRunner
       players={players}
@@ -68,6 +82,7 @@ const BacktestPage = async () => {
       bookMargins={bookMargins}
       priceMargins={getPlayedPriceMargins(players, fixtures)}
       wetClubs={wetClubs}
+      refereeClubs={refereeClubs}
     />
   );
 };

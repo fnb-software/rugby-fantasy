@@ -124,6 +124,7 @@ export const PicksSections = ({
   leagueTeams,
   adjusted,
   wetClubs,
+  refereeClubs,
 }: {
   players: any[];
   rounds: number[];
@@ -135,6 +136,7 @@ export const PicksSections = ({
   leagueTeams: MyTeams[];
   // by round, for the "Wet" experiment
   wetClubs: Record<number, string[]>;
+  refereeClubs: Record<number, string[]>;
   // predictions with modifiers, by round, with the same margins
   adjusted: Record<
     number,
@@ -173,11 +175,12 @@ export const PicksSections = ({
               round,
               margins,
               wetClubs: wetClubs[round],
+              refereeClubs: refereeClubs[round],
             }),
           },
         ];
       }),
-    [players, rounds, fixtures, byRound, myTeams, adjusted, wetClubs],
+    [players, rounds, fixtures, byRound, myTeams, adjusted, wetClubs, refereeClubs],
   );
 
   // rounds where the app's weights do not reproduce the game's total
@@ -368,12 +371,14 @@ const predictExperiments = ({
   round,
   margins,
   wetClubs,
+  refereeClubs,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
   round: number;
   margins: Margins;
   wetClubs?: string[];
+  refereeClubs?: string[];
 }): Record<string, Prediction[]> => {
   const venueModel = getVenueModel(players, fixtures, round);
   const lineupModel = getPlayedLineupModel(players, fixtures, round);
@@ -389,6 +394,7 @@ const predictExperiments = ({
         lineupModel,
         variant,
         wetClubs,
+        refereeClubs,
       }),
     ]),
   );

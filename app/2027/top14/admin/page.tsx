@@ -9,6 +9,7 @@ import TeamsheetsEditor from './TeamsheetsEditor';
 import BudgetSolverLink from './BudgetSolverLink';
 import BookmakerOddsEditor from './BookmakerOddsEditor';
 import WeatherSaver from './WeatherSaver';
+import RefereeSaver from './RefereeSaver';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
 
 const AdminPage = async () => {
@@ -56,6 +57,7 @@ const AdminPage = async () => {
       </p>
       <BudgetSolverLink />
       <WeatherSaver currentRound={currentRound} />
+      <RefereeSaver currentRound={currentRound} />
       <BookmakerOddsEditor
         currentRound={currentRound}
         initial={await getRoundOdds(currentRound)}

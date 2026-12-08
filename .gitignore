@@ -10,3 +10,4 @@ public/minizinc*
 extension/web-ext-artifacts
 .env*
 next-steps.md
+referees.local.json
