@@ -3,6 +3,7 @@ import { projectPlayer, type Fade, type Form } from "../../team-builder/projectP
 import { getPricePrior, type PriceModels } from "../../team-builder/priceShrink";
 import { getThinRecordMinutes } from "../../team-builder/thinRecord";
 import { getBenchWithStarts, type StartsScale } from "../../team-builder/benchStarts";
+import { relieveFirstCard } from "../../team-builder/cardRelief";
 
 export type Match = {
   clubdom: string;
@@ -128,6 +129,7 @@ export const predictRound = ({
   price,
   subPrice,
   benchStarts,
+  cardRelief,
 }: {
   players: any[];
   matches: Match[];
@@ -168,6 +170,9 @@ export const predictRound = ({
     typical: TypicalScores;
     minutes: Record<string, { subMinutes: number }>;
   };
+  // forgive the first card of the season in the player's own average (see
+  // cardRelief.ts); price lines and typical scores are as without it
+  cardRelief?: boolean;
 }): Prediction[] =>
   players.flatMap((p) => {
     const played = p.stats?.detail?.find((r: any) => r.numero === round);
@@ -179,7 +184,7 @@ export const predictRound = ({
     if (!match || Number.isNaN(actual)) return [];
 
     const fixture = {
-      player: p,
+      player: cardRelief ? relieveFirstCard(p, round) : p,
       isMatchHome: match.clubdom === p.club,
       // same default as the team builder for a fixture left empty
       margin: margins[p.club] ?? 0,

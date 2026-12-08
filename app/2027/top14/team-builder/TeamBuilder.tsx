@@ -36,6 +36,7 @@ import {
   projectPlayer,
 } from './projectPlayer';
 import { getBenchSplit } from './benchSplit';
+import { relieveFirstCard } from './cardRelief';
 import ClubNotesPanel from './ClubNotesPanel';
 import PositionShortlists from './PositionShortlists';
 import { getPlayersBefore } from './playersBefore';
@@ -258,6 +259,8 @@ const TeamBuilder = ({
   const [useBenchStarts, setUseBenchStarts] = useState(true);
   // on: it predicted bench players better in both seasons
   const [useBenchPrice, setUseBenchPrice] = useState(true);
+  // off: better player predictions in the backtest, but no better teams
+  const [useCardRelief, setUseCardRelief] = useState(false);
   const maxTries = useTryCap ? MAX_TRIES : undefined;
   const benchMaxTries = useTryCap ? MAX_BENCH_TRIES : undefined;
   // the round still to be played goes by today's prices; both price functions get
@@ -429,15 +432,22 @@ const TeamBuilder = ({
       maxRound: maxRound || undefined,
     };
     // a past round is shown without adjustments
+    const counted =
+      useCardRelief && !maxRound ? relieveFirstCard(p, currentRound) : p;
     const starterProjection = projectPlayer({
       ...fixture,
+      player: counted,
       maxTries: maxRound ? undefined : maxTries,
     });
     // bench scores have their own cap on tries
     const benchProjection = projectPlayer({
       ...fixture,
+      player: counted,
       maxTries: maxRound ? undefined : benchMaxTries,
     });
+    // what the player really did: a forgiven card changes the averages that
+    // predict, not the games played or the points the game gave
+    const record = counted === p ? starterProjection : projectPlayer(fixture);
     const projection = {
       ...starterProjection,
       subPlayerAverage: benchProjection.subPlayerAverage,
@@ -580,6 +590,10 @@ const TeamBuilder = ({
     // the projection with those figures: what every list and the solver read
     const expected = {
       ...projection,
+      startCount: record.startCount,
+      subCount: record.subCount,
+      starterAverage: record.starterAverage,
+      subAverage: record.subAverage,
       starterMinutes,
       subMinutes,
       expectedStarterTeamPoints,
@@ -1006,6 +1020,12 @@ const TeamBuilder = ({
             useBenchPrice,
             setUseBenchPrice,
             'Mixes a bench player’s average, starts included, with what the price implies for a bench player of that position, counted as 5 matches. Replaces the thin-record mix for bench players with a price',
+          )}
+          {toggle(
+            'Forgive the first card',
+            useCardRelief,
+            setUseCardRelief,
+            'With a red or orange card this season, the first such match is left out of the player’s average. Otherwise the first yellow card’s 10 points are given back',
           )}
           {resettable(
             'starters excluded',

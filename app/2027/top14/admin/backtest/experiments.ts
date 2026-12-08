@@ -37,6 +37,8 @@ export type Variant = {
   noPrice?: boolean;
   // the fixture card's rain hint, applied as points (WET_POINTS)
   wet?: boolean;
+  // the first card of the season forgiven (cardRelief.ts)
+  cards?: boolean;
 };
 
 // The latest three results weigh almost the same, then each older one halves:
@@ -49,6 +51,7 @@ export const EXPERIMENTS: Variant[] = [
   // the team builder counts one try a match: this is how it did without
   { key: 'uncapped', label: 'No try cap', uncapped: true },
   { key: 'wet', label: `Wet: ${WET_POINTS}`, wet: true },
+  { key: 'cards', label: 'First card forgiven', cards: true },
   // the team builder pulls toward the price: this is how it did without
   { key: 'noPrice', label: 'No price pull', noPrice: true },
   { key: 'price8', label: 'Price pull, weight 8', price: { weight: 8 } },
@@ -75,6 +78,7 @@ export const predictVariant = ({
     price,
     noPrice,
     wet,
+    cards,
   },
   wetClubs = [],
 }: {
@@ -104,6 +108,7 @@ export const predictVariant = ({
     benchMaxTries,
     fade,
     form,
+    cardRelief: cards,
     subPrice: {
       models: getPriceModels(players, round, {
         maxTries: benchMaxTries,
