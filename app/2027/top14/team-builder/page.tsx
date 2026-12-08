@@ -24,6 +24,7 @@ import { getActualMargins } from '../results';
 import { getRoundWeather } from '@/app/lib/weather';
 import { getMatchInfo } from '@/app/lib/matchInfoStore';
 import { getSavedWeather } from '@/app/lib/weatherStore';
+import { getSavedReferees } from '@/app/lib/refereeStore';
 
 const Fantasy = async ({
   searchParams,
@@ -105,6 +106,7 @@ const Fantasy = async ({
       bookmakerOdds={await getRoundOdds(currentRound)}
       weather={weather}
       pitches={pitches}
+      referees={await getSavedReferees(currentRound)}
       actualMargins={getActualMargins(fixtures[currentRound] ?? [])}
       priceMargins={priceMargins}
       lineupModel={lineupModel}

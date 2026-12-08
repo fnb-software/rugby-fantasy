@@ -141,6 +141,7 @@ const TeamBuilder = ({
   actualMargins,
   weather,
   pitches,
+  referees,
 }: {
   // the whole snapshot: may hold the current round and later ones
   players: any[];
@@ -161,6 +162,7 @@ const TeamBuilder = ({
   weather: Record<string, Weather>;
   // by home club; for display only
   pitches: Record<string, Pitch>;
+  referees: Record<string, string>;
 }) => {
   const players = snapshot;
   const allClubs = useMemo(() => CLUBS, [players]);
@@ -1130,6 +1132,7 @@ const TeamBuilder = ({
             actualMargins={actualMargins}
             weather={weather}
             pitches={pitches}
+            referees={referees}
             onChange={(next) => {
               setTeamResultsExpected(next);
               setResultsSaveStatus('idle');

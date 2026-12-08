@@ -2,6 +2,7 @@ import { formatMargin, toWholeMargin, type RoundOdds } from "./bookmakerOdds";
 import MatchWeather from "./MatchWeather";
 import type { Weather } from "./weather";
 import PitchTag from "./PitchTag";
+import RefereeTag from "./RefereeTag";
 import type { Pitch } from "./pitch";
 import { getMatchHints } from "./matchHints";
 
@@ -25,6 +26,8 @@ type Props = {
   weather?: Record<string, Weather>;
   // keyed by home club
   pitches?: Record<string, Pitch>;
+  // saved from the admin page, keyed by home club
+  referees?: Record<string, string>;
 };
 
 const ALLRUGBY_SLUGS: Record<string, string> = {
@@ -92,6 +95,7 @@ const TeamResultsEditor = ({
   actualMargins,
   weather,
   pitches,
+  referees,
 }: Props) => {
   const unset = getFixturesWithoutMargin(matches, teamResultsExpected);
   const homeMargin =
@@ -188,6 +192,7 @@ const TeamResultsEditor = ({
             {clubLink(match.clubext)}
             <MatchWeather weather={weather?.[match.clubdom]} />
             <PitchTag pitch={pitches?.[match.clubdom]} />
+            <RefereeTag referee={referees?.[match.clubdom]} />
             <input
               aria-label={`Margin for ${match.clubdom} against ${match.clubext}`}
               type="number"
