@@ -18,6 +18,7 @@ import {
   type Form,
 } from '../../team-builder/projectPlayer';
 import { WET_POINTS } from '../../matchHints';
+import type { LineupModel } from '../../team-builder/lineupStrength';
 
 // New ideas are tried here against the settled strategy: in the experiments'
 // solver and accuracy tables, and in the captain picks. Once an idea has proved
@@ -42,6 +43,10 @@ export type Variant = {
   cards?: boolean;
   // bench games counted in a starter's average, each as this much of a game
   benchGames?: number;
+  // the team builder's other match modifiers: line-up strength instead of home
+  // and margin, or none
+  lineup?: boolean;
+  noVenue?: boolean;
 };
 
 // The latest three results weigh almost the same, then each older one halves:
@@ -53,6 +58,8 @@ export const REFERENCE: Variant = { key: 'reference', label: 'Team builder' };
 export const EXPERIMENTS: Variant[] = [
   // the team builder counts one try a match: this is how it did without
   { key: 'uncapped', label: 'No try cap', uncapped: true },
+  { key: 'lineup', label: 'Line-up price', lineup: true },
+  { key: 'noVenue', label: 'No home or margin', noVenue: true },
   { key: 'wet', label: `Wet: ${WET_POINTS}`, wet: true },
   { key: 'cards', label: 'First card forgiven', cards: true },
   { key: 'benchGames', label: 'Bench games at half', benchGames: 0.5 },
@@ -84,7 +91,10 @@ export const predictVariant = ({
     wet,
     cards,
     benchGames,
+    lineup,
+    noVenue,
   },
+  lineupModel,
   wetClubs = [],
 }: {
   players: any[];
@@ -93,6 +103,8 @@ export const predictVariant = ({
   margins: Margins;
   venueModel: ReturnType<typeof getVenueModel>;
   variant: Variant;
+  // needed by the "Line-up price" column
+  lineupModel?: LineupModel;
   wetClubs?: string[];
 }): Prediction[] => {
   const maxTries = uncapped ? undefined : variantTries ?? MAX_TRIES;
@@ -139,8 +151,11 @@ export const predictVariant = ({
       maxCount: thin?.maxCount ?? THIN_MAX_COUNT,
       minutes: baselines,
     },
-    starterAdjustment: (p, _minutes, fixture) =>
-      getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
+    lineup: lineup ? lineupModel : undefined,
+    starterAdjustment: noVenue
+      ? undefined
+      : (p, _minutes, fixture) =>
+          getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
   });
   if (!wet) return predictions;
   const ids = new Set(

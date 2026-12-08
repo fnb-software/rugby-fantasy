@@ -14,6 +14,7 @@ import {
 import { getShirtModel } from './shirtModifier';
 import { getVenueModel } from './venueModifier';
 import { getPriceMargins } from './priceMargin';
+import { getLineupModel } from './lineupStrength';
 import { getUsualHomeMargin } from '../admin/backtest/margins';
 import TeamBuilder from './TeamBuilder';
 import { getViewedRound } from './viewedRound';
@@ -55,6 +56,18 @@ const Fantasy = async ({
     ),
   );
   const venueModel = getVenueModel(players, fixtures, currentRound);
+  const priceMargins = getPriceMargins({
+    players,
+    fixtures,
+    round: currentRound,
+    teamsheets,
+  });
+  const lineupModel = getLineupModel({
+    players,
+    fixtures,
+    round: currentRound,
+    margins: priceMargins,
+  });
   // a past round shows what was saved, and asks only for what is not
   const savedWeather =
     currentRound < admin.currentRound
@@ -93,12 +106,8 @@ const Fantasy = async ({
       weather={weather}
       pitches={pitches}
       actualMargins={getActualMargins(fixtures[currentRound] ?? [])}
-      priceMargins={getPriceMargins({
-        players,
-        fixtures,
-        round: currentRound,
-        teamsheets,
-      })}
+      priceMargins={priceMargins}
+      lineupModel={lineupModel}
     />
   );
 };

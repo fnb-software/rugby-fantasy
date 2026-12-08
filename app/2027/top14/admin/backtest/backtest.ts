@@ -8,6 +8,10 @@ import {
   type StartsScale,
 } from "../../team-builder/benchStarts";
 import { relieveFirstCard } from "../../team-builder/cardRelief";
+import {
+  getLineupAdjustment,
+  type LineupModel,
+} from "../../team-builder/lineupStrength";
 
 export type Match = {
   clubdom: string;
@@ -135,6 +139,7 @@ export const predictRound = ({
   benchStarts,
   cardRelief,
   startsWithBench,
+  lineup,
 }: {
   players: any[];
   matches: Match[];
@@ -181,6 +186,9 @@ export const predictRound = ({
   // experiment: a starter's average counts their bench games too (see
   // getStartsWithBench); `typical` under the starters' try cap
   startsWithBench?: { weight: number; typical: TypicalScores };
+  // line-up strength for those who started (lineupStrength.ts). It replaces
+  // `starterAdjustment`, which stays for a match without line-up prices.
+  lineup?: LineupModel;
 }): Prediction[] =>
   players.flatMap((p) => {
     const played = p.stats?.detail?.find((r: any) => r.numero === round);
@@ -206,6 +214,8 @@ export const predictRound = ({
       benchMaxTries === maxTries
         ? projection
         : projectPlayer({ ...fixture, maxTries: benchMaxTries });
+    const strength =
+      lineup && played.titulaire ? getLineupAdjustment(lineup, p) : null;
     const expected = (role: Role) => {
       const isStarter = role === "starter";
       const roleCount = isStarter ? projection.startCount : projection.subCount;
@@ -233,16 +243,19 @@ export const predictRound = ({
                 startsWithBench.typical[typicalKey(p.position, "starter")] ?? 0,
             })
           : undefined;
-      const average =
+      const own =
         withStarts?.average ??
         withBench?.average ??
         (isStarter
           ? projection.starterPlayerAverage
           : benchProjection.subPlayerAverage);
+      const roleStrength = isStarter ? strength : null;
+      // earlier starts corrected for their line-ups, before any mixing
+      const average = own - (roleStrength?.past ?? 0);
       const count = withStarts?.count ?? withBench?.count ?? roleCount;
       const pull = isStarter ? price : subPrice;
       const prior = pull ? getPricePrior(pull.models, p, round) : undefined;
-      const individual =
+      const mixed =
         prior !== undefined
           ? blendAverage({ average, count, typical: prior, weight: pull!.weight })
           : blend && count <= (blend.maxCount ?? Infinity)
@@ -253,6 +266,7 @@ export const predictRound = ({
               weight: blend.weight,
             })
           : average;
+      const individual = mixed + (roleStrength?.coming ?? 0);
       const team = isStarter
         ? projection.expectedStarterTeamPoints
         : projection.expectedSubTeamPoints;
@@ -278,7 +292,7 @@ export const predictRound = ({
         subCount: projection.subCount,
         expectedStarterPoints:
           expected("starter") +
-          (played.titulaire
+          (played.titulaire && !strength
             ? starterAdjustment?.(p, projection.starterMinutes, {
                 isHome: match.clubdom === p.club,
                 margin: margins[p.club] ?? 0,

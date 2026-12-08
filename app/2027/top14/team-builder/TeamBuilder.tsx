@@ -57,13 +57,24 @@ import {
 } from './minutesOverride';
 import { getShirtModifier, type ShirtModel } from './shirtModifier';
 import { getVenueModifier, type VenueModel } from './venueModifier';
+import {
+  getLineupAdjustment,
+  getLineupModifier,
+  type LineupModel,
+} from './lineupStrength';
 import { getRoleTypicalScores } from '../admin/backtest/backtest';
-import { getThinRecordMinutes, getThinRecordModifier } from './thinRecord';
+import {
+  getThinRecordMinutes,
+  getThinRecordModifier,
+  THIN_MAX_COUNT,
+  THIN_WEIGHT,
+} from './thinRecord';
 import {
   getPriceModels,
   getPricePrior,
   getPriceShrinkModifier,
   getPriceBefore,
+  PRICE_WEIGHT,
 } from './priceShrink';
 import { getDisciplineRates } from './disciplineRates';
 import { filterByOwner } from './filterByOwner';
@@ -123,6 +134,7 @@ const TeamBuilder = ({
   teamsheets,
   shirtModel,
   venueModel,
+  lineupModel,
   usualHomeMargin,
   bookmakerOdds,
   priceMargins,
@@ -139,6 +151,7 @@ const TeamBuilder = ({
   teamsheets: Record<string, Teamsheet>;
   shirtModel: ShirtModel;
   venueModel: VenueModel;
+  lineupModel: LineupModel;
   usualHomeMargin: number | null;
   bookmakerOdds: RoundOdds;
   priceMargins: Record<string, number>;
@@ -248,7 +261,10 @@ const TeamBuilder = ({
   const [filterByTeamsheet, setFilterByTeamsheet] = useState(true);
   // off: it has not picked better teams in the backtest
   const [useShirtModifier, setUseShirtModifier] = useState(false);
-  const [useVenueModifier, setUseVenueModifier] = useState(true);
+  // home and margin until line-up price has proved itself on later rounds
+  const [matchModifier, setMatchModifier] = useState<
+    'off' | 'venue' | 'lineup'
+  >('venue');
   const [useThinModifier, setUseThinModifier] = useState(true);
   // on: it ranked players slightly better in the backtest
   const [useTryCap, setUseTryCap] = useState(true);
@@ -484,15 +500,6 @@ const TeamBuilder = ({
         : null;
     const shirtHint = shirt?.delta ?? 0;
     const shirtModifier = useShirtModifier ? shirtHint : 0;
-    const venueModifier =
-      useVenueModifier && isTeamsheetStarter && !maxRound
-        ? getVenueModifier({
-            model: venueModel,
-            playerId: p.id,
-            isHome: isMatchHome,
-            margin: teamResultsExpected[p.club] ?? 0,
-          })
-        : 0;
     // only for the role on the teamsheet: someone not on it must not be given
     // a typical score
     const thinRole = isTeamsheetStarter
@@ -560,6 +567,32 @@ const TeamBuilder = ({
             typical: typicalScores[`${p.position}:${thinRole}`] ?? 0,
           })
         : 0;
+    // what the match adds to a starter: the chosen modifier. Line-up price falls
+    // back to home and margin for a match without two priced teamsheets.
+    const lineup =
+      matchModifier === 'lineup' && isTeamsheetStarter && !maxRound
+        ? getLineupAdjustment(lineupModel, p)
+        : null;
+    const venueModifier =
+      matchModifier === 'off' || !isTeamsheetStarter || maxRound
+        ? 0
+        : lineup
+        ? getLineupModifier({
+            adjustment: lineup,
+            count: thinCount,
+            weight:
+              priceModifier !== undefined
+                ? PRICE_WEIGHT
+                : useThinModifier && thinCount <= THIN_MAX_COUNT
+                ? THIN_WEIGHT
+                : 0,
+          })
+        : getVenueModifier({
+            model: venueModel,
+            playerId: p.id,
+            isHome: isMatchHome,
+            margin: teamResultsExpected[p.club] ?? 0,
+          });
     // a thin record's minutes are mixed like its points, and the team points
     // follow them
     const mixed = useThinModifier && thinRole && !maxRound ? thinRole : null;
@@ -654,6 +687,7 @@ const TeamBuilder = ({
       shirtModifier,
       shirtHint,
       venueModifier,
+      fromLineups: !!lineup,
       thinModifier,
       // which of the two mixes the modifier is
       pulledToPrice: pull !== undefined,
@@ -714,6 +748,9 @@ const TeamBuilder = ({
     roundInfo.journee.matchs,
     teamsheets,
   );
+  const unpricedClubs: string[] = roundInfo.journee.matchs
+    .flatMap((m) => [m.clubdom, m.clubext])
+    .filter((name) => lineupModel.next[name] === undefined);
   const filteredOwner = filterByOwner(allPlayersWithPoints, owner);
   const filteredClubPlayers = club
     ? filteredOwner.filter((p) => p.trgclub === club)
@@ -985,12 +1022,23 @@ const TeamBuilder = ({
             setUseShirtModifier,
             'Adjusts starters whose shirt number today differs from their usual one',
           )}
-          {toggle(
-            'Home and margin modifier',
-            useVenueModifier,
-            setUseVenueModifier,
-            'Adjusts starters for playing at home or away and your predicted margin, compared with their earlier starts',
-          )}
+          <label
+            className="flex items-center gap-1"
+            title="Adjusts starters for the match. Home and margin: playing at home or away and your predicted margin, compared with their earlier starts. Line-up price: what the two teamsheets are worth, with each earlier start corrected for the line-ups of that match"
+          >
+            Match modifier
+            <select
+              className="rounded border border-slate-300 bg-white px-1 py-0.5"
+              value={matchModifier}
+              onChange={(e) =>
+                setMatchModifier(e.target.value as typeof matchModifier)
+              }
+            >
+              <option value="off">Off</option>
+              <option value="venue">Home and margin</option>
+              <option value="lineup">Line-up price</option>
+            </select>
+          </label>
           {toggle(
             'Cap tries (1 a match, bench half)',
             useTryCap,
@@ -1050,6 +1098,15 @@ const TeamBuilder = ({
           {currentRound < adminRound
             ? 'Owners are today’s. Prices are those of the round, estimated for a player who had not played for a while.'
             : 'Prices and owners are today’s.'}
+        </div>
+      )}
+      {matchModifier === 'lineup' && !maxRound && unpricedClubs.length > 0 && (
+        <div
+          role="alert"
+          className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
+        >
+          <strong>No line-up price for {unpricedClubs.join(', ')}.</strong> Their
+          starters get the home and margin modifier instead.
         </div>
       )}
       {filterByTeamsheet && clubsWithoutTeamsheet.length > 0 && (
@@ -1199,7 +1256,7 @@ const TeamBuilder = ({
                     backgroundColor: 'green',
                   },
                   {
-                    label: 'Home and margin modifier',
+                    label: 'Match modifier',
                     data: sortedStarterPoints.map(
                       (p) => p.venueModifier * p.starterFactor,
                     ),

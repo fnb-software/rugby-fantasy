@@ -394,7 +394,12 @@ const Player = ({
       )}
       {player && Math.abs(player.venueModifier) >= 1 && (
         <span className="ml-1 text-xs text-orange-700" title="Included in the score">
-          {player.isMatchHome ? "home" : "away"}:{" "}
+          {player.fromLineups
+            ? "line-ups"
+            : player.isMatchHome
+            ? "home"
+            : "away"}
+          :{" "}
           {player.venueModifier > 0 ? "+" : ""}
           {player.venueModifier.toFixed(1)}
         </span>

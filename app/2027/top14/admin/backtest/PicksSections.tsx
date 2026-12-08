@@ -22,6 +22,7 @@ import type { LeaderTeamList, MyTeam, MyTeams } from '../../myTeam';
 import Explanation from './Explanation';
 import { EXPERIMENTS, predictVariant } from './experiments';
 import { getVenueModel } from '../../team-builder/venueModifier';
+import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
 import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 
 // an experiment column is `exp:` and the experiment's key
@@ -375,6 +376,7 @@ const predictExperiments = ({
   wetClubs?: string[];
 }): Record<string, Prediction[]> => {
   const venueModel = getVenueModel(players, fixtures, round);
+  const lineupModel = getPlayedLineupModel(players, fixtures, round);
   return Object.fromEntries(
     EXPERIMENTS.map((variant) => [
       variant.key,
@@ -384,6 +386,7 @@ const predictExperiments = ({
         round,
         margins,
         venueModel,
+        lineupModel,
         variant,
         wetClubs,
       }),

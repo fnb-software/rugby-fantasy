@@ -10,6 +10,7 @@ import {
   type Match,
 } from './backtest';
 import { getVenueModel } from '../../team-builder/venueModifier';
+import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
 import type { ShirtStart } from './shirtNumbers';
 import { EXPERIMENTS, predictVariant, REFERENCE } from './experiments';
 import {
@@ -136,6 +137,7 @@ const ExperimentRunner = ({
         const matches = fixtures[round] ?? [];
         const margins = clubMargins[String(round)];
         const venueModel = getVenueModel(players, fixtures, round);
+        const lineupModel = getPlayedLineupModel(players, fixtures, round);
         const everyone = predictRound({ players, matches, round, margins: {} });
         result.best = await solveAndScore(withHindsight(everyone), everyone);
         for (const variant of VARIANTS) {
@@ -145,6 +147,7 @@ const ExperimentRunner = ({
             round,
             margins,
             venueModel,
+            lineupModel,
             variant,
             wetClubs: wetClubs[round],
           });
@@ -171,6 +174,7 @@ const ExperimentRunner = ({
       const matches = fixtures[round] ?? [];
       const margins = clubMargins[String(round)];
       const venueModel = getVenueModel(players, fixtures, round);
+      const lineupModel = getPlayedLineupModel(players, fixtures, round);
       const byVariant: Record<string, Prediction[]> = Object.fromEntries(
         VARIANTS.map((variant) => [
           variant.key,
@@ -180,6 +184,7 @@ const ExperimentRunner = ({
             round,
             margins,
             venueModel,
+            lineupModel,
             variant,
             wetClubs: wetClubs[round],
           }),
@@ -238,6 +243,7 @@ const ExperimentRunner = ({
           '"Wet" takes the fixture card\'s rain hint off the expected points of everyone in a wet match. It needs the round\'s weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.',
           '"First card forgiven" is the team builder\'s "Forgive the first card" setting: with a red or orange card earlier in the season, the first such match is left out of the player\'s average; otherwise the first yellow card\'s 10 points are given back. It was chosen on matches up to round 11, so judge it from round 12.',
           '"Bench games at half" adds a starter\'s bench games to their average, scaled up by the position\'s typical start score over its typical bench score, each counted as half a game. Bench scores are as the team builder\'s, so only starter rows can differ. It was chosen on matches up to round 11, so judge it from round 12.',
+          `"Line-up price" and "No home or margin" are the other two choices of the team builder's match modifier; "Team builder" has home and margin. "Line-up price" corrects each earlier start for what the two line-ups of that match were worth, and adds back the coming match's, for starters only; who played stands in for the teamsheets. It was chosen on matches up to round 11, so judge it from round 12.`,
           '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
           '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
           'The supersub is not counted anywhere in this table, the leaders\' and the league\'s scores included: its points are mostly luck and hid the rest.',

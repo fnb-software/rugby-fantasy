@@ -41,10 +41,13 @@ export const getPriceMargins = ({
 export const getPlayedPriceMargins = (
   players: any[],
   fixtures: Fixtures,
+  // only these rounds, all of them unless given
+  only?: number[],
 ): Record<string, Record<string, number>> =>
   Object.fromEntries(
     Object.entries(fixtures).flatMap(([key, matches]) => {
       const round = Number(key);
+      if (only && !only.includes(round)) return [];
       const model = fitModel(players, fixtures, round);
       if (!model) return [];
       const margins = matches.flatMap((m) => {
@@ -57,6 +60,44 @@ export const getPlayedPriceMargins = (
       return margins.length ? [[key, Object.fromEntries(margins)]] : [];
     }),
   );
+
+// The line-up margin of every match before `beforeRound`, by who played, all
+// from one fit on those matches: round -> club -> margin from its point of view
+export const getPastPriceMargins = (
+  players: any[],
+  fixtures: Fixtures,
+  beforeRound: number,
+): Record<string, Record<string, number>> => {
+  const model = fitModel(players, fixtures, beforeRound);
+  if (!model) return {};
+  return Object.fromEntries(
+    Object.entries(fixtures)
+      .filter(([round]) => Number(round) < beforeRound)
+      .map(([key, matches]) => [
+        key,
+        Object.fromEntries(
+          matches.flatMap((m) => {
+            const home = getPlayedPrice(players, m.clubdom, Number(key));
+            const away = getPlayedPrice(players, m.clubext, Number(key));
+            if (home === null || away === null) return [];
+            const margin = model.home + model.perPrice * (home - away);
+            return [
+              [m.clubdom, margin],
+              [m.clubext, -margin],
+            ];
+          }),
+        ),
+      ]),
+  );
+};
+
+// One round of getPlayedPriceMargins, by home club
+export const getPlayedRoundMargins = (
+  players: any[],
+  fixtures: Fixtures,
+  round: number,
+): Record<string, number> =>
+  getPlayedPriceMargins(players, fixtures, [round])[String(round)] ?? {};
 
 // --- helpers ---
 
