@@ -12,7 +12,12 @@ import {
 import { getVenueModel } from '../../team-builder/venueModifier';
 import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
 import type { ShirtStart } from './shirtNumbers';
-import { EXPERIMENTS, predictVariant, REFERENCE } from './experiments';
+import {
+  EXPERIMENTS,
+  predictVariant,
+  REFERENCE,
+  type Variant,
+} from './experiments';
 import {
   getAccuracy,
   getCorrelationGap,
@@ -72,7 +77,7 @@ const POSITION_GROUPS: Group[] = POSITIONS.flatMap(({ id, label }) => [
     top: POSITION_TOP,
   },
 ]);
-const VARIANTS = [REFERENCE, ...EXPERIMENTS];
+const ALL_KEYS = EXPERIMENTS.map(({ key }) => key);
 
 // The full backtest's methods, predicted there, shown first in the accuracy
 // tables to see what the experiments are compared with
@@ -83,7 +88,6 @@ export type ProvenPredictions = Record<
   number,
   Record<string, Prediction[] | null>
 >;
-const ACCURACY_COLUMNS = [...PROVEN, ...VARIANTS];
 
 
 type Result = {
@@ -123,6 +127,16 @@ const ExperimentRunner = ({
   const [running, setRunning] = useState(false);
   const [accuracy, setAccuracy] = useState<Record<number, Record<string, Pair[]>>>();
   const [measuring, setMeasuring] = useState(false);
+  const [chosen, setChosen] = useState<string[]>(ALL_KEYS);
+  // what each table was filled with: ticking boxes afterwards leaves it as it is
+  const [ran, setRan] = useState<Variant[]>([]);
+  const [measured, setMeasured] = useState<Variant[]>([]);
+  // the reference always runs, to compare with
+  const variants = [
+    REFERENCE,
+    ...EXPERIMENTS.filter(({ key }) => chosen.includes(key)),
+  ];
+  const accuracyColumns = [...PROVEN, ...measured];
 
   const rounds = getTestableRounds(players).filter(
     (round) => round >= fromRound && clubMargins[String(round)],
@@ -131,6 +145,7 @@ const ExperimentRunner = ({
   const run = async () => {
     setRunning(true);
     setResults([]);
+    setRan(variants);
     for (const round of rounds) {
       const result: Result = { round, scores: {} };
       try {
@@ -140,7 +155,7 @@ const ExperimentRunner = ({
         const lineupModel = getPlayedLineupModel(players, fixtures, round);
         const everyone = predictRound({ players, matches, round, margins: {} });
         result.best = await solveAndScore(withHindsight(everyone), everyone);
-        for (const variant of VARIANTS) {
+        for (const variant of variants) {
           const predictions = predictVariant({
             players,
             matches,
@@ -169,6 +184,7 @@ const ExperimentRunner = ({
   const measure = async () => {
     setMeasuring(true);
     setAccuracy(undefined);
+    setMeasured(variants);
     const pairs: Record<number, Record<string, Pair[]>> = {};
     for (const round of rounds) {
       const matches = fixtures[round] ?? [];
@@ -176,7 +192,7 @@ const ExperimentRunner = ({
       const venueModel = getVenueModel(players, fixtures, round);
       const lineupModel = getPlayedLineupModel(players, fixtures, round);
       const byVariant: Record<string, Prediction[]> = Object.fromEntries(
-        VARIANTS.map((variant) => [
+        variants.map((variant) => [
           variant.key,
           predictVariant({
             players,
@@ -199,7 +215,7 @@ const ExperimentRunner = ({
       );
       pairs[round] = Object.fromEntries(
         [...GROUPS, ...POSITION_GROUPS, ...SHIRT_GROUPS].flatMap((group) =>
-          ACCURACY_COLUMNS.filter(({ key }) => byVariant[key]).map(({ key }) => [
+          [...PROVEN, ...variants].filter(({ key }) => byVariant[key]).map(({ key }) => [
             `${group.key}:${key}`,
             getPairs({
               reference: byVariant[REFERENCE.key],
@@ -218,7 +234,7 @@ const ExperimentRunner = ({
   };
 
   const complete = results.filter(
-    (r) => r.best && VARIANTS.every(({ key }) => r.scores[key] !== undefined),
+    (r) => r.best && ran.every(({ key }) => r.scores[key] !== undefined),
   );
   const averageShare = (key: string) =>
     percent(mean(complete.map((r) => r.scores[key] / r.best!)));
@@ -262,8 +278,46 @@ const ExperimentRunner = ({
           className="border rounded px-2 py-1 w-16"
         />
       </label>
+      <fieldset
+        className="flex max-w-4xl flex-wrap items-center gap-x-4 gap-y-1"
+        disabled={running || measuring}
+      >
+        <legend className="font-bold">
+          Experiments to run ({chosen.length} of {ALL_KEYS.length})
+        </legend>
+        {EXPERIMENTS.map(({ key, label }) => (
+          <label key={key} className="flex items-center gap-1">
+            <input
+              type="checkbox"
+              checked={chosen.includes(key)}
+              onChange={(e) =>
+                setChosen((keys) =>
+                  e.target.checked
+                    ? [...keys, key]
+                    : keys.filter((other) => other !== key),
+                )
+              }
+            />
+            {label}
+          </label>
+        ))}
+        <button
+          type="button"
+          onClick={() => setChosen(ALL_KEYS)}
+          className="rounded bg-slate-200 px-2 py-0.5 hover:bg-slate-300"
+        >
+          All
+        </button>
+        <button
+          type="button"
+          onClick={() => setChosen([])}
+          className="rounded bg-slate-200 px-2 py-0.5 hover:bg-slate-300"
+        >
+          None
+        </button>
+      </fieldset>
       <p className="max-w-2xl text-gray-600">
-        Each round needs {VARIANTS.length + 1} solves; the accuracy check below solves nothing.
+        Each round needs {variants.length + 1} solves; the accuracy check below solves nothing.
       </p>
       <button
         onClick={run}
@@ -280,7 +334,7 @@ const ExperimentRunner = ({
             <thead>
               <tr>
                 <th className="text-left">Round</th>
-                {VARIANTS.map(({ key, label }) => (
+                {ran.map(({ key, label }) => (
                   <th
                     key={key}
                     className={key === REFERENCE.key ? REFERENCE_COLUMN : undefined}
@@ -299,7 +353,7 @@ const ExperimentRunner = ({
                   <td className="text-left">
                     {r.round} {r.error}
                   </td>
-                  {VARIANTS.map(({ key }) => (
+                  {ran.map(({ key }) => (
                     <td
                       key={key}
                       className={key === REFERENCE.key ? REFERENCE_COLUMN : undefined}
@@ -316,7 +370,7 @@ const ExperimentRunner = ({
                 <td className="text-left">
                   Average share of best ({complete.length} rounds)
                 </td>
-                {VARIANTS.map(({ key }) => (
+                {ran.map(({ key }) => (
                   <td key={key}>{averageShare(key)}</td>
                 ))}
                 <td></td>
@@ -345,7 +399,7 @@ const ExperimentRunner = ({
               </tr>
               <tr>
                 <td className="text-left">Gain on reference, per round</td>
-                {VARIANTS.map(({ key }) => (
+                {ran.map(({ key }) => (
                   <td key={key}>
                     {key === REFERENCE.key ? '' : averageGain(key)}
                   </td>
@@ -356,7 +410,7 @@ const ExperimentRunner = ({
               </tr>
               <tr>
                 <td className="text-left">Rounds won against reference</td>
-                {VARIANTS.map(({ key }) => (
+                {ran.map(({ key }) => (
                   <td key={key}>
                     {key === REFERENCE.key
                       ? ''
@@ -397,7 +451,7 @@ const ExperimentRunner = ({
             <thead>
               <tr>
                 <th className="text-left">Players</th>
-                {ACCURACY_COLUMNS.map(({ key, label }) => (
+                {accuracyColumns.map(({ key, label }) => (
                   <th key={key} className="pl-4">
                     {label}
                   </th>
@@ -409,7 +463,7 @@ const ExperimentRunner = ({
                 const id = (key: string) => `${group.key}:${key}`;
                 return [
                   <tr key={group.key} className="font-bold">
-                    <td className="text-left pt-2" colSpan={ACCURACY_COLUMNS.length + 1}>
+                    <td className="text-left pt-2" colSpan={accuracyColumns.length + 1}>
                       {group.label}
                     </td>
                   </tr>,
@@ -419,7 +473,7 @@ const ExperimentRunner = ({
                       <tr key={`${group.key}:${round}`}>
                         <td className="text-left">Round {round}</td>
                         <AccuracyCells
-                          pairs={ACCURACY_COLUMNS.map(
+                          pairs={accuracyColumns.map(
                             ({ key }) => accuracy[round][id(key)],
                           )}
                         />
@@ -436,7 +490,7 @@ const ExperimentRunner = ({
                       )
                     </td>
                     <AccuracyCells
-                      pairs={ACCURACY_COLUMNS.map(({ key }) =>
+                      pairs={accuracyColumns.map(({ key }) =>
                         rounds.flatMap(
                           (round) => accuracy[round]?.[id(key)] ?? [],
                         ),
@@ -464,7 +518,7 @@ const ExperimentRunner = ({
               <thead>
                 <tr>
                   <th className="text-left">Players</th>
-                  {ACCURACY_COLUMNS.filter(({ key }) => key !== REFERENCE.key).map(
+                  {accuracyColumns.filter(({ key }) => key !== REFERENCE.key).map(
                     ({ key, label }) => (
                       <th key={key} className="pl-4">
                         {label}
@@ -481,7 +535,7 @@ const ExperimentRunner = ({
                   return (
                     <tr key={group.key}>
                       <td className="text-left">{group.label}</td>
-                      {ACCURACY_COLUMNS.filter(
+                      {accuracyColumns.filter(
                         ({ key }) => key !== REFERENCE.key,
                       ).map(({ key }) => {
                         return (
@@ -510,6 +564,7 @@ const ExperimentRunner = ({
             groups={POSITION_GROUPS}
             accuracy={accuracy}
             rounds={rounds}
+            columns={accuracyColumns}
           />
           <h3 className="font-bold mt-4">
             Prediction accuracy by shirt number
@@ -525,6 +580,7 @@ const ExperimentRunner = ({
             groups={SHIRT_GROUPS}
             accuracy={accuracy}
             rounds={rounds}
+            columns={accuracyColumns}
           />
         </>
       )}
@@ -537,17 +593,19 @@ const PooledTable = ({
   groups,
   accuracy,
   rounds,
+  columns,
 }: {
   groups: Group[];
   accuracy: Record<number, Record<string, Pair[]>>;
   rounds: number[];
+  columns: { key: string; label: string }[];
 }) => (
   <TableScroll>
     <table className="text-right">
       <thead>
         <tr>
           <th className="text-left">Players</th>
-          {ACCURACY_COLUMNS.map(({ key, label }) => (
+          {columns.map(({ key, label }) => (
             <th key={key} className="pl-4">
               {label}
             </th>
@@ -566,7 +624,7 @@ const PooledTable = ({
                 {group.label} ({pooled(REFERENCE.key).length})
               </td>
               <AccuracyCells
-                pairs={ACCURACY_COLUMNS.map(({ key }) => pooled(key))}
+                pairs={columns.map(({ key }) => pooled(key))}
               />
             </tr>
           );

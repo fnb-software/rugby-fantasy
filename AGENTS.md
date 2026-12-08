@@ -35,6 +35,7 @@ npx tsc --noEmit                 # leaves tsconfig.tsbuildinfo behind; delete it
 cd 2027/top14 && npm run update:rounds    # regenerate data/rounds.js; stops on an API error
 cd 2027/top14 && npm run update:lineups   # data/lineups.js: only to backfill; saved admin teamsheets with numbers are used too
 cd extension && npm run build:firefox     # or build:chrome
+cd 2027/top14 && npm run update:referees  # referees from top14.lnr.fr; for the user to run, result is gitignored
 ```
 
 - There is no `npm test`. The root `mz:*` scripts are left over from 2023.
