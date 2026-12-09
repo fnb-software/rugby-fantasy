@@ -268,7 +268,7 @@ const ExperimentRunner = ({
           `"Line-up price" and "No home or margin" are the other two choices of the team builder's match modifier; "Team builder" has home and margin. "Line-up price" corrects each earlier start for what the two line-ups of that match were worth, and adds back the coming match's, for starters only; who played stands in for the teamsheets. It was chosen on matches up to round 11, so judge it from round 12.`,
           '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
           '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
-          'The supersub is not counted anywhere in this table, the leaders\' and the league\'s scores included: its points are mostly luck and hid the rest.',
+          'Neither the supersub nor the captain\'s bonus is counted anywhere in this table, the leaders\' and the league\'s scores included (the captain scores once): both are mostly luck and hid the rest. Captain picks have their own table.',
           '"Best possible" is the team the solver picks knowing the results, then scored the same way.',
           '"Gain" is the average points per round against the reference, and "Rounds won" how many rounds beat it. A gain that comes from one round, or flips sign, is luck.',
           'Nothing here changes the team builder or the round solver. An idea that proves itself still has to be switched on there.',

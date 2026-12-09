@@ -60,7 +60,7 @@ const RoundComparison = ({
       const { teamIds, captainId } = await solveTeam(predictions);
       result = {
         label,
-        team: { teamIds, captainId, gamePoints: 0, supersubPoints: 0 },
+        team: { teamIds, captainId, gamePoints: 0, supersubPoints: 0, captainBonus: 0 },
       };
     } catch (e) {
       console.error(`Solver for round ${round} failed`, e);

@@ -24,7 +24,7 @@ export const solveTeam = (pool: Prediction[]) =>
   });
 
 // What the team solved from `pool` really scored under `predictions`, its
-// supersub not counted
+// supersub and captain bonus not counted
 export const solveAndScore = async (
   pool: Prediction[],
   predictions: Prediction[],
@@ -35,6 +35,7 @@ export const solveAndScore = async (
     captainId,
     predictions,
     withoutSupersub: true,
+    withoutCaptainBonus: true,
   });
 };
 

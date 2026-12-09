@@ -153,6 +153,15 @@ describe("scoreTeam without the supersub", () => {
   });
 });
 
+describe("scoreTeam without the captain bonus", () => {
+  const predictions = [{ id: 1, actual: 10 }] as any[];
+  const team = { teamIds: [1], captainId: 1, predictions };
+
+  it("counts the captain once", () => {
+    assert.equal(scoreTeam({ ...team, withoutCaptainBonus: true }), 10);
+  });
+});
+
 describe("getRoleTypicalScores", () => {
   // two tries as a starter and two off the bench, for a back
   const game = (numero: number, titulaire: boolean) => ({

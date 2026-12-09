@@ -329,6 +329,7 @@ export const scoreTeam = ({
   captainId,
   predictions,
   withoutSupersub = false,
+  withoutCaptainBonus = false,
 }: {
   teamIds: number[];
   captainId: number;
@@ -336,6 +337,8 @@ export const scoreTeam = ({
   // leaves the supersub slot out: it is judged on its own, and its luck hides
   // the rest of the team
   withoutSupersub?: boolean;
+  // counts the captain once: captain picks are judged on their own too
+  withoutCaptainBonus?: boolean;
 }): number => {
   const byId = new Map(predictions.map((p) => [p.id, p]));
   return teamIds.reduce((total, id, slot) => {
@@ -349,7 +352,7 @@ export const scoreTeam = ({
           : 0.5
         : slot > 15
         ? 0.5
-        : id === captainId
+        : id === captainId && !withoutCaptainBonus
         ? 2
         : 1;
     return total + weight * player.actual;

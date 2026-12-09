@@ -55,13 +55,18 @@ export type MyTeam = {
   gamePoints: number;
   // the part of gamePoints the supersub brought
   supersubPoints: number;
+  // the part of gamePoints the captaincy added
+  captainBonus: number;
 };
 
-// What the backtest's team scores compare with
-export const getPointsWithoutSupersub = ({
+// What the backtest's team scores compare with: neither the supersub nor the
+// captain's bonus, which are judged on their own
+export const getComparablePoints = ({
   gamePoints,
   supersubPoints,
-}: MyTeam): number => Math.round((gamePoints - supersubPoints) * 100) / 100;
+  captainBonus,
+}: MyTeam): number =>
+  Math.round((gamePoints - supersubPoints - captainBonus) * 100) / 100;
 
 // round number -> team
 export type MyTeams = Record<string, MyTeam>;
@@ -205,7 +210,7 @@ const getGroups = (top: TopPicks[]) => {
   return { leaders, league };
 };
 
-// Game points, supersub left out, of each saved top player of a group, by round:
+// Game points, supersub and captain bonus left out, of each saved top player of a group, by round:
 // the teams that are readable in it
 const getGroupScores = (
   top: TopPicks[],
@@ -223,13 +228,13 @@ const getGroupScores = (
     for (const [round, team] of Object.entries(
       readMyTeams(leader.sheets).teams,
     )) {
-      (scores[round] ??= []).push(getPointsWithoutSupersub(team));
+      (scores[round] ??= []).push(getComparablePoints(team));
     }
   }
   return scores;
 };
 
-// Average game points, supersub left out, of the top LEADER_COUNT of the leaders'
+// Average game points, supersub and captain bonus left out, of the top LEADER_COUNT of the leaders'
 // group per round
 export const getLeaderPoints = (
   top: TopPicks[],
@@ -284,7 +289,7 @@ export const getLeaderTeams = (
   return teams;
 };
 
-// Best game points, supersub left out, per round among the saved top players of
+// Best game points, supersub and captain bonus left out, per round among the saved top players of
 // the league. Only the top of its general ranking is saved (10), so a better round
 // may exist outside it.
 // Your own team is left out (`mine`): the best of the others is what you compare
@@ -340,5 +345,12 @@ export const getMyTeam = (slots: Slot[]): MyTeam | null => {
     captainId: Number(captain.id) || 0,
     gamePoints: Math.round(points * 100) / 100,
     supersubPoints: Math.round(worth(supersub) * 100) / 100,
+    // what the multiplier added over counting the captain once
+    captainBonus:
+      Math.round(
+        (Number(captain.points) || 0) *
+          Math.max((Number(captain.tituremp) || 0) - 1, 0) *
+          100,
+      ) / 100,
   };
 };
