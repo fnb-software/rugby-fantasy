@@ -1,6 +1,7 @@
 "use client";
 import { useMemo, useState } from "react";
 import { matchesName } from "../statsUtil";
+import { isRugbyramaUrl, parseProbableLineups } from "./probableLineups";
 import { getKnownForward } from "../team-builder/benchSplit";
 import {
   entryForward,
@@ -269,6 +270,49 @@ const TeamsheetsEditor = ({
     }
   };
 
+  const [probableStatus, setProbableStatus] = useState("");
+
+  // With an empty box the server finds the round's article, with an address it
+  // reads that one; pasted text or page source is read here
+  const readProbables = async () => {
+    const url = input.trim() || undefined;
+    if (url && !isRugbyramaUrl(url)) return parseProbableLineups(input, clubs);
+    const res = await fetch("/api/admin/teamsheets/rugbyrama", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url, round }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
+    return body as ReturnType<typeof parseProbableLineups>;
+  };
+
+  const onProbable = async () => {
+    setProbableStatus("Reading…");
+    try {
+      const { teamsheets, missing, warnings, round: of } = await readProbables();
+      const found = Object.keys(teamsheets);
+      if (!found.length) {
+        setProbableStatus("No probable line-up found");
+        return;
+      }
+      setData((prev) => ({ ...prev, ...teamsheets }));
+      setSaveStatus("idle");
+      setProbableStatus(
+        [
+          `Filled ${found.length} clubs. Check the red names, then save.`,
+          of === "other" ? "These are not this round's matches!" : "",
+          missing.length ? `Not found: ${missing.join(", ")}.` : "",
+          warnings.length ? `Check: ${warnings.join(", ")}.` : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+    } catch (e) {
+      setProbableStatus(e instanceof Error ? e.message : "read_failed");
+    }
+  };
+
   const [importStatus, setImportStatus] = useState("");
 
   const onImport = async () => {
@@ -373,6 +417,17 @@ const TeamsheetsEditor = ({
           >
             {extractStatus === "extracting" ? "Extracting…" : "Extract"}
           </button>
+          <button
+            onClick={onProbable}
+            disabled={probableStatus === "Reading…"}
+            className="rounded px-3 py-1 bg-indigo-500 text-white disabled:opacity-50"
+            title="With an empty box, finds this round's 'compositions probables' on rugbyrama; or paste an article's address or text. No AI"
+          >
+            Read rugbyrama probables
+          </button>
+          <span role="status" className="text-sm">
+            {probableStatus}
+          </span>
           {extractStatus === "error" && (
             <span className="text-red-700 text-sm">{extractError}</span>
           )}

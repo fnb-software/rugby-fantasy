@@ -260,7 +260,10 @@ const callLlm = async ({
   throw new Error(`all_llm_providers_failed: ${errors.join(" | ")}`);
 };
 
-const fetchPageText = async (url: string): Promise<string> => {
+const fetchPageText = async (url: string): Promise<string> =>
+  cleanHtml(await fetchPageHtml(url));
+
+export const fetchPageHtml = async (url: string): Promise<string> => {
   const ac = new AbortController();
   const timer = setTimeout(() => ac.abort(), FETCH_TIMEOUT_MS);
   try {
@@ -274,8 +277,7 @@ const fetchPageText = async (url: string): Promise<string> => {
       redirect: "follow",
     });
     if (!res.ok) throw new Error(`http_${res.status}`);
-    const html = await res.text();
-    return cleanHtml(html);
+    return await res.text();
   } finally {
     clearTimeout(timer);
   }
