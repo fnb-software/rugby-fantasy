@@ -50,6 +50,8 @@ export type Variant = {
   // and margin, or none
   lineup?: boolean;
   noVenue?: boolean;
+  // backs by what both units are worth (unitStrength.ts), forwards as usual
+  backUnits?: boolean;
 };
 
 // The latest three results weigh almost the same, then each older one halves:
@@ -63,6 +65,7 @@ export const EXPERIMENTS: Variant[] = [
   { key: 'uncapped', label: 'No try cap', uncapped: true },
   { key: 'lineup', label: 'Line-up price', lineup: true },
   { key: 'noVenue', label: 'No home or margin', noVenue: true },
+  { key: 'backUnits', label: 'Backs: pack and backline', backUnits: true },
   { key: 'wet', label: `Wet: ${WET_POINTS}`, wet: true },
   { key: 'referee', label: `Referee: +${REFEREE_POINTS}`, referee: true },
   { key: 'cards', label: 'First card forgiven', cards: true },
@@ -98,8 +101,10 @@ export const predictVariant = ({
     benchGames,
     lineup,
     noVenue,
+    backUnits,
   },
   lineupModel,
+  backModel,
   wetClubs = [],
   refereeClubs = [],
 }: {
@@ -111,6 +116,8 @@ export const predictVariant = ({
   variant: Variant;
   // needed by the "Line-up price" column
   lineupModel?: LineupModel;
+  // needed by the "Backs: pack and backline" column
+  backModel?: LineupModel;
   wetClubs?: string[];
   refereeClubs?: string[];
 }): Prediction[] => {
@@ -158,7 +165,7 @@ export const predictVariant = ({
       maxCount: thin?.maxCount ?? THIN_MAX_COUNT,
       minutes: baselines,
     },
-    lineup: lineup ? lineupModel : undefined,
+    lineup: lineup ? lineupModel : backUnits ? backModel : undefined,
     starterAdjustment: noVenue
       ? undefined
       : (p, _minutes, fixture) =>

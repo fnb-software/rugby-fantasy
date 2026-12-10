@@ -17,6 +17,8 @@ export type LineupModel = {
   // club -> line-up margin of the coming match, from the club's point of view.
   // A match without two priced line-ups is missing.
   next: Record<string, number>;
+  // when given, only these players are adjusted
+  only?: Record<string, true>;
 };
 
 export type LineupAdjustment = {
@@ -104,6 +106,7 @@ export const getLineupAdjustment = (
   model: LineupModel,
   player: { id: number; club: string },
 ): LineupAdjustment | null => {
+  if (model.only && !model.only[player.id]) return null;
   const coming = model.next[player.club];
   if (coming === undefined) return null;
   const usual = model.usual[player.id];

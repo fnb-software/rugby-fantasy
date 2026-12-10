@@ -11,6 +11,7 @@ import {
 } from './backtest';
 import { getVenueModel } from '../../team-builder/venueModifier';
 import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
+import { getPlayedBackModel } from './unitStrength';
 import type { ShirtStart } from './shirtNumbers';
 import {
   EXPERIMENTS,
@@ -156,6 +157,7 @@ const ExperimentRunner = ({
         const margins = clubMargins[String(round)];
         const venueModel = getVenueModel(players, fixtures, round);
         const lineupModel = getPlayedLineupModel(players, fixtures, round);
+        const backModel = getPlayedBackModel(players, fixtures, round);
         const everyone = predictRound({ players, matches, round, margins: {} });
         result.best = await solveAndScore(withHindsight(everyone), everyone);
         for (const variant of variants) {
@@ -166,6 +168,7 @@ const ExperimentRunner = ({
             margins,
             venueModel,
             lineupModel,
+            backModel,
             variant,
             wetClubs: wetClubs[round],
             refereeClubs: refereeClubs[round],
@@ -195,6 +198,7 @@ const ExperimentRunner = ({
       const margins = clubMargins[String(round)];
       const venueModel = getVenueModel(players, fixtures, round);
       const lineupModel = getPlayedLineupModel(players, fixtures, round);
+      const backModel = getPlayedBackModel(players, fixtures, round);
       const byVariant: Record<string, Prediction[]> = Object.fromEntries(
         variants.map((variant) => [
           variant.key,
@@ -205,6 +209,7 @@ const ExperimentRunner = ({
             margins,
             venueModel,
             lineupModel,
+            backModel,
             variant,
             wetClubs: wetClubs[round],
             refereeClubs: refereeClubs[round],
@@ -263,6 +268,7 @@ const ExperimentRunner = ({
           '"No price pull" leaves starters\' averages as they are (thin records still mixed), to show what the pull adds. "Weight 8" counts the price as 8 matches instead of 5.',
           '"Wet" takes the fixture card\'s rain hint off the expected points of everyone in a wet match. It needs the round\'s weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.',
           '"Referee" adds a few points to everyone in a match refereed by Benoit Rousselet, whose matches produced more points than projected (more carries and tackles, fewer penalties). It needs the referees saved from the admin page, and only rounds he refereed can differ. He was picked on matches up to round 11, so judge it from round 12.',
+          '"Backs: pack and backline" changes backs only: instead of home and margin, each earlier start is corrected for what their back line and their pack were worth against the other side\'s (average price) and home or away, and the coming match\'s is added back; who played stands in for the teamsheets. It was chosen on matches up to round 11, so judge it from round 12.',
           '"First card forgiven" is the team builder\'s "Forgive the first card" setting: with a red or orange card earlier in the season, the first such match is left out of the player\'s average; otherwise the first yellow card\'s 10 points are given back. It was chosen on matches up to round 11, so judge it from round 12.',
           '"Bench games at half" adds a starter\'s bench games to their average, scaled up by the position\'s typical start score over its typical bench score, each counted as half a game. Bench scores are as the team builder\'s, so only starter rows can differ. It was chosen on matches up to round 11, so judge it from round 12.',
           `"Line-up price" and "No home or margin" are the other two choices of the team builder's match modifier; "Team builder" has home and margin. "Line-up price" corrects each earlier start for what the two line-ups of that match were worth, and adds back the coming match's, for starters only; who played stands in for the teamsheets. It was chosen on matches up to round 11, so judge it from round 12.`,
