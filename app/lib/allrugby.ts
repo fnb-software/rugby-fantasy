@@ -38,6 +38,8 @@ export type Fixture = { clubdom: string; clubext: string };
 export const fetchLineups = async (
   season: string,
   fixtures: Fixture[],
+  // a past season has its own, such as /competitions/top-14-2026/
+  calendarUrl: string = CALENDAR_URL,
 ): Promise<{
   teamsheets: Record<string, Teamsheet>;
   missing: string[];
@@ -45,7 +47,7 @@ export const fetchLineups = async (
   info: Record<string, MatchInfo>;
 }> => {
   const info: Record<string, MatchInfo> = {};
-  const calendar = await fetchPage(CALENDAR_URL);
+  const calendar = await fetchPage(calendarUrl);
   const teamsheets: Record<string, Teamsheet> = {};
   const missing: string[] = [];
   for (const fixture of fixtures) {
