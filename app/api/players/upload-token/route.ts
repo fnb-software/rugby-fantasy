@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
 import { blobKey } from "@/app/lib/players";
+import { isLocalData } from "@/app/lib/blob";
 import { generateClientTokenFromReadWriteToken } from "@vercel/blob/client";
 import { NextResponse } from "next/server";
 
@@ -9,6 +10,8 @@ export async function POST() {
     return NextResponse.json({ error: "unauthenticated" }, { status: 401 });
   }
   const userId = session.user.id;
+  // no store to upload to: the extension sends the players to /api/players
+  if (isLocalData()) return NextResponse.json({ local: true });
   const pathname = blobKey(userId);
 
   try {

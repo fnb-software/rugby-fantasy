@@ -97,6 +97,21 @@ Remove an entry when you fix it.
 - `updatePlayers.ts` (CLI) has drifted: round-1 teamsheets only, `ROUND = '0'`, private-access read of a public store, no `allowOverwrite`.
 - `readme.md` and `2027/top14/minizinc/readme.md` describe the 2023 World Cup tool. `docs/local-dev.md` is partly stale.
 
+## Local data
+
+With `LOCAL_DATA_DIR=.local-data` in `.env.development.local`, `npm run dev` keeps all data in that gitignored folder instead of the store (`app/lib/blob.ts`; import `get` and `put` from there, never from `@vercel/blob`). To refresh players into it, load the extension built by `cd extension && npm run build:firefox:local` (or `build:chrome:local`), in `extension/.output/*-localapp`. Remove the line, and use the usual build, to go back.
+
+## Blob quota
+
+The store is on Vercel's Hobby plan: **2,000 Advanced Operations a month** (`list`, `put`, `copy`; browsing the store in the Vercel dashboard counts too). Going over blocks the whole store for 30 days, and the live app with it. This happened on 2026-12-10: one-off analysis scripts called `list()` for every file they read.
+
+- Never call `list()`. Keys are predictable: read with `get(key, { access: 'public' })`, as `app/lib` does.
+- Analysis and backtest scripts: download each blob once into a gitignored or temporary local copy, and read that copy in every later run. No cache-busting (`?t=`).
+- Never write to the store (`put`, `copy`) from a script without asking the user.
+- In the app, save shared data through `putIfChanged` (`app/lib/putIfChanged.ts`), and upload without `multipart`.
+- Before adding a `put` or `list` to the app or extension, count how often it will run. Never in a loop, a page render or a schedule without the user's agreement.
+- If the store answers "Your store is blocked", stop retrying and tell the user.
+
 ## allrugby.com
 
 Its `robots.txt` blocks AI crawlers. Agents must not fetch the site. The importer and `update:lineups` are for the user to run, with their own user agent and one request at a time.

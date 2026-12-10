@@ -1,5 +1,5 @@
 import { auth } from "@/auth";
-import { put } from "@vercel/blob";
+import { put } from "@/app/lib/blob";
 import { NextResponse } from "next/server";
 import { revalidateTag } from "next/cache";
 import { blobKey, playersTag } from "@/app/lib/players";

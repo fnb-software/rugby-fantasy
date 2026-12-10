@@ -17,8 +17,16 @@ if (isProduction && !prodAppUrl) {
   );
 }
 
-const APP_URL = isProduction && prodAppUrl ? prodAppUrl : devAppUrl;
-const appOriginPattern = `${APP_URL}/*`;
+// `--mode localapp` (the build:*:local scripts) is for an app run on this computer,
+// built into its own folder so that it is never published by mistake
+const isLocal = process.argv.includes("localapp");
+const APP_URL = isLocal
+  ? "http://localhost:3000"
+  : isProduction && prodAppUrl
+    ? prodAppUrl
+    : devAppUrl;
+// without the port, which Firefox does not accept in a match pattern
+const appOriginPattern = `${APP_URL.replace(/:\d+$/, "")}/*`;
 
 export default defineConfig({
   srcDir: ".",

@@ -2,13 +2,14 @@
 // times and results the extension saved since it was generated. They are shared by all users, one
 // blob per round, so saving a round never rewrites another.
 import 'server-only';
-import { get, put } from '@vercel/blob';
+import { get } from './blob';
 import rounds from '@/2027/top14/data/rounds';
 import {
   applyResults,
   getRoundsToRefresh,
   type Result,
 } from '../2027/top14/results';
+import { putIfChanged } from './putIfChanged';
 
 const PREFIX = process.env.BLOB_PREFIX ?? '';
 
@@ -41,13 +42,7 @@ export const saveResults = async (
   round: number,
   results: Result[],
 ): Promise<void> => {
-  await put(resultsBlobKey(round), JSON.stringify(results), {
-    access: 'public',
-    contentType: 'application/json',
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    cacheControlMaxAge: 60,
-  });
+  await putIfChanged(resultsBlobKey(round), results);
 };
 
 const getSavedResults = async (round: number): Promise<Result[]> => {

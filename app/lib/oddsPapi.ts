@@ -118,7 +118,7 @@ export const fetchRoundOdds = async (
           tournamentId: String(TOP14_TOURNAMENT_ID),
           statusId: String(STATUS_FINISHED),
         },
-        0,
+        DELAY_MS,
       );
       for (const match of played) {
         const found = findFixture(fixtures, match);

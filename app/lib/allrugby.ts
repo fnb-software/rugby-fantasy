@@ -40,6 +40,8 @@ export const fetchLineups = async (
   fixtures: Fixture[],
   // a past season has its own, such as /competitions/top-14-2026/
   calendarUrl: string = CALENDAR_URL,
+  // already read, when asking for several rounds
+  calendarHtml?: string,
 ): Promise<{
   teamsheets: Record<string, Teamsheet>;
   missing: string[];
@@ -47,7 +49,7 @@ export const fetchLineups = async (
   info: Record<string, MatchInfo>;
 }> => {
   const info: Record<string, MatchInfo> = {};
-  const calendar = await fetchPage(calendarUrl);
+  const calendar = calendarHtml ?? (await fetchCalendar(calendarUrl));
   const teamsheets: Record<string, Teamsheet> = {};
   const missing: string[] = [];
   for (const fixture of fixtures) {
@@ -71,6 +73,9 @@ export const fetchLineups = async (
   }
   return { teamsheets, missing, info };
 };
+
+export const fetchCalendar = (url: string = CALENDAR_URL): Promise<string> =>
+  fetchPage(url);
 
 // season looks like "2026-2027"
 export const findMatchUrl = (

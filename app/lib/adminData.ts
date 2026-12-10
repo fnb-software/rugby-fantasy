@@ -1,5 +1,5 @@
 import 'server-only';
-import { get, put } from '@vercel/blob';
+import { get, put } from './blob';
 import { revalidateTag, unstable_cache } from 'next/cache';
 import { TEAMS } from '@/app/2027/top14/bestTeams';
 import { TEAMS_NO_CLUB_LIMIT } from '@/app/2027/top14/bestTeamsNoClubLimit';

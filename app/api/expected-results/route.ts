@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { put, get } from "@vercel/blob";
+import { put, get } from "@/app/lib/blob";
 import { auth } from "@/auth";
 import {
   expectedResultsBlobKey,

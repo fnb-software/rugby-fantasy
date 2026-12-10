@@ -1,6 +1,6 @@
 // Each user's real fantasy teams, one blob per user, written by the extension.
 import 'server-only';
-import { get, put } from '@vercel/blob';
+import { get } from './blob';
 import {
   getEachLeader,
   getLeaderPoints,
@@ -17,6 +17,7 @@ import {
   type StoredPicks,
   type TeamSheets,
 } from '../2027/top14/myTeam';
+import { putIfChanged } from './putIfChanged';
 
 const PREFIX = process.env.BLOB_PREFIX ?? '';
 
@@ -79,12 +80,6 @@ export const saveTeamSheets = async (
   picks: Picks,
 ): Promise<StoredPicks> => {
   const stored = mergePicks(await readStored(userId), picks);
-  await put(myTeamsBlobKey(userId), JSON.stringify(stored), {
-    access: 'public',
-    contentType: 'application/json',
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    cacheControlMaxAge: 60,
-  });
+  await putIfChanged(myTeamsBlobKey(userId), stored);
   return stored;
 };

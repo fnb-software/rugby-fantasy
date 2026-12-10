@@ -1,7 +1,8 @@
 // Referees saved from the admin page, shared by all users. One blob per round,
 // keyed by home club.
 import 'server-only';
-import { get, put } from '@vercel/blob';
+import { get } from './blob';
+import { putIfChanged } from './putIfChanged';
 
 const PREFIX = process.env.BLOB_PREFIX ?? '';
 
@@ -20,11 +21,5 @@ export const saveReferees = async (
   round: number,
   referees: Record<string, string>,
 ): Promise<void> => {
-  await put(refereeBlobKey(round), JSON.stringify(referees), {
-    access: 'public',
-    contentType: 'application/json',
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    cacheControlMaxAge: 60,
-  });
+  await putIfChanged(refereeBlobKey(round), referees);
 };

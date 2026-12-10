@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireAdmin } from '@/app/lib/adminAuth';
 import { getRoundOdds, saveRoundOdds } from '@/app/lib/bookmakerOddsStore';
-import { fetchRoundOdds } from '@/app/lib/oddsPapi';
+import { fetchRoundOdds, getDeadline } from '@/app/lib/oddsPapi';
 import { getFixtures } from '@/app/lib/resultsStore';
 
 // a past round takes one slow request per match
@@ -19,6 +19,10 @@ export async function POST(req: Request) {
 
   try {
     const saved = await getRoundOdds(body.round);
+    // filling in earlier rounds: one not started yet has nothing to fill
+    if (body.backfill && new Date().toISOString() < getDeadline(matches)) {
+      return NextResponse.json({ odds: saved, missing: [] });
+    }
     const { odds, missing } = await fetchRoundOdds(
       matches,
       saved,

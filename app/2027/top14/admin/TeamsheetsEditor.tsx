@@ -327,10 +327,19 @@ const TeamsheetsEditor = ({
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
       setData((prev) => ({ ...prev, ...body.teamsheets }));
       setSaveStatus("idle");
+      const { saved, incomplete } = body.earlier;
       setImportStatus(
-        body.missing.length
-          ? `No lineup for: ${body.missing.join(", ")}`
-          : "Imported. Check, then save.",
+        [
+          body.missing.length
+            ? `No lineup for: ${body.missing.join(", ")}.`
+            : "Imported. Check, then save.",
+          saved.length ? `Saved earlier rounds ${saved.join(", ")}.` : "",
+          incomplete.length
+            ? `Still missing in rounds ${incomplete.join(", ")}: try again later.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       );
     } catch (e) {
       setImportStatus(e instanceof Error ? e.message : "import_failed");

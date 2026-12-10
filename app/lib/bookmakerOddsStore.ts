@@ -1,8 +1,9 @@
 // Bookmaker margins, shared by all users. One blob per round, so saving a round
 // never rewrites another.
 import 'server-only';
-import { get, put } from '@vercel/blob';
+import { get } from './blob';
 import type { RoundOdds } from '../2027/top14/bookmakerOdds';
+import { putIfChanged } from './putIfChanged';
 
 const PREFIX = process.env.BLOB_PREFIX ?? '';
 
@@ -20,11 +21,5 @@ export const saveRoundOdds = async (
   round: number,
   odds: RoundOdds,
 ): Promise<void> => {
-  await put(oddsBlobKey(round), JSON.stringify(odds), {
-    access: 'public',
-    contentType: 'application/json',
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    cacheControlMaxAge: 60,
-  });
+  await putIfChanged(oddsBlobKey(round), odds);
 };

@@ -11,3 +11,5 @@ extension/web-ext-artifacts
 .env*
 next-steps.md
 referees.local.json
+espoirs.local.tsv
+.local-data/

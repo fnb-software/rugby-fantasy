@@ -1,5 +1,5 @@
 import 'server-only';
-import { get } from '@vercel/blob';
+import { get } from './blob';
 import { cache } from 'react';
 
 const PREFIX = process.env.BLOB_PREFIX ?? '';

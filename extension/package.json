@@ -1,7 +1,7 @@
 {
   "name": "top14-refresher-extension",
   "private": true,
-  "version": "0.1.17",
+  "version": "0.1.18",
   "license": "AGPL-3.0-or-later",
   "type": "module",
   "scripts": {
@@ -10,6 +10,8 @@
     "build": "wxt build",
     "build:chrome": "wxt build -b chrome",
     "build:firefox": "wxt build -b firefox",
+    "build:chrome:local": "wxt build -b chrome --mode localapp",
+    "build:firefox:local": "wxt build -b firefox --mode localapp",
     "zip": "wxt zip",
     "zip:chrome": "wxt zip -b chrome",
     "zip:firefox": "wxt zip -b firefox",

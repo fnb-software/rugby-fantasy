@@ -1,8 +1,9 @@
 // Weather saved from the admin page, shared by all users. One blob per round,
 // keyed by home club.
 import 'server-only';
-import { get, put } from '@vercel/blob';
+import { get } from './blob';
 import type { Weather } from '../2027/top14/weather';
+import { putIfChanged } from './putIfChanged';
 
 const PREFIX = process.env.BLOB_PREFIX ?? '';
 
@@ -21,11 +22,5 @@ export const saveWeather = async (
   round: number,
   weather: Record<string, Weather>,
 ): Promise<void> => {
-  await put(weatherBlobKey(round), JSON.stringify(weather), {
-    access: 'public',
-    contentType: 'application/json',
-    addRandomSuffix: false,
-    allowOverwrite: true,
-    cacheControlMaxAge: 60,
-  });
+  await putIfChanged(weatherBlobKey(round), weather);
 };

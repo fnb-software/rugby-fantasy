@@ -1,8 +1,9 @@
 // Stadium and kick-off of each match, read from allrugby at the teamsheet import
 // and shared by all users. One blob per round, keyed by home club.
 import 'server-only';
-import { get, put } from '@vercel/blob';
+import { get } from './blob';
 import type { MatchInfo } from '../2027/top14/weather';
+import { putIfChanged } from './putIfChanged';
 
 const PREFIX = process.env.BLOB_PREFIX ?? '';
 
@@ -23,15 +24,8 @@ export const saveMatchInfo = async (
   info: Record<string, MatchInfo>,
 ): Promise<void> => {
   if (!Object.keys(info).length) return;
-  await put(
-    matchInfoBlobKey(round),
-    JSON.stringify({ ...(await getMatchInfo(round)), ...info }),
-    {
-      access: 'public',
-      contentType: 'application/json',
-      addRandomSuffix: false,
-      allowOverwrite: true,
-      cacheControlMaxAge: 60,
-    },
-  );
+  await putIfChanged(matchInfoBlobKey(round), {
+    ...(await getMatchInfo(round)),
+    ...info,
+  });
 };

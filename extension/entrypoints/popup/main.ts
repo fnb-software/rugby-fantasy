@@ -172,16 +172,28 @@ const uploadPlayersToApp = async (players: Player[]) => {
     const body = await tokenRes.text().catch(() => '');
     throw new Error(`Token request failed (HTTP ${tokenRes.status}): ${body}`);
   }
-  const { clientToken, pathname } = (await tokenRes.json()) as {
+  const { clientToken, pathname, local } = (await tokenRes.json()) as {
     clientToken: string;
     pathname: string;
+    // an app keeping its data in local files takes the players itself
+    local?: boolean;
   };
+  if (local) {
+    const res = await fetch(`${APP_URL}/api/players`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(players),
+    });
+    if (!res.ok) throw new Error(`Upload failed (HTTP ${res.status})`);
+    return { ok: true, count: players.length };
+  }
 
   await put(pathname, JSON.stringify(players), {
     access: 'public',
     contentType: 'application/json',
     token: clientToken,
-    multipart: true,
+    // not multipart: each part would count as one more Advanced Operation
   });
 
   return { ok: true, count: players.length };
