@@ -10,6 +10,8 @@ import BudgetSolverLink from './BudgetSolverLink';
 import BookmakerOddsEditor from './BookmakerOddsEditor';
 import WeatherSaver from './WeatherSaver';
 import RefereeSaver from './RefereeSaver';
+import TryScorerOddsEditor from './TryScorerOddsEditor';
+import { getMatchTryOdds } from '@/app/lib/tryOddsStore';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
 
 const AdminPage = async () => {
@@ -37,6 +39,12 @@ const AdminPage = async () => {
     position: string;
   }[];
   const savedTeamsheets = admin.teamsheets[String(currentRound)] ?? {};
+  const tryOddsMatches = await Promise.all(
+    (roundInfo?.journee.matchs ?? []).map(async (m) => ({
+      label: `${m.clubdom} - ${m.clubext}`,
+      saved: (await getMatchTryOdds(currentRound, m.clubdom))?.players.length,
+    })),
+  );
   return (
     <div className="p-6 flex flex-col gap-6">
       <h1 className="text-xl font-bold">Top 14 admin</h1>
@@ -61,6 +69,10 @@ const AdminPage = async () => {
       <BookmakerOddsEditor
         currentRound={currentRound}
         initial={await getRoundOdds(currentRound)}
+      />
+      <TryScorerOddsEditor
+        currentRound={currentRound}
+        matches={tryOddsMatches}
       />
       <TeamsheetsEditor
         round={currentRound}

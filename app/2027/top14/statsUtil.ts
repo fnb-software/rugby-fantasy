@@ -122,7 +122,24 @@ export const matchesName = (
   return matchesLastName(firstSegment);
 };
 
-export const getTeamPoints = ({ isMatchHome, result }) => {
+// For sources giving whole names, in either order ("Dupont Antoine")
+export const matchesFullName = (
+  p: { nom: string; nomcomplet: string },
+  name: string,
+) => {
+  const words = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[̀-ͯ]/g, "")
+      .replace(/'/g, "")
+      .split(/[\s-]+/)
+      .sort()
+      .join(" ");
+  return words(p.nomcomplet) === words(name) || matchesName(p, name);
+};
+
+export const getTeamPoints =({ isMatchHome, result }) => {
   const resultPoints = isMatchHome
     ? getHomeResult(result)
     : getAwayResult(result);
