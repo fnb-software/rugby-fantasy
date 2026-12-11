@@ -24,6 +24,7 @@ import { EXPERIMENTS, predictVariant } from './experiments';
 import { getVenueModel } from '../../team-builder/venueModifier';
 import { withBenchCarries } from './benchCarries';
 import { withBenchSplit } from './benchSplitColumn';
+import { WITH_HOOKER, withBenchNumbers } from './benchNumbers';
 import type { Lineups } from './shirtNumbers';
 import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
 import { getPlayedBackModel } from './unitStrength';
@@ -31,7 +32,7 @@ import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 
 // an experiment column is `exp:` and the experiment's key
 type Column = {
-  key: keyof PickResult | 'carries' | 'split' | `exp:${string}`;
+  key: keyof PickResult | 'carries' | 'split' | 'numbers' | 'numbersHooker' | `exp:${string}`;
   label: string;
 };
 
@@ -55,6 +56,8 @@ const SUPERSUB_COLUMNS: Column[] = [
   { key: 'oneTry', label: 'Bench: 1 try' },
   { key: 'carries', label: 'Bench: carries' },
   { key: 'split', label: 'Bench split' },
+  { key: 'numbers', label: 'Bench #18-#20' },
+  { key: 'numbersHooker', label: 'Bench #16, #18-#20' },
   { key: 'checklist', label: 'Checklist' },
   { key: 'you', label: 'You' },
   { key: 'best', label: 'Best' },
@@ -119,6 +122,8 @@ const ROLES: RoleSection[] = [
       '"Bench: 1 try" counts up to one try a match for the bench, as the starters do and the builder did before.',
       '"Bench: carries" is "Builder" plus a point for each standard deviation of carries per 80 minutes above the round\'s other bench players (and minus below). It was found among 25 stats on matches up to round 11, so judge it from round 12.',
       '"Bench split" is "Builder" with half a point added to a forward on a bench of five forwards or fewer, and taken off on a bench of six or more. It comes from rounds 4–11, so judge it from round 12. It rarely changes the pick: "Bench accuracy" below settles sooner.',
+      '"Bench #18-#20" is "Builder" limited to bench players wearing shirts 18 to 20 (the second wave of forwards), a bench whose numbers the saved lineups do not give left as it is. The builder\'s first pick finished in the round\'s top 10 more often with it in both seasons (2 to 4 of 10 rounds in 2026/27, 9 to 11 of 17 in 2025/26), but the numbers were picked after seeing them: judge it from round 12.',
+      '"Bench #16, #18-#20" is the same with the hooker\'s shirt kept too: hookers often score a diamond, and without #16 the builder\'s top 8 held fewer of the round\'s top scorers, but its first pick finished lower with #16 in 2025/26. Compare the two from round 12.',
       '"Checklist" picks among the players passing the most checks (then back row, then the score of the formula without adjustments), as the shortlist\'s "Checklist" order does. The checklist was drawn up from rounds 2–10, so those rounds flatter it: judge it from round 11.',
       'Bench scores are far less predictable than starters\', so expect big swings between rounds. A big favourite still gives the best odds.',
     ],
@@ -256,6 +261,26 @@ export const PicksSections = ({
       if (columns.some(({ key }) => key === 'split')) {
         result.split = getTopPick(
           withBenchSplit(predictions.all, players, lineups, round),
+          role,
+          fromSquad ? mine!.teamIds : undefined,
+        );
+      }
+      if (columns.some(({ key }) => key === 'numbers')) {
+        result.numbers = getTopPick(
+          withBenchNumbers(predictions.all, players, lineups, round),
+          role,
+          fromSquad ? mine!.teamIds : undefined,
+        );
+      }
+      if (columns.some(({ key }) => key === 'numbersHooker')) {
+        result.numbersHooker = getTopPick(
+          withBenchNumbers(
+            predictions.all,
+            players,
+            lineups,
+            round,
+            WITH_HOOKER,
+          ),
           role,
           fromSquad ? mine!.teamIds : undefined,
         );

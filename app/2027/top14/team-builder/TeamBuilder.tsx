@@ -58,6 +58,7 @@ import {
 import { getShirtModifier, type ShirtModel } from './shirtModifier';
 import { getVenueModifier, type VenueModel } from './venueModifier';
 import { getRestModifier } from './restModifier';
+import { getBenchRecord } from './benchRecord';
 import {
   getLineupAdjustment,
   getLineupModifier,
@@ -716,6 +717,7 @@ const TeamBuilder = ({
       isTeamsheetUncertain,
       hasTeamsheet,
       benchSplit: benchSplits[p.club],
+      benchRecord: getBenchRecord(p.stats?.detail ?? [], shownRound),
       ...expected,
       typedStarterMinutes,
       typedSubMinutes,

@@ -3,6 +3,7 @@ import { PRIOR_MINUTES } from './shortlist';
 import { useShortlistRow, type ShortlistProps } from './shortlistRows';
 import { StarterTable, SupersubTable } from './ShortlistTables';
 import { SupersubGuide } from './SupersubChips';
+import { getSupersubMarks } from './supersubMarks';
 import {
   MIN_PASSES,
   orderSupersubs,
@@ -37,6 +38,13 @@ const Shortlists = (
   const bench = availablePlayers
     .filter((p) => p.isTeamsheetSub && !excludedSubIds.includes(p.id))
     .map((p) => ({ ...toRow(p, 'sub'), checks: checkSupersub(p) }));
+  const marks = getSupersubMarks(
+    bench.map((row) => ({
+      id: row.player.id,
+      current: row.current,
+      shirtNumber: row.player.shirtNumber,
+    })),
+  );
   const supersubs = orderSupersubs(
     bench,
     order,
@@ -116,7 +124,7 @@ const Shortlists = (
         {supersubs.length === 0 ? (
           <p>No candidate on the teamsheets.</p>
         ) : (
-          <SupersubTable {...props} rows={supersubs} />
+          <SupersubTable {...props} rows={supersubs} marks={marks} />
         )}
       </section>
 

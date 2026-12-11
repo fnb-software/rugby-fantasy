@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import TableScroll from '../admin/backtest/TableScroll';
 import BenchSplitBadge from '../BenchSplitBadge';
+import BenchRecordBadge from '../BenchRecordBadge';
 import MarginBadge from '../MarginBadge';
 import { POSITION_LABELS } from '../statsUtil';
 import ActualResult from './ActualResult';
@@ -11,6 +12,7 @@ import { describeBreak, type Break } from './backAfterBreak';
 import type { getForm } from './shortlist';
 import type { Role, ShortlistProps, ShortlistRow } from './shortlistRows';
 import { CheckChip, PassBadge } from './SupersubChips';
+import { GAMBLE_COUNT, type SupersubMark } from './supersubMarks';
 import { StarterChips } from './StarterChips';
 import { getDryCheck, getStarterChecks } from './starterChecks';
 import {
@@ -126,8 +128,11 @@ export const SupersubTable = ({
   selectedSupersubId,
   onSetSupersub,
   onExcludeSub,
+  marks = new Map(),
 }: ShortlistProps & {
   rows: (ShortlistRow & { checks: SupersubCheck[] })[];
+  // only the supersub shortlist marks its players
+  marks?: Map<number, SupersubMark>;
 }) => (
   <TableScroll>
     <table className="w-full rounded-lg bg-white">
@@ -167,7 +172,9 @@ export const SupersubTable = ({
               <PlayerCell
                 player={row.player}
                 found={breaks.get(row.player.id)}
-              />
+              >
+                <MarkChip mark={marks.get(row.player.id)} />
+              </PlayerCell>
               <td className="px-1 text-center">
                 <PassBadge checks={row.checks} />
               </td>
@@ -240,12 +247,35 @@ const PlayerCell = ({
     <div className="text-slate-500">
       {player.shirtNumber ? `#${player.shirtNumber} · ` : ''}
       {POSITION_LABELS[player.position] ?? player.position} · {player.trgclub}{' '}
-      <BenchSplitBadge split={player.benchSplit} position={player.position} />
+      <BenchSplitBadge split={player.benchSplit} position={player.position} />{' '}
+      {player.isTeamsheetSub && (
+        <BenchRecordBadge record={player.benchRecord} />
+      )}
     </div>
     {found && <div className="text-violet-700">{describeBreak(found)}</div>}
     {children}
   </td>
 );
+
+const MARK_TITLES: Record<SupersubMark, string> = {
+  steady:
+    'The builder\'s first pick: it scored under 10 points in 4 of 27 rounds, the fewest flops of any way tried',
+  gamble: `In the builder\'s top ${GAMBLE_COUNT} and on shirt #16 (hooker) or #18-#20 (second wave of forwards): the round\'s best bench scorers wore these more often than chance. Chosen after seeing the numbers: judge it from round 12`,
+};
+
+const MarkChip = ({ mark }: { mark: SupersubMark | undefined }) =>
+  mark ? (
+    <span
+      title={MARK_TITLES[mark]}
+      className={`mt-0.5 inline-block rounded px-1.5 py-0.5 text-xs font-medium ${
+        mark === 'steady'
+          ? 'bg-sky-100 text-sky-800'
+          : 'bg-amber-100 text-amber-800'
+      }`}
+    >
+      {mark === 'steady' ? 'Steady pick' : 'Gamble'}
+    </span>
+  ) : null;
 
 const ShirtHint = ({ player }: { player: any }) =>
   Math.abs(player.shirtHint) >= 1 ? (
