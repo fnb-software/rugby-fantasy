@@ -12,6 +12,7 @@ import { getBaselines } from './shortlist';
 import { getPlayersBefore } from './playersBefore';
 import { getVenueModel, getVenueModifier } from './venueModifier';
 import { getPriceModels, PRICE_WEIGHT } from './priceShrink';
+import { getRestModifier } from './restModifier';
 
 // Club -> margin from that club's point of view, from the home margins by home
 // club (a fixture without one gets `fallback`). Null with no margins at all.
@@ -47,6 +48,8 @@ export type BuilderOptions = {
   starts: boolean;
   // bench players pulled toward their price
   benchPrice: boolean;
+  // starters moved by their minutes in the last four weeks
+  rest: boolean;
 };
 
 export const DEFAULT_OPTIONS: BuilderOptions = {
@@ -56,6 +59,7 @@ export const DEFAULT_OPTIONS: BuilderOptions = {
   price: true,
   starts: true,
   benchPrice: true,
+  rest: false,
 };
 
 export const OPTION_LABELS: Record<keyof BuilderOptions, string> = {
@@ -65,6 +69,7 @@ export const OPTION_LABELS: Record<keyof BuilderOptions, string> = {
   price: 'Starter price',
   starts: 'Bench starts',
   benchPrice: 'Bench price',
+  rest: 'Rest',
 };
 
 // A short name for a set of options, e.g. "home, 1 try, thin" ("plain" for none)
@@ -76,6 +81,7 @@ export const describeOptions = (o: BuilderOptions): string =>
     o.price && 'price',
     o.starts && 'starts',
     o.benchPrice && 'bench price',
+    o.rest && 'rest',
   ]
     .filter(Boolean)
     .join(', ') || 'plain';
@@ -89,12 +95,15 @@ export const getBuilderPrediction = ({
   bookMargins,
   round,
   options = DEFAULT_OPTIONS,
+  recentMinutes = {},
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
   bookMargins: Margins | undefined;
   round: number;
   options?: BuilderOptions;
+  // by player id, over the four weeks before the round (outside.ts)
+  recentMinutes?: Record<number, number>;
 }): Prediction[] | null => {
   const matches = fixtures[round] ?? [];
   const margins = toClubMargins(
@@ -150,9 +159,15 @@ export const getBuilderPrediction = ({
           minutes: baselines,
         }
       : undefined,
-    starterAdjustment: venueModel
-      ? (p, _minutes, fixture) =>
-          getVenueModifier({ model: venueModel, playerId: p.id, ...fixture })
-      : undefined,
+    starterAdjustment:
+      venueModel || options.rest
+        ? (p, _minutes, fixture) =>
+            (venueModel
+              ? getVenueModifier({ model: venueModel, playerId: p.id, ...fixture })
+              : 0) +
+            (options.rest && recentMinutes[p.id] !== undefined
+              ? getRestModifier(recentMinutes[p.id]!)
+              : 0)
+        : undefined,
   });
 };

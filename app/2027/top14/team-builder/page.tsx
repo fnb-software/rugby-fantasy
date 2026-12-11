@@ -25,6 +25,8 @@ import { getRoundWeather } from '@/app/lib/weather';
 import { getMatchInfo } from '@/app/lib/matchInfoStore';
 import { getSavedWeather } from '@/app/lib/weatherStore';
 import { getSavedReferees } from '@/app/lib/refereeStore';
+import { getSavedOutside } from '@/app/lib/outsideStore';
+import { getRecentMinutes } from '../outside';
 
 const Fantasy = async ({
   searchParams,
@@ -102,6 +104,12 @@ const Fantasy = async ({
       teamsheets={teamsheets}
       shirtModel={shirtModel}
       venueModel={venueModel}
+      recentMinutes={getRecentMinutes({
+        players,
+        fixtures,
+        round: currentRound,
+        outside: await getSavedOutside(),
+      })}
       usualHomeMargin={getUsualHomeMargin(fixtures, currentRound)}
       bookmakerOdds={await getRoundOdds(currentRound)}
       weather={weather}

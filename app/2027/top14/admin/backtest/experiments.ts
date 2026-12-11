@@ -19,6 +19,7 @@ import {
 } from '../../team-builder/projectPlayer';
 import { WET_POINTS } from '../../matchHints';
 import { REFEREE_POINTS } from '../../referees';
+import { withRest } from './rest';
 import type { LineupModel } from '../../team-builder/lineupStrength';
 
 // New ideas are tried here against the settled strategy: in the experiments'
@@ -52,6 +53,8 @@ export type Variant = {
   noVenue?: boolean;
   // backs by what both units are worth (unitStrength.ts), forwards as usual
   backUnits?: boolean;
+  // starters moved by their recent minutes in all competitions (rest.ts)
+  rest?: boolean;
 };
 
 // The latest three results weigh almost the same, then each older one halves:
@@ -69,6 +72,7 @@ export const EXPERIMENTS: Variant[] = [
   { key: 'wet', label: `Wet: ${WET_POINTS}`, wet: true },
   { key: 'referee', label: `Referee: +${REFEREE_POINTS}`, referee: true },
   { key: 'cards', label: 'First card forgiven', cards: true },
+  { key: 'rest', label: 'Rest: minutes in 28 days', rest: true },
   { key: 'benchGames', label: 'Bench games at half', benchGames: 0.5 },
   // the team builder pulls toward the price: this is how it did without
   { key: 'noPrice', label: 'No price pull', noPrice: true },
@@ -102,11 +106,13 @@ export const predictVariant = ({
     lineup,
     noVenue,
     backUnits,
+    rest,
   },
   lineupModel,
   backModel,
   wetClubs = [],
   refereeClubs = [],
+  recentMinutes = {},
 }: {
   players: any[];
   matches: Match[];
@@ -120,6 +126,8 @@ export const predictVariant = ({
   backModel?: LineupModel;
   wetClubs?: string[];
   refereeClubs?: string[];
+  // by player id, for the "Rest" column
+  recentMinutes?: Record<number, number>;
 }): Prediction[] => {
   const maxTries = uncapped ? undefined : variantTries ?? MAX_TRIES;
   // bench scores keep their own cap, unless the column has none
@@ -171,14 +179,15 @@ export const predictVariant = ({
       : (p, _minutes, fixture) =>
           getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
   });
+  const rested = rest ? withRest(predictions, recentMinutes) : predictions;
   // a column's flat points for everyone at the clubs concerned
   const clubs = wet ? wetClubs : referee ? refereeClubs : [];
   const points = wet ? WET_POINTS : REFEREE_POINTS;
-  if (!clubs.length) return predictions;
+  if (!clubs.length) return rested;
   const ids = new Set(
     players.filter((p) => clubs.includes(p.club)).map((p) => p.id),
   );
-  return predictions.map((p) =>
+  return rested.map((p) =>
     ids.has(p.id)
       ? {
           ...p,

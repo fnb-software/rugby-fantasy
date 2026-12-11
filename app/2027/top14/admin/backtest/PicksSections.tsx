@@ -23,13 +23,15 @@ import Explanation from './Explanation';
 import { EXPERIMENTS, predictVariant } from './experiments';
 import { getVenueModel } from '../../team-builder/venueModifier';
 import { withBenchCarries } from './benchCarries';
+import { withBenchSplit } from './benchSplitColumn';
+import type { Lineups } from './shirtNumbers';
 import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
 import { getPlayedBackModel } from './unitStrength';
 import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 
 // an experiment column is `exp:` and the experiment's key
 type Column = {
-  key: keyof PickResult | 'carries' | `exp:${string}`;
+  key: keyof PickResult | 'carries' | 'split' | `exp:${string}`;
   label: string;
 };
 
@@ -52,6 +54,7 @@ const SUPERSUB_COLUMNS: Column[] = [
   { key: 'noBenchPrice', label: 'Without price' },
   { key: 'oneTry', label: 'Bench: 1 try' },
   { key: 'carries', label: 'Bench: carries' },
+  { key: 'split', label: 'Bench split' },
   { key: 'checklist', label: 'Checklist' },
   { key: 'you', label: 'You' },
   { key: 'best', label: 'Best' },
@@ -115,6 +118,7 @@ const ROLES: RoleSection[] = [
       '"Without price" is "Builder" without the pull toward the bench price: compare the two, from round 12.',
       '"Bench: 1 try" counts up to one try a match for the bench, as the starters do and the builder did before.',
       '"Bench: carries" is "Builder" plus a point for each standard deviation of carries per 80 minutes above the round\'s other bench players (and minus below). It was found among 25 stats on matches up to round 11, so judge it from round 12.',
+      '"Bench split" is "Builder" with half a point added to a forward on a bench of five forwards or fewer, and taken off on a bench of six or more. It comes from rounds 4–11, so judge it from round 12. It rarely changes the pick: "Bench accuracy" below settles sooner.',
       '"Checklist" picks among the players passing the most checks (then back row, then the score of the formula without adjustments), as the shortlist\'s "Checklist" order does. The checklist was drawn up from rounds 2–10, so those rounds flatter it: judge it from round 11.',
       'Bench scores are far less predictable than starters\', so expect big swings between rounds. A big favourite still gives the best odds.',
     ],
@@ -132,6 +136,8 @@ export const PicksSections = ({
   adjusted,
   wetClubs,
   refereeClubs,
+  recentMinutes,
+  lineups,
 }: {
   players: any[];
   rounds: number[];
@@ -144,6 +150,10 @@ export const PicksSections = ({
   // by round, for the "Wet" experiment
   wetClubs: Record<number, string[]>;
   refereeClubs: Record<number, string[]>;
+  // by round and player id, for the "Rest" experiment
+  recentMinutes: Record<number, Record<number, number>>;
+  // for the bench split
+  lineups: Lineups;
   // predictions with modifiers, by round, with the same margins
   adjusted: Record<
     number,
@@ -183,11 +193,12 @@ export const PicksSections = ({
               margins,
               wetClubs: wetClubs[round],
               refereeClubs: refereeClubs[round],
+              recentMinutes: recentMinutes[round],
             }),
           },
         ];
       }),
-    [players, rounds, fixtures, byRound, myTeams, adjusted, wetClubs, refereeClubs],
+    [players, rounds, fixtures, byRound, myTeams, adjusted, wetClubs, refereeClubs, recentMinutes],
   );
 
   // rounds where the app's weights do not reproduce the game's total
@@ -238,6 +249,13 @@ export const PicksSections = ({
       if (columns.some(({ key }) => key === 'carries')) {
         result.carries = getTopPick(
           withBenchCarries(predictions.all, players, round),
+          role,
+          fromSquad ? mine!.teamIds : undefined,
+        );
+      }
+      if (columns.some(({ key }) => key === 'split')) {
+        result.split = getTopPick(
+          withBenchSplit(predictions.all, players, lineups, round),
           role,
           fromSquad ? mine!.teamIds : undefined,
         );
@@ -386,6 +404,7 @@ const predictExperiments = ({
   margins,
   wetClubs,
   refereeClubs,
+  recentMinutes,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
@@ -393,6 +412,7 @@ const predictExperiments = ({
   margins: Margins;
   wetClubs?: string[];
   refereeClubs?: string[];
+  recentMinutes?: Record<number, number>;
 }): Record<string, Prediction[]> => {
   const venueModel = getVenueModel(players, fixtures, round);
   const lineupModel = getPlayedLineupModel(players, fixtures, round);
@@ -411,6 +431,7 @@ const predictExperiments = ({
         variant,
         wetClubs,
         refereeClubs,
+        recentMinutes,
       }),
     ]),
   );

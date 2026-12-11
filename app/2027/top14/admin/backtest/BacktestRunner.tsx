@@ -81,6 +81,7 @@ const BacktestRunner = ({
   priceMargins = {},
   wetClubs = {},
   refereeClubs = {},
+  recentMinutes = {},
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
@@ -99,6 +100,8 @@ const BacktestRunner = ({
   priceMargins?: Record<string, Margins>;
   wetClubs?: Record<number, string[]>;
   refereeClubs?: Record<number, string[]>;
+  // by round and player id
+  recentMinutes?: Record<number, Record<number, number>>;
 }) => {
   const [minAppearances, setMinAppearances] = useState(0);
   const [scores, setScores] = useState<TeamScores[]>([]);
@@ -417,6 +420,8 @@ const BacktestRunner = ({
         leagueTeams={leagueTeams}
         wetClubs={wetClubs}
         refereeClubs={refereeClubs}
+        recentMinutes={recentMinutes}
+        lineups={lineups}
         adjusted={Object.fromEntries(
           tested.map((t) => [
             t.round,
@@ -433,6 +438,7 @@ const BacktestRunner = ({
         players={players}
         fixtures={fixtures}
         margins={clubMargins}
+        lineups={lineups}
       />
 
       <section className="flex flex-col gap-2 items-start">
@@ -573,6 +579,7 @@ const BacktestRunner = ({
         shirtStarts={shirtStarts}
         wetClubs={wetClubs}
         refereeClubs={refereeClubs}
+        recentMinutes={recentMinutes}
         proven={Object.fromEntries(
           tested.map((t) => [t.round, { current: t.current }]),
         )}

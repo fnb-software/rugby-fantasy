@@ -108,6 +108,7 @@ const ExperimentRunner = ({
   proven,
   wetClubs,
   refereeClubs,
+  recentMinutes,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
@@ -125,10 +126,13 @@ const ExperimentRunner = ({
   wetClubs: Record<number, string[]>;
   // clubs under a high-scoring referee, where referees are saved
   refereeClubs: Record<number, string[]>;
+  recentMinutes: Record<number, Record<number, number>>;
 }) => {
   const [fromRound, setFromRound] = useState(4);
   const [results, setResults] = useState<Result[]>([]);
   const [running, setRunning] = useState(false);
+  // the solve under way: a row only appears once its whole round is done
+  const [progress, setProgress] = useState('');
   const [accuracy, setAccuracy] = useState<Record<number, Record<string, Pair[]>>>();
   const [measuring, setMeasuring] = useState(false);
   const [chosen, setChosen] = useState<string[]>(ALL_KEYS);
@@ -159,8 +163,13 @@ const ExperimentRunner = ({
         const lineupModel = getPlayedLineupModel(players, fixtures, round);
         const backModel = getPlayedBackModel(players, fixtures, round);
         const everyone = predictRound({ players, matches, round, margins: {} });
+        const steps = variants.length + 1;
+        const show = (step: number, label: string) =>
+          setProgress(`Round ${round}: ${label} (solve ${step} of ${steps})`);
+        show(1, 'Best possible');
         result.best = await solveAndScore(withHindsight(everyone), everyone);
-        for (const variant of variants) {
+        for (const [i, variant] of variants.entries()) {
+          show(i + 2, variant.label);
           const predictions = predictVariant({
             players,
             matches,
@@ -172,6 +181,7 @@ const ExperimentRunner = ({
             variant,
             wetClubs: wetClubs[round],
             refereeClubs: refereeClubs[round],
+            recentMinutes: recentMinutes[round],
           });
           result.scores[variant.key] = await solveAndScore(
             predictions,
@@ -185,6 +195,7 @@ const ExperimentRunner = ({
       setResults((previous) => [...previous, result]);
     }
     setRunning(false);
+    setProgress('');
   };
 
   // No solving: how far each variant's predictions are from the real points
@@ -213,6 +224,7 @@ const ExperimentRunner = ({
             variant,
             wetClubs: wetClubs[round],
             refereeClubs: refereeClubs[round],
+            recentMinutes: recentMinutes[round],
           }),
         ]),
       );
@@ -274,6 +286,7 @@ const ExperimentRunner = ({
           `"Line-up price" and "No home or margin" are the other two choices of the team builder's match modifier; "Team builder" has home and margin. "Line-up price" corrects each earlier start for what the two line-ups of that match were worth, and adds back the coming match's, for starters only; who played stands in for the teamsheets. It was chosen on matches up to round 11, so judge it from round 12.`,
           '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
           '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
+          '"Rest" takes a point from a starter for each 80 minutes above 120 played in the 28 days before the match, in all competitions, and gives it for fewer (Europe and internationals once "Import matches" has run on the admin page). It was drawn from matches up to round 11, so judge it from round 12.',
           'Neither the supersub nor the captain\'s bonus is counted anywhere in this table, the leaders\' and the league\'s scores included (the captain scores once): both are mostly luck and hid the rest. Captain picks have their own table.',
           '"Best possible" is the team the solver picks knowing the results, then scored the same way.',
           '"Gain" is the average points per round against the reference, and "Rounds won" how many rounds beat it. A gain that comes from one round, or flips sign, is luck.',
@@ -331,6 +344,7 @@ const ExperimentRunner = ({
       <p className="max-w-2xl text-gray-600">
         Each round needs {variants.length + 1} solves; the accuracy check below solves nothing.
       </p>
+      {progress && <p className="text-gray-600">{progress}</p>}
       <button
         onClick={run}
         disabled={running || rounds.length === 0}

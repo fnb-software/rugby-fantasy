@@ -15,6 +15,8 @@ import { getSavedWeather } from '@/app/lib/weatherStore';
 import { getWetClubs } from '../../matchHints';
 import { getSavedReferees } from '@/app/lib/refereeStore';
 import { getHighScoringClubs } from '../../referees';
+import { getSavedOutside } from '@/app/lib/outsideStore';
+import { getRecentMinutes } from '../../outside';
 
 const BacktestPage = async () => {
   const session = await auth();
@@ -68,6 +70,14 @@ const BacktestPage = async () => {
     ),
   );
 
+  const outside = await getSavedOutside();
+  const recentMinutes = Object.fromEntries(
+    Array.from({ length: currentRound }, (_, i) => [
+      i + 1,
+      getRecentMinutes({ players, fixtures, round: i + 1, outside }),
+    ]),
+  );
+
   return (
     <BacktestRunner
       players={players}
@@ -83,6 +93,7 @@ const BacktestPage = async () => {
       priceMargins={getPlayedPriceMargins(players, fixtures)}
       wetClubs={wetClubs}
       refereeClubs={refereeClubs}
+      recentMinutes={recentMinutes}
     />
   );
 };

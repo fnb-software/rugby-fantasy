@@ -10,6 +10,8 @@ import BudgetSolverLink from './BudgetSolverLink';
 import BookmakerOddsEditor from './BookmakerOddsEditor';
 import WeatherSaver from './WeatherSaver';
 import RefereeSaver from './RefereeSaver';
+import OutsideImporter from './OutsideImporter';
+import { getSavedOutside } from '@/app/lib/outsideStore';
 import TryScorerOddsEditor from './TryScorerOddsEditor';
 import { getMatchTryOdds } from '@/app/lib/tryOddsStore';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
@@ -66,6 +68,7 @@ const AdminPage = async () => {
       <BudgetSolverLink />
       <WeatherSaver currentRound={currentRound} />
       <RefereeSaver currentRound={currentRound} />
+      <OutsideImporter importedAt={(await getSavedOutside()).importedAt} />
       <BookmakerOddsEditor
         currentRound={currentRound}
         initial={await getRoundOdds(currentRound)}

@@ -57,6 +57,7 @@ import {
 } from './minutesOverride';
 import { getShirtModifier, type ShirtModel } from './shirtModifier';
 import { getVenueModifier, type VenueModel } from './venueModifier';
+import { getRestModifier } from './restModifier';
 import {
   getLineupAdjustment,
   getLineupModifier,
@@ -142,6 +143,7 @@ const TeamBuilder = ({
   weather,
   pitches,
   referees,
+  recentMinutes,
 }: {
   // the whole snapshot: may hold the current round and later ones
   players: any[];
@@ -163,6 +165,8 @@ const TeamBuilder = ({
   // by home club; for display only
   pitches: Record<string, Pitch>;
   referees: Record<string, string>;
+  // by player id: minutes in the four weeks before the shown round, all competitions
+  recentMinutes: Record<number, number>;
 }) => {
   const players = snapshot;
   const allClubs = useMemo(() => CLUBS, [players]);
@@ -277,6 +281,7 @@ const TeamBuilder = ({
   const [useBenchStarts, setUseBenchStarts] = useState(true);
   // on: it predicted bench players better in both seasons
   const [useBenchPrice, setUseBenchPrice] = useState(true);
+  const [useRest, setUseRest] = useState(false);
   // off: better player predictions in the backtest, but no better teams
   const [useCardRelief, setUseCardRelief] = useState(false);
   const maxTries = useTryCap ? MAX_TRIES : undefined;
@@ -637,10 +642,17 @@ const TeamBuilder = ({
         projection.starterPlayerAverage + expectedStarterTeamPoints,
       expectedSubPoints: projection.subPlayerAverage + expectedSubTeamPoints,
     };
+    // minutes in the last four weeks, in every competition
+    const restMinutes = recentMinutes[p.id];
+    const restModifier =
+      useRest && isTeamsheetStarter && !maxRound && restMinutes !== undefined
+        ? getRestModifier(restMinutes)
+        : 0;
     const starterPoints =
       expected.expectedStarterPoints +
       shirtModifier +
       venueModifier +
+      restModifier +
       (thinRole === 'starter' ? thinModifier : 0);
     const subPoints =
       expected.expectedSubPoints +
@@ -689,6 +701,7 @@ const TeamBuilder = ({
       shirtModifier,
       shirtHint,
       venueModifier,
+      restModifier,
       fromLineups: !!lineup,
       thinModifier,
       // which of the two mixes the modifier is
@@ -1070,6 +1083,12 @@ const TeamBuilder = ({
             useBenchPrice,
             setUseBenchPrice,
             'Mixes a bench player’s average, starts included, with what the price implies for a bench player of that position, counted as 5 matches. Replaces the thin-record mix for bench players with a price',
+          )}
+          {toggle(
+            'Rest (minutes in the last 28 days)',
+            useRest,
+            setUseRest,
+            'Takes a point from a starter for each 80 minutes above 120 played in the four weeks before the match, in the Top 14, Europe and internationals (run “Import matches” on the admin page for the last two), and gives it for fewer: players with a heavy load scored a little less than projected',
           )}
           {toggle(
             'Forgive the first card',

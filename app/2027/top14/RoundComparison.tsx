@@ -20,6 +20,8 @@ export type Comparison = {
   // your real team and the best of the top 3 leaders, by round
   myTeams: MyTeams;
   leaderTeams: MyTeams;
+  // by round, then player id: minutes in the four weeks before
+  recentMinutes: Record<string, Record<number, number>>;
 };
 
 type Solved = { label: string; team?: MyTeam; error?: string };
@@ -37,7 +39,8 @@ const RoundComparison = ({
   bestIds: number[];
   comparison: Comparison;
 }) => {
-  const { players, fixtures, bookMargins, myTeams, leaderTeams } = comparison;
+  const { players, fixtures, bookMargins, myTeams, leaderTeams, recentMinutes } =
+    comparison;
   const [solved, setSolved] = useState<Solved[]>([]);
   const [options, setOptions] = useState<BuilderOptions>(DEFAULT_OPTIONS);
   const [solving, setSolving] = useState(false);
@@ -55,6 +58,7 @@ const RoundComparison = ({
         bookMargins: bookMargins[String(round)],
         round,
         options,
+        recentMinutes: recentMinutes[String(round)],
       });
       if (!predictions) throw new Error('No margins');
       const { teamIds, captainId } = await solveTeam(predictions);
