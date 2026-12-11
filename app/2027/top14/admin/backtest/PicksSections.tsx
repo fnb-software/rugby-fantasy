@@ -13,6 +13,7 @@ import {
   getBestChosenPick,
   getBenchChecks,
   getChosenPick,
+  getSupersubRank,
   getTopPick,
   type Pick,
   type PickResult,
@@ -117,6 +118,7 @@ const ROLES: RoleSection[] = [
       'Each cell is who that method would have picked from every bench player that round, and the points it brought, multiplier included.',
       'It chooses from everyone because your squad usually holds only one player who comes off the bench, leaving nothing to compare.',
       'So compare the methods with each other. "You" is your real pick, from a much smaller choice: not like for like.',
+      'Under each pick\'s points is where he finished among that round\'s bench players who came on, by points: #1 is the best supersub of the round, and #10 or better is a good result. Real picks that did not come off the bench have no place.',
       '"Builder" is what the team builder does for bench players: half a try a match at most, the thin-record mix, their starts scaled by position and the average pulled toward the bench price, with no home adjustment. The supersub shortlist orders by it, as "Current".',
       '"Without price" is "Builder" without the pull toward the bench price: compare the two, from round 12.',
       '"Bench: 1 try" counts up to one try a match for the bench, as the starters do and the builder did before.',
@@ -306,7 +308,17 @@ export const PicksSections = ({
           role,
         );
       }
-      return [{ round, result }];
+      // where each supersub finished among the round's bench players
+      const ranks: Record<string, { rank: number; of: number } | null> =
+        role === 'supersub'
+          ? Object.fromEntries(
+              Object.entries(result).map(([key, pick]) => [
+                key,
+                pick ? getSupersubRank(predictions.current, pick.id) : null,
+              ]),
+            )
+          : {};
+      return [{ round, result, ranks }];
     });
     // the builder stands out; the real people and the best are set apart
     const columnClass = (key: string) =>
@@ -361,7 +373,7 @@ export const PicksSections = ({
                 </tr>
               </thead>
               <tbody>
-                {results.map(({ round, result }) => (
+                {results.map(({ round, result, ranks }) => (
                   <tr key={round}>
                     <td className="text-left">{round}</td>
                     {shown.map(({ key }) => {
@@ -375,7 +387,12 @@ export const PicksSections = ({
                               </span>{' '}
                               <span className="block font-medium">
                                 {pick.points.toFixed(0)}
-                              </span>
+                              </span>{' '}
+                              {ranks[key] && (
+                                <span className="block text-xs text-slate-500">
+                                  #{ranks[key]!.rank}/{ranks[key]!.of}
+                                </span>
+                              )}
                             </>
                           ) : (
                             '-'

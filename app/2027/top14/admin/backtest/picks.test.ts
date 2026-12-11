@@ -1,4 +1,4 @@
-import { getChecklistOrder } from './picks';
+import { getChecklistOrder, getSupersubRank } from './picks';
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { comparePicks,
@@ -135,5 +135,32 @@ describe('getChecklistOrder', () => {
         [1, 1],
       ],
     );
+  });
+});
+
+describe('getSupersubRank', () => {
+  const bench = [
+    makePrediction(1, { actual: 30 }),
+    makePrediction(2, { actual: 12 }),
+    makePrediction(3, { actual: 12 }),
+    makePrediction(4, { actual: 50, isTeamsheetStarter: true, isTeamsheetSub: false }),
+  ] as any[];
+
+  it('ranks among the bench players only, best first', () => {
+    assert.deepEqual(getSupersubRank(bench, 1), { rank: 1, of: 3 });
+  });
+
+  it('gives tied players the same place', () => {
+    assert.deepEqual(
+      [getSupersubRank(bench, 2), getSupersubRank(bench, 3)],
+      [
+        { rank: 2, of: 3 },
+        { rank: 2, of: 3 },
+      ],
+    );
+  });
+
+  it('has no place for someone not on the bench', () => {
+    assert.equal(getSupersubRank(bench, 4), null);
   });
 });

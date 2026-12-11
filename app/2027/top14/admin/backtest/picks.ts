@@ -166,6 +166,21 @@ export const getPickPoints = (p: Prediction, role: PickRole): number =>
     ? 2 * p.actual
     : (p.isTeamsheetSub ? 3 : 0.5) * p.actual;
 
+// Where a supersub finished among that round's bench players, by points: 1 is
+// the best. Null for someone who was not on the bench.
+export const getSupersubRank = (
+  predictions: Prediction[],
+  id: number,
+): { rank: number; of: number } | null => {
+  const bench = predictions.filter((p) => p.isTeamsheetSub);
+  const player = bench.find((p) => p.id === id);
+  if (!player) return null;
+  return {
+    rank: 1 + bench.filter((p) => p.actual > player.actual).length,
+    of: bench.length,
+  };
+};
+
 // What a real choice was worth: a pick who did not play scored nothing
 export const getChosenPick = (
   predictions: Prediction[],
