@@ -43,8 +43,10 @@ const AdminPage = async () => {
   const savedTeamsheets = admin.teamsheets[String(currentRound)] ?? {};
   const tryOddsMatches = await Promise.all(
     (roundInfo?.journee.matchs ?? []).map(async (m) => ({
-      label: `${m.clubdom} - ${m.clubext}`,
-      saved: (await getMatchTryOdds(currentRound, m.clubdom))?.players.length,
+      clubdom: m.clubdom,
+      clubext: m.clubext,
+      date_match: m.date_match,
+      saved: (await getMatchTryOdds(currentRound, m.clubdom))?.players,
     })),
   );
   return (
@@ -76,12 +78,18 @@ const AdminPage = async () => {
       <TryScorerOddsEditor
         currentRound={currentRound}
         matches={tryOddsMatches}
+        players={players}
       />
       <TeamsheetsEditor
         round={currentRound}
         clubs={clubs}
         players={players}
         initial={savedTeamsheets}
+        tryOdds={Object.fromEntries(
+          tryOddsMatches.flatMap((m) =>
+            [m.clubdom, m.clubext].map((club) => [club, m.saved ?? []]),
+          ),
+        )}
       />
     </div>
   );

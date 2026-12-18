@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import { matchesName } from "../statsUtil";
 import { isRugbyramaUrl, parseProbableLineups } from "./probableLineups";
+import { getPlayerTryOdds, type TryScorer } from "./tryScorerOdds";
 import { getKnownForward } from "../team-builder/benchSplit";
 import {
   entryForward,
@@ -11,6 +12,9 @@ import {
   type Teamsheet,
   type TeamsheetEntry,
 } from "../teamsheets";
+
+// try scorer odds under this are highlighted
+const SHORT_TRY_ODDS = 3;
 
 type EditableEntry = {
   name: string;
@@ -53,6 +57,7 @@ const TeamsheetsEditor = ({
   clubs,
   players,
   initial,
+  tryOdds,
 }: {
   round: number;
   clubs: string[];
@@ -63,6 +68,8 @@ const TeamsheetsEditor = ({
     position: string;
   }[];
   initial: Record<string, Teamsheet>;
+  // saved try scorer odds of each club's match
+  tryOdds: Record<string, TryScorer[]>;
 }) => {
   const [data, setData] = useState<Editable>(() =>
     initialFrom(initial, clubs),
@@ -497,6 +504,13 @@ const TeamsheetsEditor = ({
             data={data[club] ?? { starters: [], subs: [] }}
             isMatched={(name) => isMatched(club, name)}
             getKind={(name) => getKind(club, name)}
+            getTryOdds={(name) =>
+              getPlayerTryOdds(
+                name,
+                playersByClub.get(club) ?? [],
+                tryOdds[club] ?? [],
+              )
+            }
             onChange={(section, index, patch) =>
               updateEntry(club, section, index, patch)
             }
@@ -530,6 +544,7 @@ const ClubCard = ({
   data,
   isMatched,
   getKind,
+  getTryOdds,
   onChange,
   onAdd,
   onRemove,
@@ -538,6 +553,7 @@ const ClubCard = ({
   data: ClubTeamsheet;
   isMatched: (name: string) => boolean;
   getKind: (name: string) => boolean | undefined;
+  getTryOdds: (name: string) => number | undefined;
   onChange: (
     section: "starters" | "subs",
     index: number,
@@ -552,6 +568,7 @@ const ClubCard = ({
       label="Starters"
       entries={data.starters}
       isMatched={isMatched}
+      getTryOdds={getTryOdds}
       onChange={(i, p) => onChange("starters", i, p)}
       onAdd={() => onAdd("starters")}
       onRemove={(i) => onRemove("starters", i)}
@@ -561,6 +578,7 @@ const ClubCard = ({
       entries={data.subs}
       isMatched={isMatched}
       getKind={getKind}
+      getTryOdds={getTryOdds}
       onChange={(i, p) => onChange("subs", i, p)}
       onAdd={() => onAdd("subs")}
       onRemove={(i) => onRemove("subs", i)}
@@ -573,6 +591,7 @@ const Section = ({
   entries,
   isMatched,
   getKind,
+  getTryOdds,
   onChange,
   onAdd,
   onRemove,
@@ -582,6 +601,7 @@ const Section = ({
   isMatched: (name: string) => boolean;
   // bench only: forward (true) or back of a known player
   getKind?: (name: string) => boolean | undefined;
+  getTryOdds: (name: string) => number | undefined;
   onChange: (index: number, patch: Partial<EditableEntry>) => void;
   onAdd: () => void;
   onRemove: (index: number) => void;
@@ -593,6 +613,7 @@ const Section = ({
     {entries.map((e, i) => {
       const matched = isMatched(e.name);
       const empty = !e.name.trim();
+      const odds = getTryOdds(e.name);
       return (
         <div key={i} className="flex items-center gap-1">
           <span className="w-6 text-right text-xs text-slate-500">
@@ -617,6 +638,16 @@ const Section = ({
                 : "border-red-400 bg-red-50"
             }`}
           />
+          <span
+            className={`w-10 rounded px-0.5 text-right text-xs tabular-nums ${
+              odds !== undefined && odds < SHORT_TRY_ODDS
+                ? "bg-amber-200 font-semibold text-amber-900"
+                : "text-slate-500"
+            }`}
+            title={odds === undefined ? undefined : "Try scorer odds"}
+          >
+            {odds?.toFixed(2)}
+          </span>
           <label
             className="text-xs flex items-center gap-1 select-none"
             title="Uncertain (probable / 'ou X')"

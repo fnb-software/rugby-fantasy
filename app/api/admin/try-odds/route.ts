@@ -7,20 +7,21 @@ import { getFixtures } from '@/app/lib/resultsStore';
 import { saveMatchTryOdds } from '@/app/lib/tryOddsStore';
 import {
   findMatch,
-  parseTryScorers,
+  readTryScorers,
 } from '@/app/2027/top14/admin/tryScorerOdds';
 
-// `{ text }`: one match's try scorer list of the current round, as copied from
-// the bookmaker's page. Saved for the match its names belong to.
+// `{ players: [{ name, odds }] }`: one match's try scorer list of the current
+// round, as read and corrected on the admin page. Saved for the match its names
+// belong to.
 export async function POST(request: Request) {
   const denied = await requireAdmin();
   if (denied) return denied;
 
-  const { text } = await request.json().catch(() => ({}));
-  if (typeof text !== 'string' || text.length > 20_000) {
-    return NextResponse.json({ error: 'invalid_text' }, { status: 400 });
+  const body = await request.json().catch(() => null);
+  const scorers = readTryScorers(body?.players);
+  if (!scorers) {
+    return NextResponse.json({ error: 'invalid_players' }, { status: 400 });
   }
-  const scorers = parseTryScorers(text);
   const { currentRound } = await getAdminData();
   const matches = (await getFixtures())[currentRound] ?? [];
   const session = await auth();
@@ -49,6 +50,5 @@ export async function POST(request: Request) {
   return NextResponse.json({
     match: `${clubdom} - ${clubext}`,
     saved: scorers.length,
-    unknown: found.unknown,
   });
 }
