@@ -63,7 +63,7 @@ export const getShirtModifier = ({
   number: number | undefined;
   // expected minutes on the pitch
   minutes: number;
-}): { delta: number; usualNumber: number } | null => {
+}): { delta: number; usualNumber: number; otherNumbers: number[] } | null => {
   const worn = Object.entries(model.history[playerId] ?? {});
   if (!number || number > LAST_STARTER_NUMBER || !worn.length) return null;
   const effect = model.effects[`${position}:${number}`];
@@ -74,9 +74,28 @@ export const getShirtModifier = ({
     (sum, [n, m]) => sum + ((model.effects[`${position}:${n}`] ?? 0) * m) / total,
     0,
   );
-  const usualNumber = Number(worn.sort((a, b) => b[1] - a[1])[0]![0]);
-  return { delta: ((effect - usualEffect) * minutes) / 80, usualNumber };
+  // on a tie, today's number is the usual one
+  const [first] = worn.sort(
+    (a, b) =>
+      b[1] - a[1] || Number(Number(b[0]) === number) - Number(Number(a[0]) === number),
+  );
+  return {
+    delta: ((effect - usualEffect) * minutes) / 80,
+    usualNumber: Number(first![0]),
+    otherNumbers: worn.map(([n]) => Number(n)).filter((n) => n !== number),
+  };
 };
+
+// Why there is a figure at all: a player wearing their usual number still gets
+// one when part of their record was made under other numbers
+export const describeShirtHistory = (
+  number: number | undefined,
+  usualNumber: number | undefined,
+  otherNumbers: number[] = [],
+): string =>
+  number === usualNumber
+    ? `also started at ${otherNumbers.map((n) => `#${n}`).join(', ')}`
+    : `usually #${usualNumber}`;
 
 // --- helpers ---
 

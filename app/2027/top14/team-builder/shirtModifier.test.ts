@@ -1,6 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { getShirtModel, getShirtModifier } from "./shirtModifier";
+import {
+  describeShirtHistory,
+  getShirtModel,
+  getShirtModifier,
+} from "./shirtModifier";
 
 const start = (playerId: number, number: number, points: number) => ({
   playerId,
@@ -56,5 +60,15 @@ describe("getShirtModifier", () => {
       ],
       [null, null, null],
     );
+  });
+});
+
+describe("describeShirtHistory", () => {
+  it("names the usual number when today's differs", () => {
+    assert.equal(describeShirtHistory(5, 4, [4]), "usually #4");
+  });
+
+  it("names the other numbers when today's is the usual one", () => {
+    assert.equal(describeShirtHistory(10, 10, [15]), "also started at #15");
   });
 });

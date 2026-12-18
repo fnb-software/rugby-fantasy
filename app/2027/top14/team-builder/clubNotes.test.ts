@@ -70,8 +70,27 @@ describe('getClubNotes: missing usual starters', () => {
   it('lists the usual starter absent from the XV with who plays instead', () => {
     const { missing } = getClubNotes([main, stand], 'Pau', true);
     assert.equal(missing.length, 1);
-    assert.equal(missing[0].name, 'M. Main');
+    assert.equal(missing[0].out[0].name, 'M. Main');
     assert.equal(missing[0].instead[0].name, 'S. Stand');
+  });
+
+  it('lists a second regular at a position when the most used one plays', () => {
+    const plays = { ...main, isTeamsheetStarter: true };
+    const second = { ...main, id: 4, nom: 'T. Two', isTeamsheetSub: true };
+    const { missing } = getClubNotes([plays, second], 'Pau', true);
+    assert.deepEqual(
+      missing[0].out.map((o) => [o.name, o.onBench]),
+      [['T. Two', true]],
+    );
+  });
+
+  it('does not give a regular starter as a replacement', () => {
+    const other = { ...main, id: 4, isTeamsheetStarter: true };
+    const { missing } = getClubNotes([main, other, stand], 'Pau', true);
+    assert.deepEqual(
+      missing[0].instead.map((i) => i.name),
+      ['S. Stand'],
+    );
   });
 
   it('lists nothing when the usual starter plays', () => {

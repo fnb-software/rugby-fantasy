@@ -1,6 +1,8 @@
 import { useState } from "react";
 import BenchSplitBadge from "./BenchSplitBadge";
 import MarginBadge from "./MarginBadge";
+import { SHOWN_REST_MALUS } from "./team-builder/restModifier";
+import { describeShirtHistory } from "./team-builder/shirtModifier";
 import ActualResult from "./team-builder/ActualResult";
 import { getActualTotal } from "./team-builder/actualTotal";
 import MinutesInput from "./team-builder/MinutesInput";
@@ -386,7 +388,8 @@ const Player = ({
           className="ml-1 text-xs text-green-700"
           title={player.shirtModifier ? "Included in the score" : "Not included in the score"}
         >
-          #{player.shirtNumber}, usually #{player.usualShirtNumber}:{" "}
+          #{player.shirtNumber},{" "}
+          {describeShirtHistory(player.shirtNumber, player.usualShirtNumber, player.otherShirtNumbers)}:{" "}
           {player.shirtHint > 0 ? "+" : ""}
           {player.shirtHint.toFixed(1)}
           {!player.shirtModifier && " (hint)"}
@@ -402,6 +405,15 @@ const Player = ({
           :{" "}
           {player.venueModifier > 0 ? "+" : ""}
           {player.venueModifier.toFixed(1)}
+        </span>
+      )}
+      {player?.restHint <= SHOWN_REST_MALUS && (
+        <span
+          className="ml-1 text-xs text-purple-700"
+          title={`${player.restMinutes} minutes in the last 28 days. ${player.restModifier ? "Included in the score" : "Not included in the score"}`}
+        >
+          rest: {player.restHint.toFixed(1)}
+          {!player.restModifier && " (hint)"}
         </span>
       )}
       {!!player?.wetModifier && (

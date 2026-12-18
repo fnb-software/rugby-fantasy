@@ -4,6 +4,8 @@
 // and the backtest's experiment "Rest".
 export const REST_POINTS = 1; // per match's worth of minutes above the usual
 const MATCH_MINUTES = 80;
+// the smallest loss worth showing beside a player
+export const SHOWN_REST_MALUS = -0.5;
 // about what a starter plays in four weeks, so the average score hardly moves
 export const USUAL_MINUTES = 120;
 

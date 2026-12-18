@@ -649,10 +649,12 @@ const TeamBuilder = ({
     };
     // minutes in the last four weeks, in every competition
     const restMinutes = recentMinutes[p.id];
-    const restModifier =
-      useRest && isTeamsheetStarter && !maxRound && restMinutes !== undefined
+    // worked out even when not applied, to show as a hint
+    const restHint =
+      isTeamsheetStarter && !maxRound && restMinutes !== undefined
         ? getRestModifier(restMinutes)
         : 0;
+    const restModifier = useRest ? restHint : 0;
     // everyone at the clubs of a wet match, as the backtest's column "Wet"
     const wetModifier =
       useWet && !maxRound && isWet(weather[match.clubdom]) ? WET_POINTS : 0;
@@ -712,6 +714,8 @@ const TeamBuilder = ({
       shirtHint,
       venueModifier,
       restModifier,
+      restHint,
+      restMinutes,
       wetModifier,
       fromLineups: !!lineup,
       thinModifier,
@@ -722,6 +726,7 @@ const TeamBuilder = ({
       startsModifier,
       isMatchHome,
       usualShirtNumber: shirt?.usualNumber,
+      otherShirtNumbers: shirt?.otherNumbers,
       // only official lineups come with numbers
       isProbableSheet: !!entry && !shirtNumber,
       isTeamsheetUncertain,
@@ -1280,14 +1285,6 @@ const TeamBuilder = ({
                     backgroundColor: 'yellow',
                   },
                   {
-                    label: 'Starter team points',
-                    data: sortedStarterPoints.map((p) =>
-                      Math.round(p.starterAverage - p.starterPlayerAverage),
-                    ),
-                    borderWidth: 1,
-                    backgroundColor: 'purple',
-                  },
-                  {
                     label: 'Shirt number modifier',
                     data: sortedStarterPoints.map(
                       (p) => p.shirtModifier * p.starterFactor,
@@ -1310,6 +1307,14 @@ const TeamBuilder = ({
                     ),
                     borderWidth: 1,
                     backgroundColor: 'gray',
+                  },
+                  {
+                    label: 'Rest',
+                    data: sortedStarterPoints.map(
+                      (p) => p.restModifier * p.starterFactor,
+                    ),
+                    borderWidth: 1,
+                    backgroundColor: 'purple',
                   },
                   {
                     label: 'Rain',
@@ -1421,14 +1426,6 @@ const TeamBuilder = ({
                     ),
                     borderWidth: 1,
                     backgroundColor: 'yellow',
-                  },
-                  {
-                    label: 'Sub team points',
-                    data: sortedSubPoints.map((p) =>
-                      Math.round(p.subAverage - p.subPlayerAverage),
-                    ),
-                    borderWidth: 1,
-                    backgroundColor: 'purple',
                   },
                   {
                     label: 'Starts / thin record modifier',

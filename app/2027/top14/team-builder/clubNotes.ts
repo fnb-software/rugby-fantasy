@@ -43,12 +43,16 @@ export type ClubNotes = {
     starts: number;
     matches: number;
   } | null;
-  // usual starters (by position) missing from the XV, with who is there instead
+  // every regular starter missing from the XV, by position, with the players of
+  // that position in the XV who are not regulars
   missing: {
     position: string;
-    name: string;
-    starts: number;
-    average: number;
+    out: {
+      name: string;
+      starts: number;
+      average: number;
+      onBench: boolean;
+    }[];
     instead: { name: string; starts: number; average: number }[];
   }[];
 };
@@ -126,16 +130,18 @@ export const getClubNotes = (
       const usualStarters = atPosition
         .filter((p) => starts(p).length >= regularStarts)
         .sort((a, b) => starts(b).length - starts(a).length);
-      // the most used player of the position, when he is not in the XV
-      const main = usualStarters[0];
-      if (!main || main.isTeamsheetStarter) continue;
+      const out = usualStarters.filter((p) => !p.isTeamsheetStarter);
+      if (!out.length) continue;
       missing.push({
         position,
-        name: main.nom,
-        starts: starts(main).length,
-        average: average(main),
+        out: out.map((p) => ({
+          name: p.nom,
+          starts: starts(p).length,
+          average: average(p),
+          onBench: p.isTeamsheetSub,
+        })),
         instead: atPosition
-          .filter((p) => p.isTeamsheetStarter)
+          .filter((p) => p.isTeamsheetStarter && starts(p).length < regularStarts)
           .map((p) => ({
             name: p.nom,
             starts: starts(p).length,

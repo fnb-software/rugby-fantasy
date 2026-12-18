@@ -8,6 +8,8 @@ import { POSITION_LABELS } from '../statsUtil';
 import ActualResult from './ActualResult';
 import LatestGames from './LatestGames';
 import MinutesInput from './MinutesInput';
+import { SHOWN_REST_MALUS } from './restModifier';
+import { describeShirtHistory } from './shirtModifier';
 import { describeBreak, type Break } from './backAfterBreak';
 import type { getForm } from './shortlist';
 import type { Role, ShortlistProps, ShortlistRow } from './shortlistRows';
@@ -72,6 +74,7 @@ export const StarterTable = ({
           >
             <PlayerCell player={row.player} found={breaks.get(row.player.id)}>
               <ShirtHint player={row.player} />
+              <RestHint player={row.player} />
             </PlayerCell>
             <td className="px-1 text-center">
               <MarginBadge margin={margins[row.player.club]} />
@@ -280,9 +283,25 @@ const MarkChip = ({ mark }: { mark: SupersubMark | undefined }) =>
 const ShirtHint = ({ player }: { player: any }) =>
   Math.abs(player.shirtHint) >= 1 ? (
     <div className="text-green-700">
-      usually #{player.usualShirtNumber}: {player.shirtHint > 0 ? '+' : ''}
+      {describeShirtHistory(
+        player.shirtNumber,
+        player.usualShirtNumber,
+        player.otherShirtNumbers,
+      )}
+      : {player.shirtHint > 0 ? '+' : ''}
       {player.shirtHint.toFixed(1)}
       {!player.shirtModifier && ' (hint)'}
+    </div>
+  ) : null;
+
+const RestHint = ({ player }: { player: any }) =>
+  player.restHint <= SHOWN_REST_MALUS ? (
+    <div
+      className="text-purple-700"
+      title={`${player.restMinutes} minutes in the last 28 days`}
+    >
+      rest: {player.restHint.toFixed(1)}
+      {!player.restModifier && ' (hint)'}
     </div>
   ) : null;
 

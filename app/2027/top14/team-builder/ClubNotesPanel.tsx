@@ -50,8 +50,15 @@ const ClubNotesPanel = ({ notes }: { notes: ClubNotes[] }) => (
           </div>
           {n.missing.map((m) => (
             <div key={m.position} className="text-amber-800">
-              {POSITION_LABELS[m.position] ?? m.position}: {m.name} (
-              {m.starts} starts, {m.average.toFixed(1)} avg) not in the XV
+              {POSITION_LABELS[m.position] ?? m.position}:{' '}
+              {m.out
+                .map(
+                  (o) =>
+                    `${o.name} (${o.starts} starts, ${o.average.toFixed(1)} avg, ${
+                      o.onBench ? 'on the bench' : 'not in the squad'
+                    })`,
+                )
+                .join(', ')}
               {m.instead.length > 0 &&
                 `; in the XV: ${m.instead
                   .map(
