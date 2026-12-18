@@ -64,6 +64,20 @@ describe('parseProbableLineups', () => {
     assert.deepEqual(parseProbableLineups(source, CLUBS), parsed());
   });
 
+  it('takes unnamed headings from the match title, home first', () => {
+    const unnamed = article.replace(/probable (du|de) [^:]+:/g, 'probable :');
+    assert.deepEqual(parseProbableLineups(unnamed, CLUBS), parsed());
+  });
+
+  it('reads the short names of titles', () => {
+    const result = parseProbableLineups(
+      'Paris - UBB\nLe XV de départ probable : 15. Alpha.',
+      ['Stade français', 'Bordeaux-Bègles'],
+    );
+    assert.deepEqual(Object.keys(result.teamsheets), ['Stade français']);
+    assert.equal(result.round, 'same');
+  });
+
   it('warns when a list is short, and names the clubs not found', () => {
     const result = parseProbableLineups(
       'Le XV de départ probable de La Rochelle : 15. Alpha, 14. Bravo.',

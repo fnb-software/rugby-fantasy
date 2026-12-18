@@ -2,6 +2,10 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
+// Lists the coming matches; each match page has its try scorer list
+const UNIBET_TOP14 =
+  'https://www.unibet.fr/paris-rugby/france/top-14/3365210/top-14-2026-27';
+
 // Paste box for a bookmaker's try scorer list, one match at a time
 const TryScorerOddsEditor = ({
   currentRound,
@@ -53,6 +57,14 @@ const TryScorerOddsEditor = ({
         Paste one match&apos;s anytime try scorer list, before it starts. Saved
         for later comparison only: no score uses it.
       </span>
+      <a
+        href={UNIBET_TOP14}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="underline text-sm self-start"
+      >
+        Unibet Top 14 matches ↗
+      </a>
       <textarea
         value={text}
         onChange={(e) => setText(e.target.value)}

@@ -1,7 +1,8 @@
 // Reads rugbyrama's weekly "compositions probables" from what the admin pastes:
-// the article's text, or its page source. Each club has a line
-// "Le XV de départ probable de X : 15. A ; 14. B ou C, …" followed by a line
-// "Remplaçants : 16. D, …".
+// the article's text, or its page source. Each match has a title "X - Y", then
+// for each side, home first, a line "Le XV de départ probable : 15. A ; 14. B ou
+// C, …" followed by a line "Remplaçants : 16. D, …". Some articles also name the
+// club: "Le XV de départ probable de X : …".
 
 export type ProbableEntry = { name: string; uncertain: boolean };
 export type ProbableSheet = { starters: ProbableEntry[]; subs: ProbableEntry[] };
@@ -26,15 +27,27 @@ export const parseProbableLineups = (
   const warnings: string[] = [];
   // the club whose substitutes may come next
   let current: string | undefined;
+  // the sides of the latest match title still without a line-up
+  let awaited: string[] = [];
   for (const [i, line] of lines.entries()) {
+    const sides = readTitle(line, clubs);
+    if (sides) {
+      awaited = sides;
+      current = undefined;
+      continue;
+    }
     const [label, ...rest] = line.split(':');
     if (!rest.length) continue;
     // the list is on the same line, or on the next when the copy broke it
     const list = rest.join(':').trim() || (lines[i + 1] ?? '');
     const heading = simplify(label!);
     if (heading.includes('probable')) {
-      current = clubs.find((club) => heading.endsWith(simplify(club)));
+      current =
+        clubs.find((club) => heading.endsWith(simplify(club))) ??
+        // no club named: the sides of the title, in turn
+        (heading.endsWith('probable') ? awaited[0] : undefined);
       if (!current) continue;
+      awaited = awaited.filter((club) => club !== current);
       const starters = parsePlayers(list);
       teamsheets[current] = { starters: starters.entries, subs: [] };
       if (starters.shirts !== 15) {
@@ -85,21 +98,33 @@ export const isRugbyramaUrl = (text: string): boolean => {
 
 // --- helpers ---
 
-// from the titles such as "Pau - Toulon"
+// the names some titles use, both simplified
+const ALIASES: Record<string, string> = {
+  paris: 'stade francais',
+  ubb: 'bordeaux begles',
+};
+
+// the two clubs of a match title such as "Pau - Toulon", home first
+const readTitle = (line: string, clubs: string[]): string[] | undefined => {
+  const sides = line.split(/\s+[-–—]\s+/).flatMap((side) => {
+    const name = simplify(side);
+    return clubs.filter((club) => simplify(club) === (ALIASES[name] ?? name));
+  });
+  return sides.length === 2 ? sides : undefined;
+};
+
+// from the match titles
 const getRound = (
   lines: string[],
   clubs: string[],
 ): 'same' | 'other' | 'unknown' => {
-  const names = clubs.map(simplify);
   const titles = lines.flatMap((line) => {
-    const sides = line.split(/\s+[-–—]\s+/).map(simplify);
-    return sides.length === 2 && sides.every((side) => names.includes(side))
-      ? [sides.join('|')]
-      : [];
+    const sides = readTitle(line, clubs);
+    return sides ? [sides.join('|')] : [];
   });
   if (!titles.length) return 'unknown';
-  const fixtures = names.flatMap((home, i) =>
-    i % 2 ? [] : [`${home}|${names[i + 1]}`],
+  const fixtures = clubs.flatMap((home, i) =>
+    i % 2 ? [] : [`${home}|${clubs[i + 1]}`],
   );
   return titles.every((title) => fixtures.includes(title)) ? 'same' : 'other';
 };

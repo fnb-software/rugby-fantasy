@@ -5,10 +5,13 @@ import PitchTag from "./PitchTag";
 import RefereeTag from "./RefereeTag";
 import type { Pitch } from "./pitch";
 import { getMatchHints } from "./matchHints";
+import { formatTime, groupByDay, sortByKickOff } from "./kickOff";
 
 type Match = {
   clubdom: string;
   clubext: string;
+  date_match?: string;
+  horaire_match?: boolean;
 };
 
 type Props = {
@@ -86,7 +89,7 @@ const clubLink = (club: string) => {
 };
 
 const TeamResultsEditor = ({
-  matches,
+  matches: fixtures,
   teamResultsExpected,
   onChange,
   usualHomeMargin,
@@ -97,6 +100,7 @@ const TeamResultsEditor = ({
   pitches,
   referees,
 }: Props) => {
+  const matches = sortByKickOff(fixtures);
   const unset = getFixturesWithoutMargin(matches, teamResultsExpected);
   const homeMargin =
     usualHomeMargin == null ? null : Math.round(usualHomeMargin);
@@ -176,76 +180,95 @@ const TeamResultsEditor = ({
           </a>
         </p>
       )}
-      {matches.map((match) => {
-        // empty, not 0, so an unset match can be told from a predicted draw
-        const homeResult = teamResultsExpected[match.clubdom] ?? "";
-        const odds = bookmakerOdds?.[match.clubdom];
-        const priceMargin = priceMargins?.[match.clubdom];
-        const actualMargin = actualMargins?.[match.clubdom];
-        return (
-          <div
-            key={match.clubdom}
-            className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm bg-white border border-slate-200 rounded-lg px-3 py-2"
-          >
-            {clubLink(match.clubdom)}
-            <span className="text-slate-400">vs</span>
-            {clubLink(match.clubext)}
-            <MatchWeather weather={weather?.[match.clubdom]} />
-            <PitchTag pitch={pitches?.[match.clubdom]} />
-            <RefereeTag referee={referees?.[match.clubdom]} />
-            <input
-              aria-label={`Margin for ${match.clubdom} against ${match.clubext}`}
-              type="number"
-              value={homeResult}
-              placeholder="?"
-              onChange={(e) =>
-                onChange(setMargin(teamResultsExpected, match, e.target.value))
-              }
-              className="ml-auto w-16 border border-slate-300 rounded px-2 py-1 text-center text-sm"
-            />
-            {(odds ||
-              priceMargin !== undefined ||
-              actualMargin !== undefined) && (
-              // stacked, so a card with long club names stays on one line
-              <span className="w-20 text-xs leading-tight">
-                {actualMargin !== undefined && (
-                  <span
-                    className="block font-bold text-slate-900"
-                    title="The home side's real margin"
-                  >
-                    actual {formatMargin(actualMargin)}
-                  </span>
-                )}
-                {odds && (
-                  <span
-                    className="block text-slate-600"
-                    title="Bookmaker margin for the home side"
-                  >
-                    book {formatMargin(odds.margin)}
-                  </span>
-                )}
-                {priceMargin !== undefined && (
-                  <span
-                    className="block text-slate-400"
-                    title="Home side's margin from the player prices on both teamsheets. A cross-check: it has not improved on the bookmakers."
-                  >
-                    price {formatMargin(Math.round(priceMargin))}
-                  </span>
-                )}
-              </span>
-            )}
-            {getMatchHints(weather?.[match.clubdom]).map((hint) => (
-              <p
-                key={hint.text}
-                className="basis-full text-xs text-amber-700"
-                title={hint.detail}
+      {groupByDay(matches).map((day) => (
+        <section key={day.day} className="col-span-full flex flex-col gap-1">
+          <h3 className="border-b border-slate-200 text-sm font-semibold text-slate-600">
+            {day.day}
+          </h3>
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {day.matches.map((match) => {
+            // empty, not 0, so an unset match can be told from a predicted draw
+            const homeResult = teamResultsExpected[match.clubdom] ?? "";
+            const odds = bookmakerOdds?.[match.clubdom];
+            const priceMargin = priceMargins?.[match.clubdom];
+            const actualMargin = actualMargins?.[match.clubdom];
+            const time = formatTime(match);
+            return (
+              <div
+                key={match.clubdom}
+                className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm bg-white border border-slate-200 rounded-lg px-3 py-2"
               >
-                {hint.text}
-              </p>
-            ))}
+                {time && (
+                  <time
+                    dateTime={match.date_match}
+                    className="text-xs tabular-nums text-slate-500"
+                    title="French time"
+                  >
+                    {time}
+                  </time>
+                )}
+                {clubLink(match.clubdom)}
+                <span className="text-slate-400">vs</span>
+                {clubLink(match.clubext)}
+                <MatchWeather weather={weather?.[match.clubdom]} />
+                <PitchTag pitch={pitches?.[match.clubdom]} />
+                <RefereeTag referee={referees?.[match.clubdom]} />
+                <input
+                  aria-label={`Margin for ${match.clubdom} against ${match.clubext}`}
+                  type="number"
+                  value={homeResult}
+                  placeholder="?"
+                  onChange={(e) =>
+                    onChange(setMargin(teamResultsExpected, match, e.target.value))
+                  }
+                  className="ml-auto w-16 border border-slate-300 rounded px-2 py-1 text-center text-sm"
+                />
+                {(odds ||
+                  priceMargin !== undefined ||
+                  actualMargin !== undefined) && (
+                  // stacked, so a card with long club names stays on one line
+                  <span className="w-20 text-xs leading-tight">
+                    {actualMargin !== undefined && (
+                      <span
+                        className="block font-bold text-slate-900"
+                        title="The home side's real margin"
+                      >
+                        actual {formatMargin(actualMargin)}
+                      </span>
+                    )}
+                    {odds && (
+                      <span
+                        className="block text-slate-600"
+                        title="Bookmaker margin for the home side"
+                      >
+                        book {formatMargin(odds.margin)}
+                      </span>
+                    )}
+                    {priceMargin !== undefined && (
+                      <span
+                        className="block text-slate-400"
+                        title="Home side's margin from the player prices on both teamsheets. A cross-check: it has not improved on the bookmakers."
+                      >
+                        price {formatMargin(Math.round(priceMargin))}
+                      </span>
+                    )}
+                  </span>
+                )}
+                {getMatchHints(weather?.[match.clubdom]).map((hint) => (
+                  <p
+                    key={hint.text}
+                    className="basis-full text-xs text-amber-700"
+                    title={hint.detail}
+                  >
+                    {hint.text}
+                  </p>
+                ))}
+              </div>
+            );
+          })}
           </div>
-        );
-      })}
+        </section>
+      ))}
     </div>
   );
 };

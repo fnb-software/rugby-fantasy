@@ -23,12 +23,9 @@ export async function POST(req: Request) {
     if (body.backfill && new Date().toISOString() < getDeadline(matches)) {
       return NextResponse.json({ odds: saved, missing: [] });
     }
-    const { odds, missing } = await fetchRoundOdds(
-      matches,
-      saved,
-    );
+    const { odds, missing, noOdds } = await fetchRoundOdds(matches, saved);
     if (Object.keys(odds).length) await saveRoundOdds(body.round, odds);
-    return NextResponse.json({ odds, missing });
+    return NextResponse.json({ odds, missing, noOdds });
   } catch (e) {
     const message = e instanceof Error ? e.message : 'fetch_failed';
     console.error('/api/admin/odds failed:', message);

@@ -1,5 +1,6 @@
-// What the weather suggests about a match. In the team builder it is a hint
-// only; the backtest tries it as an adjustment. Evidence in docs/next-steps.md
+// What the weather suggests about a match. A hint on the fixture cards; the
+// team builder's "Rain" checkbox (off by default) and the backtest apply it as
+// an adjustment. Evidence in docs/next-steps.md
 // ("Weather").
 import type { Weather } from './weather';
 

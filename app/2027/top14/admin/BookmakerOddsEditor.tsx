@@ -12,6 +12,7 @@ const BookmakerOddsEditor = ({
   const [result, setResult] = useState<{
     odds: RoundOdds;
     missing: string[];
+    noOdds?: string[];
   }>({ odds: initial, missing: [] });
   // the round being fetched
   const [fetching, setFetching] = useState<number | null>(null);
@@ -68,6 +69,11 @@ const BookmakerOddsEditor = ({
         round takes up to a minute and gives the odds at that round&apos;s first
         kickoff.
       </p>
+      {!!result.noOdds?.length && (
+        <p className="text-sm text-amber-800">
+          No round {currentRound} odds from: {result.noOdds.join(', ')}.
+        </p>
+      )}
       {result.missing.length > 0 && (
         <p className="text-sm text-amber-800">
           No odds for {result.missing.join(', ')}.

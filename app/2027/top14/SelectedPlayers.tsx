@@ -404,6 +404,11 @@ const Player = ({
           {player.venueModifier.toFixed(1)}
         </span>
       )}
+      {!!player?.wetModifier && (
+        <span className="ml-1 text-xs text-sky-700" title="Included in the score">
+          rain: {player.wetModifier.toFixed(1)}
+        </span>
+      )}
       {player &&
         [
           ["start", player.typedStarterMinutes],

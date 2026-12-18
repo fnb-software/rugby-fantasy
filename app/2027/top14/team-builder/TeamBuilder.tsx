@@ -58,6 +58,8 @@ import {
 import { getShirtModifier, type ShirtModel } from './shirtModifier';
 import { getVenueModifier, type VenueModel } from './venueModifier';
 import { getRestModifier } from './restModifier';
+import { isWet, WET_POINTS } from '../matchHints';
+import { sortByKickOff } from '../kickOff';
 import { getBenchRecord } from './benchRecord';
 import {
   getLineupAdjustment,
@@ -283,6 +285,8 @@ const TeamBuilder = ({
   // on: it predicted bench players better in both seasons
   const [useBenchPrice, setUseBenchPrice] = useState(true);
   const [useRest, setUseRest] = useState(false);
+  // off: still to be judged in the backtest, on the rounds from 12 on
+  const [useWet, setUseWet] = useState(false);
   // off: better player predictions in the backtest, but no better teams
   const [useCardRelief, setUseCardRelief] = useState(false);
   const maxTries = useTryCap ? MAX_TRIES : undefined;
@@ -649,15 +653,20 @@ const TeamBuilder = ({
       useRest && isTeamsheetStarter && !maxRound && restMinutes !== undefined
         ? getRestModifier(restMinutes)
         : 0;
+    // everyone at the clubs of a wet match, as the backtest's column "Wet"
+    const wetModifier =
+      useWet && !maxRound && isWet(weather[match.clubdom]) ? WET_POINTS : 0;
     const starterPoints =
       expected.expectedStarterPoints +
       shirtModifier +
       venueModifier +
       restModifier +
+      wetModifier +
       (thinRole === 'starter' ? thinModifier : 0);
     const subPoints =
       expected.expectedSubPoints +
       startsModifier +
+      wetModifier +
       (thinRole === 'sub' ? thinModifier : 0);
     // a past round keeps its own figures
     const typedStarterMinutes = maxRound
@@ -703,6 +712,7 @@ const TeamBuilder = ({
       shirtHint,
       venueModifier,
       restModifier,
+      wetModifier,
       fromLineups: !!lineup,
       thinModifier,
       // which of the two mixes the modifier is
@@ -1093,6 +1103,12 @@ const TeamBuilder = ({
             'Takes a point from a starter for each 80 minutes above 120 played in the four weeks before the match, in the Top 14, Europe and internationals (run “Import matches” on the admin page for the last two), and gives it for fewer: players with a heavy load scored a little less than projected',
           )}
           {toggle(
+            `Rain (${WET_POINTS} in a wet match)`,
+            useWet,
+            setUseWet,
+            'Takes points from every player of a match with 0.5 mm of rain or more (the forecast, for a match to come)',
+          )}
+          {toggle(
             'Forgive the first card',
             useCardRelief,
             setUseCardRelief,
@@ -1295,6 +1311,14 @@ const TeamBuilder = ({
                     borderWidth: 1,
                     backgroundColor: 'gray',
                   },
+                  {
+                    label: 'Rain',
+                    data: sortedStarterPoints.map(
+                      (p) => p.wetModifier * p.starterFactor,
+                    ),
+                    borderWidth: 1,
+                    backgroundColor: 'steelblue',
+                  },
                 ],
           }}
           options={{
@@ -1416,6 +1440,14 @@ const TeamBuilder = ({
                     borderWidth: 1,
                     backgroundColor: 'gray',
                   },
+                  {
+                    label: 'Rain',
+                    data: sortedSubPoints.map(
+                      (p) => p.wetModifier * p.subFactor,
+                    ),
+                    borderWidth: 1,
+                    backgroundColor: 'steelblue',
+                  },
                 ],
           }}
           options={{
@@ -1474,7 +1506,7 @@ const TeamBuilder = ({
       </section>
       {!maxRound && (
         <ClubNotesPanel
-          notes={roundInfo.journee.matchs
+          notes={sortByKickOff(roundInfo.journee.matchs)
             .flatMap((m: any) => [m.clubdom, m.clubext])
             .map((club: string) =>
               getClubNotes(

@@ -63,6 +63,8 @@ const SUPERSUB_COLUMNS: Column[] = [
   { key: 'you', label: 'You' },
   { key: 'best', label: 'Best' },
 ];
+// a supersub this high in the round's bench scorers is highlighted
+const TOP_RANK = 10;
 // app and game totals further apart than this mean the weights differ
 const SCORE_TOLERANCE = 0.5;
 
@@ -118,7 +120,7 @@ const ROLES: RoleSection[] = [
       'Each cell is who that method would have picked from every bench player that round, and the points it brought, multiplier included.',
       'It chooses from everyone because your squad usually holds only one player who comes off the bench, leaving nothing to compare.',
       'So compare the methods with each other. "You" is your real pick, from a much smaller choice: not like for like.',
-      'Under each pick\'s points is where he finished among that round\'s bench players who came on, by points: #1 is the best supersub of the round, and #10 or better is a good result. Real picks that did not come off the bench have no place.',
+      'Under each pick\'s points is where he finished among that round\'s bench players who came on, by points: #1 is the best supersub of the round, and #10 or better (highlighted in green) is a good result. Real picks that did not come off the bench have no place.',
       '"Builder" is what the team builder does for bench players: half a try a match at most, the thin-record mix, their starts scaled by position and the average pulled toward the bench price, with no home adjustment. The supersub shortlist orders by it, as "Current".',
       '"Without price" is "Builder" without the pull toward the bench price: compare the two, from round 12.',
       '"Bench: 1 try" counts up to one try a match for the bench, as the starters do and the builder did before.',
@@ -389,8 +391,14 @@ export const PicksSections = ({
                                 {pick.points.toFixed(0)}
                               </span>{' '}
                               {ranks[key] && (
-                                <span className="block text-xs text-slate-500">
-                                  #{ranks[key]!.rank}/{ranks[key]!.of}
+                                <span
+                                  className={`mx-auto block w-fit rounded px-1 text-xs ${
+                                    ranks[key]!.rank <= TOP_RANK
+                                      ? 'bg-emerald-100 font-medium text-emerald-800'
+                                      : 'text-slate-500'
+                                  }`}
+                                >
+                                  #{ranks[key]!.rank}
                                 </span>
                               )}
                             </>

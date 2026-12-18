@@ -78,11 +78,13 @@ export const fetchRoundOdds = async (
   matches: OddsMatch[],
   saved: RoundOdds,
   now = new Date(),
-): Promise<{ odds: RoundOdds; missing: string[] }> => {
+): Promise<{ odds: RoundOdds; missing: string[]; noOdds: string[] }> => {
   const deadline = getDeadline(matches);
   const started = now.toISOString() >= deadline;
   const wanted = matches.filter((m) => !started || !saved[m.clubdom]);
   const odds: RoundOdds = { ...saved };
+  // bookmakers that gave no margin for any match asked about
+  let noOdds: string[] = [];
   if (wanted.length) {
     const lines = getHandicapLines(await get('markets', {}, DELAY_MS));
     const upcoming = wanted.filter((m) => new Date(m.date_match) > now);
@@ -103,6 +105,8 @@ export const fetchRoundOdds = async (
           'odds-by-tournaments',
           { tournamentIds: String(TOP14_TOURNAMENT_ID), bookmaker: book },
           DELAY_MS,
+          // a bookmaker with no Top 14 match yet: the others may have some
+          [],
         );
         for (const match of upcoming) {
           const found = findFixture(fixtures, match);
@@ -136,6 +140,9 @@ export const fetchRoundOdds = async (
       }
     }
 
+    noOdds = BOOKMAKERS.filter(
+      (book) => !Object.values(books).some((byBook) => book in byBook),
+    );
     for (const [home, byBook] of Object.entries(books)) {
       odds[home] = toFixtureOdds(byBook, now);
     }
@@ -145,6 +152,7 @@ export const fetchRoundOdds = async (
     missing: matches
       .filter((m) => !odds[m.clubdom])
       .map((m) => `${m.clubdom} - ${m.clubext}`),
+    noOdds,
   };
 };
 
@@ -251,6 +259,7 @@ const get = async (
   endpoint: string,
   params: Record<string, string>,
   delayMs: number,
+  ifNoFixtures?: unknown,
 ): Promise<any> => {
   const apiKey = process.env.ODDSPAPI_KEY;
   if (!apiKey) throw new Error('ODDSPAPI_KEY is not set');
@@ -259,12 +268,14 @@ const get = async (
     headers: { 'User-Agent': USER_AGENT },
     cache: 'no-store',
   }).catch(() => null);
-  if (!res?.ok) {
+  const body = await res?.json().catch(() => null);
+  const noFixtures =
+    ifNoFixtures !== undefined && body?.error?.code === 'FIXTURE_NOT_FOUND';
+  if (!res?.ok && !noFixtures) {
     throw new Error(
       `OddsPapi ${endpoint}: ${res ? `HTTP ${res.status}` : 'no response'}`,
     );
   }
-  const body = await res.json();
   await new Promise((resolve) => setTimeout(resolve, delayMs));
-  return body;
+  return noFixtures ? ifNoFixtures : body;
 };
