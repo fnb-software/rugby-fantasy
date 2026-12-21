@@ -1,5 +1,5 @@
 'use client';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   mean,
   predictRound,
@@ -134,7 +134,7 @@ const ROLES: RoleSection[] = [
   },
 ];
 
-export const PicksSections = ({
+const PicksSectionsView = ({
   players,
   rounds,
   fixtures,
@@ -211,20 +211,24 @@ export const PicksSections = ({
   );
 
   // rounds where the app's weights do not reproduce the game's total
-  const mismatched = rounds.flatMap((round) => {
-    const mine = myTeams[String(round)];
-    if (!mine) return [];
-    const predictions = predictRound({
-      players,
-      matches: fixtures[round] ?? [],
-      round,
-      margins: {},
-    });
-    const score = scoreTeam({ ...mine, predictions });
-    return Math.abs(score - mine.gamePoints) > SCORE_TOLERANCE
-      ? [`round ${round}: ${score.toFixed(1)} here, ${mine.gamePoints.toFixed(1)} in the game`]
-      : [];
-  });
+  const mismatched = useMemo(
+    () =>
+      rounds.flatMap((round) => {
+        const mine = myTeams[String(round)];
+        if (!mine) return [];
+        const predictions = predictRound({
+          players,
+          matches: fixtures[round] ?? [],
+          round,
+          margins: {},
+        });
+        const score = scoreTeam({ ...mine, predictions });
+        return Math.abs(score - mine.gamePoints) > SCORE_TOLERANCE
+          ? [`round ${round}: ${score.toFixed(1)} here, ${mine.gamePoints.toFixed(1)} in the game`]
+          : [];
+      }),
+    [players, rounds, fixtures, myTeams],
+  );
 
   const table = ({
     role,
@@ -486,3 +490,6 @@ const predictExperiments = ({
     ]),
   );
 };
+
+// props are stable between renders, so typing elsewhere doesn't redo this
+export const PicksSections = memo(PicksSectionsView);

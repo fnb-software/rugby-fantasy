@@ -108,6 +108,10 @@ const BacktestRunner = ({
   const [scoredWith, setScoredWith] = useState(0);
   const [fromRound, setFromRound] = useState(2);
   const [running, setRunning] = useState(false);
+  // the predictions of every round take seconds: worked out on request, so the
+  // page opens at once
+  const [ready, setReady] = useState(false);
+  const [computing, setComputing] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   const pageRef = useRef<HTMLDivElement>(null);
 
@@ -130,10 +134,36 @@ const BacktestRunner = ({
       ) as Record<string, Margins>,
     [players, fixtures, bookMargins],
   );
-  // For each round, the predictions of each method (null without odds)
-  const tested = useMemo(
+  // The plain prediction of each round (null without odds): all the experiments
+  // need, so they work before "Compute predictions"
+  const proven = useMemo(
     () =>
-      getTestableRounds(players).map((round) => {
+      Object.fromEntries(
+        getTestableRounds(players).map((round) => {
+          const margins = clubMargins[String(round)];
+          return [
+            round,
+            {
+              current: margins
+                ? predictRound({
+                    players,
+                    matches: fixtures[round] ?? [],
+                    round,
+                    margins,
+                  })
+                : null,
+            },
+          ];
+        }),
+      ),
+    [players, fixtures, clubMargins],
+  );
+  // For each round, the predictions of each method (null without odds)
+  // worked out one round at a time and kept, so the solver table (which runs
+  // on its own) and "Compute predictions" share the work
+  const testRound = useMemo(() => {
+    const cache = new Map<number, ReturnType<typeof predictAllMethods>>();
+    const predictAllMethods = (round: number) => {
         const matches = fixtures[round] ?? [];
         const margins = clubMargins[String(round)];
         const venueModel = getVenueModel(players, fixtures, round);
@@ -184,6 +214,11 @@ const BacktestRunner = ({
         const priceModels = getPriceModels(players, round, {
           maxTries: MAX_TRIES,
         });
+        // the same for every method, so worked out once a round
+        const subPriceModels = getPriceModels(players, round, {
+          maxTries: MAX_BENCH_TRIES,
+          role: 'sub',
+        });
         const predict = (method: Method): Prediction[] | null => {
           const used = marginsOf(method);
           return used
@@ -210,10 +245,7 @@ const BacktestRunner = ({
                 subPrice:
                   likeBuilder(method) && method !== 'noBenchPrice'
                     ? {
-                        models: getPriceModels(players, round, {
-                          maxTries: MAX_BENCH_TRIES,
-                          role: 'sub',
-                        }),
+                        models: subPriceModels,
                         weight: PRICE_WEIGHT,
                       }
                     : undefined,
@@ -240,7 +272,7 @@ const BacktestRunner = ({
           round,
           // results don't depend on margins, so none are needed here
           everyone: predictRound({ players, matches, round, margins: {} }),
-          current: predict('current'),
+          current: proven[round].current,
           all: predict('all'),
           minutes: predict('minutes'),
           noStarts: predict('noStarts'),
@@ -251,22 +283,58 @@ const BacktestRunner = ({
             Record<Method, number>
           >,
         };
-      }),
-    [players, fixtures, clubMargins],
+    };
+    return (round: number) => {
+      if (!cache.has(round)) cache.set(round, predictAllMethods(round));
+      return cache.get(round)!;
+    };
+  }, [players, fixtures, clubMargins, proven]);
+  const allRounds = useMemo(() => getTestableRounds(players), [players]);
+  const tested = useMemo(
+    () => (ready ? allRounds.map(testRound) : []),
+    [ready, allRounds, testRound],
+  );
+
+  const compute = async () => {
+    setComputing(true);
+    // lets the browser show "Computing…" before the work blocks it
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    setReady(true);
+    setComputing(false);
+  };
+
+  // stable, so the sections below keep their own memos between renders
+  const testedRounds = useMemo(() => tested.map((t) => t.round), [tested]);
+  const adjusted = useMemo(
+    () =>
+      Object.fromEntries(
+        tested.map((t) => [
+          t.round,
+          { all: t.all, oneTry: t.oneTry, noBenchPrice: t.noBenchPrice },
+        ]),
+      ),
+    [tested],
+  );
+  const marginCalls = useMemo(
+    () => getMarginCalls(fixtures, savedMargins, bookMargins, priceMargins),
+    [fixtures, savedMargins, bookMargins, priceMargins],
   );
 
   // a round needs at least as much history as the minimum asks for
-  const scoredRounds = tested.filter(
-    (t) => t.round >= Math.max(fromRound, minAppearances + 1),
+  const scoredRounds = allRounds.filter(
+    (round) => round >= Math.max(fromRound, minAppearances + 1),
   );
 
   const run = async () => {
     setRunning(true);
     setScores([]);
     setScoredWith(minAppearances);
-    for (const t of scoredRounds) {
-      const result: TeamScores = { round: t.round, teams: {} };
+    for (const round of scoredRounds) {
+      const result: TeamScores = { round, teams: {} };
       try {
+        // lets the page repaint before this round's predictions block it
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const t = testRound(round);
         result.best = await solveAndScore(
           withHindsight(t.everyone),
           t.everyone,
@@ -280,7 +348,7 @@ const BacktestRunner = ({
           );
         }
       } catch (e) {
-        console.error(`Backtest of round ${t.round} failed`, e);
+        console.error(`Backtest of round ${round} failed`, e);
         result.error = 'No team found';
       }
       setScores((previous) => [...previous, result]);
@@ -303,6 +371,11 @@ const BacktestRunner = ({
       }),
     );
     const notes: string[] = [];
+    if (!ready) {
+      notes.push(
+        'Predictions not computed: only the margin tables are included.',
+      );
+    }
     if (scores.length) {
       notes.push(`Team scores: min appearances ${scoredWith}.`);
     }
@@ -318,7 +391,9 @@ const BacktestRunner = ({
     }
   };
 
-  const missingBook = tested.filter((t) => !t.current);
+  const missingBook = allRounds
+    .filter((round) => !proven[round]?.current)
+    .map((round) => ({ round }));
   const roundList = (list: { round: number }[]) =>
     list.map((t) => t.round).join(', ');
 
@@ -333,7 +408,7 @@ const BacktestRunner = ({
   // what each method's margins differ from the bookmakers' over those rounds
   const marginGap = (method: Method) => {
     const gaps = comparable.flatMap((s) => {
-      const gap = tested.find((t) => t.round === s.round)?.gaps[method];
+      const gap = testRound(s.round).gaps[method];
       return gap === undefined ? [] : [gap];
     });
     if (MARGIN_SHARE[method] === undefined) return '';
@@ -393,7 +468,7 @@ const BacktestRunner = ({
         <span role="status">{copyStatus}</span>
       </div>
 
-      {tested.length === 0 && <p>No round to test yet.</p>}
+      {ready && tested.length === 0 && <p>No round to test yet.</p>}
       {missingBook.length > 0 && (
         <p className="text-amber-800">
           No bookmaker odds for round {roundList(missingBook)}. Fetch them on
@@ -401,18 +476,30 @@ const BacktestRunner = ({
         </p>
       )}
 
-      <MarginsSections
-        calls={getMarginCalls(
-          fixtures,
-          savedMargins,
-          bookMargins,
-          priceMargins,
-        )}
-      />
+      <MarginsSections calls={marginCalls} />
 
+      <h2 className="text-lg font-bold border-t pt-4">Predictions</h2>
+      <p className="max-w-2xl text-gray-600">
+        &quot;Compute predictions&quot; predicts every round with each method,
+        for the picks and bench sections below, and takes a few seconds.
+      </p>
+      {!ready && (
+        <div className="flex items-center gap-2">
+          <button
+            onClick={compute}
+            disabled={computing}
+            className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
+          >
+            {computing ? 'Computing…' : 'Compute predictions'}
+          </button>
+        </div>
+      )}
+
+      {ready && (
+      <>
       <PicksSections
         players={players}
-        rounds={tested.map((t) => t.round)}
+        rounds={testedRounds}
         fixtures={fixtures}
         margins={clubMargins}
         myTeams={myTeams}
@@ -422,16 +509,7 @@ const BacktestRunner = ({
         refereeClubs={refereeClubs}
         recentMinutes={recentMinutes}
         lineups={lineups}
-        adjusted={Object.fromEntries(
-          tested.map((t) => [
-            t.round,
-            {
-              all: t.all,
-              oneTry: t.oneTry,
-              noBenchPrice: t.noBenchPrice,
-            },
-          ]),
-        )}
+        adjusted={adjusted}
       />
       <BenchAccuracy
         tested={tested}
@@ -440,7 +518,10 @@ const BacktestRunner = ({
         margins={clubMargins}
         lineups={lineups}
       />
+      </>
+      )}
 
+      <h2 className="text-lg font-bold border-t pt-4">Team scores</h2>
       <section className="flex flex-col gap-2 items-start">
         <h2 className="font-bold">Solver team score (proven methods)</h2>
         <Explanation
@@ -577,12 +658,10 @@ const BacktestRunner = ({
         leaders={leaders}
         league={league}
         shirtStarts={shirtStarts}
+        proven={proven}
         wetClubs={wetClubs}
         refereeClubs={refereeClubs}
         recentMinutes={recentMinutes}
-        proven={Object.fromEntries(
-          tested.map((t) => [t.round, { current: t.current }]),
-        )}
       />
     </div>
   );

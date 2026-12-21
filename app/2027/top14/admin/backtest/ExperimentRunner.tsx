@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import {
   getTestableRounds,
   mean,
@@ -30,66 +30,12 @@ import Explanation from './Explanation';
 import { AccuracyCells, GapCell } from './AccuracyCells';
 import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 import { format, percent, solveAndScore } from './teamScore';
-
-// Whose predictions are compared with what they really scored. The players are
-// each column's own best, the ones it would pick.
-const GROUPS: Group[] = [
-  { key: 'starters', label: 'All starters', role: 'starter' },
-  { key: 'topStarters', label: 'Top 30 starters', role: 'starter', top: 30 },
-  { key: 'top60Starters', label: 'Top 60 starters', role: 'starter', top: 60 },
-  { key: 'topBench', label: 'Top 15 bench players', role: 'sub', top: 15 },
-];
-
-// Starters of each position, all of them and each column's own best of each round
-const POSITIONS: { id: number; label: string }[] = [
-  { id: 5, label: 'Fullback' },
-  { id: 6, label: 'Wing' },
-  { id: 7, label: 'Centre' },
-  { id: 8, label: 'Fly-half' },
-  { id: 9, label: 'Scrum-half' },
-  { id: 10, label: 'Back row' },
-  { id: 11, label: 'Lock' },
-  { id: 12, label: 'Prop' },
-  { id: 13, label: 'Hooker' },
-];
-const POSITION_TOP = 8;
-
-// Starters by the shirt number they wore, which says where they really played
-const SHIRT_TOP = 5;
-const SHIRT_GROUPS: Group[] = Array.from({ length: 15 }, (_, i) => i + 1).flatMap(
-  (number) => [
-    { key: `n${number}`, label: `#${number}, all starters`, role: 'starter', shirt: number },
-    {
-      key: `n${number}top`,
-      label: `#${number}, top ${SHIRT_TOP}`,
-      role: 'starter',
-      shirt: number,
-      top: SHIRT_TOP,
-    },
-  ],
-) as Group[];
-const POSITION_GROUPS: Group[] = POSITIONS.flatMap(({ id, label }) => [
-  { key: `p${id}`, label: `${label}, all starters`, role: 'starter', positionId: id },
-  {
-    key: `p${id}top`,
-    label: `${label}, top ${POSITION_TOP}`,
-    role: 'starter',
-    positionId: id,
-    top: POSITION_TOP,
-  },
-]);
-const ALL_KEYS = EXPERIMENTS.map(({ key }) => key);
-
-// The full backtest's methods, predicted there, shown first in the accuracy
-// tables to see what the experiments are compared with
-const PROVEN: { key: string; label: string }[] = [
-  { key: 'current', label: 'Plain' },
-];
-export type ProvenPredictions = Record<
-  number,
-  Record<string, Prediction[] | null>
->;
-
+import ExperimentChoice, { ALL_KEYS, getVariants } from './ExperimentChoice';
+import {
+  AccuracyTables,
+  useAccuracy,
+  type ProvenPredictions,
+} from './ExperimentAccuracy';
 
 type Result = {
   round: number;
@@ -129,26 +75,31 @@ const ExperimentRunner = ({
   recentMinutes: Record<number, Record<number, number>>;
 }) => {
   const [fromRound, setFromRound] = useState(4);
+  const [chosen, setChosen] = useState<string[]>(ALL_KEYS);
   const [results, setResults] = useState<Result[]>([]);
   const [running, setRunning] = useState(false);
   // the solve under way: a row only appears once its whole round is done
   const [progress, setProgress] = useState('');
-  const [accuracy, setAccuracy] = useState<Record<number, Record<string, Pair[]>>>();
-  const [measuring, setMeasuring] = useState(false);
-  const [chosen, setChosen] = useState<string[]>(ALL_KEYS);
-  // what each table was filled with: ticking boxes afterwards leaves it as it is
+  // what the table was filled with: ticking boxes afterwards leaves it as it is
   const [ran, setRan] = useState<Variant[]>([]);
-  const [measured, setMeasured] = useState<Variant[]>([]);
   // the reference always runs, to compare with
-  const variants = [
-    REFERENCE,
-    ...EXPERIMENTS.filter(({ key }) => chosen.includes(key)),
-  ];
-  const accuracyColumns = [...PROVEN, ...measured];
+  const variants = getVariants(chosen);
 
   const rounds = getTestableRounds(players).filter(
     (round) => round >= fromRound && clubMargins[String(round)],
   );
+  const accuracyState = useAccuracy({
+    players,
+    fixtures,
+    clubMargins,
+    shirtStarts,
+    proven,
+    wetClubs,
+    refereeClubs,
+    recentMinutes,
+    rounds,
+    variants,
+  });
 
   const run = async () => {
     setRunning(true);
@@ -198,63 +149,6 @@ const ExperimentRunner = ({
     setProgress('');
   };
 
-  // No solving: how far each variant's predictions are from the real points
-  const measure = async () => {
-    setMeasuring(true);
-    setAccuracy(undefined);
-    setMeasured(variants);
-    const pairs: Record<number, Record<string, Pair[]>> = {};
-    for (const round of rounds) {
-      const matches = fixtures[round] ?? [];
-      const margins = clubMargins[String(round)];
-      const venueModel = getVenueModel(players, fixtures, round);
-      const lineupModel = getPlayedLineupModel(players, fixtures, round);
-      const backModel = getPlayedBackModel(players, fixtures, round);
-      const byVariant: Record<string, Prediction[]> = Object.fromEntries(
-        variants.map((variant) => [
-          variant.key,
-          predictVariant({
-            players,
-            matches,
-            round,
-            margins,
-            venueModel,
-            lineupModel,
-            backModel,
-            variant,
-            wetClubs: wetClubs[round],
-            refereeClubs: refereeClubs[round],
-            recentMinutes: recentMinutes[round],
-          }),
-        ]),
-      );
-      for (const { key } of PROVEN) {
-        const predictions = proven[round]?.[key];
-        if (predictions) byVariant[key] = predictions;
-      }
-      const numbers = new Map(
-        shirtStarts.filter((s) => s.round === round).map((s) => [s.playerId, s.number]),
-      );
-      pairs[round] = Object.fromEntries(
-        [...GROUPS, ...POSITION_GROUPS, ...SHIRT_GROUPS].flatMap((group) =>
-          [...PROVEN, ...variants].filter(({ key }) => byVariant[key]).map(({ key }) => [
-            `${group.key}:${key}`,
-            getPairs({
-              reference: byVariant[REFERENCE.key],
-              variant: byVariant[key],
-              group,
-              numbers,
-            }),
-          ]),
-        ),
-      );
-      // lets the page breathe between rounds
-      await new Promise((resolve) => setTimeout(resolve));
-    }
-    setAccuracy(pairs);
-    setMeasuring(false);
-  };
-
   const complete = results.filter(
     (r) => r.best && ran.every(({ key }) => r.scores[key] !== undefined),
   );
@@ -293,54 +187,13 @@ const ExperimentRunner = ({
           'Nothing here changes the team builder or the round solver. An idea that proves itself still has to be switched on there.',
         ]}
       />
-      <label>
-        From round{' '}
-        <input
-          type="number"
-          min={2}
-          value={fromRound}
-          onChange={(e) => setFromRound(parseInt(e.target.value) || 2)}
-          className="border rounded px-2 py-1 w-16"
-        />
-      </label>
-      <fieldset
-        className="flex max-w-4xl flex-wrap items-center gap-x-4 gap-y-1"
-        disabled={running || measuring}
-      >
-        <legend className="font-bold">
-          Experiments to run ({chosen.length} of {ALL_KEYS.length})
-        </legend>
-        {EXPERIMENTS.map(({ key, label }) => (
-          <label key={key} className="flex items-center gap-1">
-            <input
-              type="checkbox"
-              checked={chosen.includes(key)}
-              onChange={(e) =>
-                setChosen((keys) =>
-                  e.target.checked
-                    ? [...keys, key]
-                    : keys.filter((other) => other !== key),
-                )
-              }
-            />
-            {label}
-          </label>
-        ))}
-        <button
-          type="button"
-          onClick={() => setChosen(ALL_KEYS)}
-          className="rounded bg-slate-200 px-2 py-0.5 hover:bg-slate-300"
-        >
-          All
-        </button>
-        <button
-          type="button"
-          onClick={() => setChosen([])}
-          className="rounded bg-slate-200 px-2 py-0.5 hover:bg-slate-300"
-        >
-          None
-        </button>
-      </fieldset>
+      <ExperimentChoice
+        fromRound={fromRound}
+        setFromRound={setFromRound}
+        chosen={chosen}
+        setChosen={setChosen}
+        disabled={running || accuracyState.measuring}
+      />
       <p className="max-w-2xl text-gray-600">
         Each round needs {variants.length + 1} solves; the accuracy check below solves nothing.
       </p>
@@ -452,212 +305,17 @@ const ExperimentRunner = ({
         </TableScroll>
       )}
 
-      <h3 className="font-bold mt-4">Prediction accuracy</h3>
-      <Explanation
-        why="A steadier test than team scores: one different pick can swing a round by 50 points, but every player's prediction counts here. It shows whether an idea predicts individual players better, whatever team the solver then picks."
-        read={[
-          'The first column is the full backtest’s "Plain", to compare the experiments with.',
-          '"Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings: no home adjustment, no price pull, no cap on tries, no mix for thin records, no bench starts.',
-          'Each cell is "error · correlation", by round and overall; the lowest error and the highest correlation of each row are highlighted in green. Each prediction is the expected points of a player in the role he played that round (individual and team points), against the points the game gave him. Rounds start at "From round" above.',
-          '"Error" is the average gap in points: lower is better. "Correlation" is how well the predictions order players the way the results did: higher is better, and it is what picking cares about, since only the ranking matters.',
-          '"Top 30 starters" and "Top 15 bench players" are each column\'s own best predictions of each round, the players it would pick, so no column is handicapped by another\'s choice. "All starters" are the same players for every column.',
-          'Differences in the second decimal of the correlation, or a point of error, are noise.',
-        ]}
+      <AccuracyTables
+        accuracy={accuracyState.accuracy}
+        measured={accuracyState.measured}
+        rounds={rounds}
+        measure={accuracyState.measure}
+        measuring={accuracyState.measuring}
+        variants={variants}
+        fromRound={fromRound}
       />
-      <button
-        onClick={measure}
-        disabled={measuring || rounds.length === 0}
-        className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
-      >
-        {measuring ? 'Measuring…' : 'Measure accuracy'}
-      </button>
-      {accuracy && (
-        <TableScroll>
-          <table className="text-right">
-            <thead>
-              <tr>
-                <th className="text-left">Players</th>
-                {accuracyColumns.map(({ key, label }) => (
-                  <th key={key} className="pl-4">
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {GROUPS.flatMap((group) => {
-                const id = (key: string) => `${group.key}:${key}`;
-                return [
-                  <tr key={group.key} className="font-bold">
-                    <td className="text-left pt-2" colSpan={accuracyColumns.length + 1}>
-                      {group.label}
-                    </td>
-                  </tr>,
-                  ...rounds
-                    .filter((round) => accuracy[round])
-                    .map((round) => (
-                      <tr key={`${group.key}:${round}`}>
-                        <td className="text-left">Round {round}</td>
-                        <AccuracyCells
-                          pairs={accuracyColumns.map(
-                            ({ key }) => accuracy[round][id(key)],
-                          )}
-                        />
-                      </tr>
-                    )),
-                  <tr key={`${group.key}:all`} className="font-bold">
-                    <td className="text-left">
-                      Overall (
-                      {
-                        rounds.flatMap(
-                          (round) => accuracy[round]?.[id(REFERENCE.key)] ?? [],
-                        ).length
-                      }
-                      )
-                    </td>
-                    <AccuracyCells
-                      pairs={accuracyColumns.map(({ key }) =>
-                        rounds.flatMap(
-                          (round) => accuracy[round]?.[id(key)] ?? [],
-                        ),
-                      )}
-                    />
-                  </tr>,
-                ];
-              })}
-            </tbody>
-          </table>
-        </TableScroll>
-      )}
-      {accuracy && (
-        <>
-          <h3 className="font-bold mt-4">Is the difference real?</h3>
-          <p className="max-w-2xl text-gray-600">
-            Correlation of each column minus the Team builder&apos;s, with the
-            95% range from resampling whole rounds. Green: the range is above
-            zero, so the column ranks better. Red: below zero, worse. Anything
-            else could be luck. Rows are the pooled groups above, which have the
-            most players.
-          </p>
-          <TableScroll>
-            <table className="text-right">
-              <thead>
-                <tr>
-                  <th className="text-left">Players</th>
-                  {accuracyColumns.filter(({ key }) => key !== REFERENCE.key).map(
-                    ({ key, label }) => (
-                      <th key={key} className="pl-4">
-                        {label}
-                      </th>
-                    ),
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {GROUPS.map((group) => {
-                  const played = rounds.filter((round) => accuracy[round]);
-                  const byRound = (key: string) =>
-                    played.map((round) => accuracy[round][`${group.key}:${key}`] ?? []);
-                  return (
-                    <tr key={group.key}>
-                      <td className="text-left">{group.label}</td>
-                      {accuracyColumns.filter(
-                        ({ key }) => key !== REFERENCE.key,
-                      ).map(({ key }) => {
-                        return (
-                          <GapCell
-                            key={key}
-                            gap={getCorrelationGap(
-                              byRound(key),
-                              byRound(REFERENCE.key),
-                            )}
-                          />
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </TableScroll>
-          <h3 className="font-bold mt-4">Prediction accuracy by position</h3>
-          <p className="max-w-2xl text-gray-600">
-            Starters only, all rounds together, cells as above. &quot;Top{' '}
-            {POSITION_TOP}&quot; is each column&apos;s own best {POSITION_TOP} of
-            the position in each round.
-          </p>
-          <PooledTable
-            groups={POSITION_GROUPS}
-            accuracy={accuracy}
-            rounds={rounds}
-            columns={accuracyColumns}
-          />
-          <h3 className="font-bold mt-4">
-            Prediction accuracy by shirt number
-          </h3>
-          <p className="max-w-2xl text-gray-600">
-            The number a starter really wore (1 to 8 forwards, 9 to 15 backs),
-            from the lineups, so a back row at 6, 7 or 8 or a centre at 12 or 13
-            is told apart. Rounds without a lineup are missing. &quot;Top{' '}
-            {SHIRT_TOP}&quot; is each column&apos;s own best {SHIRT_TOP} of the
-            number in each round.
-          </p>
-          <PooledTable
-            groups={SHIRT_GROUPS}
-            accuracy={accuracy}
-            rounds={rounds}
-            columns={accuracyColumns}
-          />
-        </>
-      )}
     </section>
   );
 };
 
-// Rows of "error · correlation" per group, all rounds together
-const PooledTable = ({
-  groups,
-  accuracy,
-  rounds,
-  columns,
-}: {
-  groups: Group[];
-  accuracy: Record<number, Record<string, Pair[]>>;
-  rounds: number[];
-  columns: { key: string; label: string }[];
-}) => (
-  <TableScroll>
-    <table className="text-right">
-      <thead>
-        <tr>
-          <th className="text-left">Players</th>
-          {columns.map(({ key, label }) => (
-            <th key={key} className="pl-4">
-              {label}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {groups.map((group) => {
-          const pooled = (key: string) =>
-            rounds.flatMap(
-              (round) => accuracy[round]?.[`${group.key}:${key}`] ?? [],
-            );
-          return (
-            <tr key={group.key}>
-              <td className="text-left">
-                {group.label} ({pooled(REFERENCE.key).length})
-              </td>
-              <AccuracyCells
-                pairs={columns.map(({ key }) => pooled(key))}
-              />
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  </TableScroll>
-);
-
-export default ExperimentRunner;
+export default memo(ExperimentRunner);

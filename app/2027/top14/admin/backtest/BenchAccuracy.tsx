@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { mean, type Margins, type Match, type Prediction } from './backtest';
 import {
   getAccuracy,
@@ -227,4 +227,4 @@ const BenchAccuracy = ({
   );
 };
 
-export default BenchAccuracy;
+export default memo(BenchAccuracy);
