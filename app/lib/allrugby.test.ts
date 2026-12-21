@@ -98,4 +98,15 @@ describe("lineup names", () => {
     const p = { nom: "R. du Preez", nomcomplet: "Robert du Preez" };
     assert.ok(matchesLineupName(p, "Rob DU PREEZ"));
   });
+
+  it("matches a compound surname written the other way round", () => {
+    const p = { nom: "R. Bonnard Martin", nomcomplet: "Romeo Bonnard Martin" };
+    assert.ok(matchesLineupName(p, "Roméo MARTIN-BONNARD"));
+    assert.ok(matchesLineupName(p, "MARTIN-BONNARD"));
+  });
+
+  it("does not match on a single shared word without the initial form", () => {
+    const p = { nom: "R. Bonnard Martin", nomcomplet: "Romeo Bonnard Martin" };
+    assert.ok(!matchesLineupName(p, "Paul Martin"));
+  });
 });

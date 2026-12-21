@@ -1,3 +1,6 @@
+'use client';
+
+import { useState } from 'react';
 import {
   BIG_WIN,
   summarizeBigMargins,
@@ -7,35 +10,42 @@ import {
 import Explanation from './Explanation';
 import TableScroll from './TableScroll';
 
-type Source = { label: string; margin: (c: MarginCall) => number };
+type Source = { label: string; margin: (c: MarginCall) => number | null };
 
 const BIG_MARGINS = [15, 10];
 
 export const MarginsSections = ({ calls }: { calls: MarginCall[] }) => {
+  const [sameMatches, setSameMatches] = useState(false);
   // sources that only some fixtures have, listed once any fixture has them
-  const optional = [
-    { label: 'Bookmakers', value: (c: MarginCall) => c.book },
-    { label: 'Line-up prices', value: (c: MarginCall) => c.price },
-  ].filter(({ value }) => calls.some((c) => value(c) !== null));
-  // every source is compared on the same fixtures
-  const compared = calls.filter((c) =>
-    optional.every(({ value }) => value(c) !== null),
-  );
   const guesses: Source[] = [
-    { label: 'You', margin: (c) => c.yours },
-    ...optional.map(({ label, value }) => ({
-      label,
-      margin: (c: MarginCall) => value(c)!,
-    })),
-  ];
+    { label: 'You', margin: (c: MarginCall) => c.yours },
+    { label: 'Bookmakers', margin: (c: MarginCall) => c.book },
+    { label: 'Line-up prices', margin: (c: MarginCall) => c.price },
+  ].filter(({ margin }) => calls.some((c) => margin(c) !== null));
   const usual: Source = {
     label: 'Usual home margin',
     margin: (c) => c.homeAverage,
   };
-  const pairs = ({ margin }: Source) =>
-    compared.map((c) => ({ predicted: margin(c), actual: c.actual }));
+  const sources = [...guesses, usual];
+  // each source on every fixture it covers, or all of them on the fixtures
+  // that every source covers
+  const covered = (source: Source) =>
+    calls.filter(
+      (c) =>
+        source.margin(c) !== null &&
+        (!sameMatches || sources.every((other) => other.margin(c) !== null)),
+    );
+  const pairs = (source: Source) =>
+    covered(source).map((c) => ({
+      predicted: source.margin(c)!,
+      actual: c.actual,
+    }));
   const everyHomeSide = summarizeBigMargins(
-    compared.map((c) => ({ predicted: 1, actual: c.actual })),
+    calls
+      .filter(
+        (c) => !sameMatches || sources.every((s) => s.margin(c) !== null),
+      )
+      .map((c) => ({ predicted: 1, actual: c.actual })),
     1,
   );
 
@@ -48,11 +58,20 @@ export const MarginsSections = ({ calls }: { calls: MarginCall[] }) => {
           read={[
             '"Winner right": how often the predicted side won. "Average miss": points between predicted and actual margin; lower is better.',
             '"Bias" is from the home side: below 0 means home sides were rated too low, above 0 too high.',
-            '"Usual home margin" gives every home side the season\'s average and knows nothing else. A source that does not beat it adds nothing.',
+            '"Usual home margin" gives every home side the average home margin of all the results so far (the same figure in every round, so it knows a little of the later results) and nothing else. A source that does not beat it adds nothing.',
             'Small gaps are noise: over 45 matches, a gap of 0.2 in average miss is 9 points in total.',
-            'Only matches that every listed source covers are compared. "Line-up prices" uses the prices of those who appeared; bookmaker odds are fetched on the admin page.',
+            'Every played match counts from round 1. Each source is measured on the matches it covers, so the "Matches" column differs: "You" only has the rounds you saved, "Line-up prices" starts at round 3 (it needs earlier rounds to fit), Tick "Same matches only" to compare them all on the matches every source covers.',
+            '"Line-up prices" uses the prices of those who appeared; bookmaker odds are fetched on the admin page.',
           ]}
         />
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={sameMatches}
+            onChange={(e) => setSameMatches(e.target.checked)}
+          />
+          Same matches only
+        </label>
         <TableScroll>
           <table className="text-right">
             <thead>
@@ -65,7 +84,7 @@ export const MarginsSections = ({ calls }: { calls: MarginCall[] }) => {
               </tr>
             </thead>
             <tbody>
-              {[...guesses, usual].map((source) => {
+              {sources.map((source) => {
                 const s = summarizeMargins(pairs(source));
                 return (
                   <tr key={source.label}>

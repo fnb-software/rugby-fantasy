@@ -332,7 +332,19 @@ const TeamsheetsEditor = ({
       });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
-      setData((prev) => ({ ...prev, ...body.teamsheets }));
+      // a sheet already shown with shirt numbers (saved) stays: only the
+      // clubs without one, or with a probable one, are filled
+      setData((prev) => ({
+        ...prev,
+        ...Object.fromEntries(
+          Object.entries(body.teamsheets as Editable).filter(
+            ([club]) =>
+              ![...(prev[club]?.starters ?? []), ...(prev[club]?.subs ?? [])].some(
+                (e) => e.number !== undefined,
+              ),
+          ),
+        ),
+      }));
       setSaveStatus("idle");
       const { saved, incomplete } = body.earlier;
       setImportStatus(

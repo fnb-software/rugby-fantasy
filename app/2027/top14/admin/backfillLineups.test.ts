@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getMissingLineups } from './backfillLineups';
+import { getMissingLineups, keepNumberedSheets } from './backfillLineups';
 
 const now = new Date('2026-10-01T00:00:00Z');
 const makeMatch = (overrides = {}) => ({
@@ -48,5 +48,22 @@ describe('getMissingLineups', () => {
       2: [makeMatch()],
     };
     assert.deepEqual(getMissingLineups(fixtures, {}, {}, 2, now), []);
+  });
+});
+
+describe('keepNumberedSheets', () => {
+  it('drops a club whose saved sheet has numbers', () => {
+    const found = { A: probable, B: numbered };
+    assert.deepEqual(Object.keys(keepNumberedSheets(found, { A: numbered })), ['B']);
+  });
+
+  it('replaces a saved sheet without numbers', () => {
+    const found = { A: numbered };
+    assert.deepEqual(keepNumberedSheets(found, { A: probable }), found);
+  });
+
+  it('keeps everything when nothing is saved', () => {
+    const found = { A: numbered, B: numbered };
+    assert.deepEqual(keepNumberedSheets(found), found);
   });
 });

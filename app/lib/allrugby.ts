@@ -153,7 +153,26 @@ export const matchesLineupName = (
   player: { nom: string; nomcomplet: string },
   name: string,
 ): boolean =>
-  matchesName(player, name) || matchesName(player, toInitialForm(name));
+  matchesName(player, name) ||
+  matchesName(player, toInitialForm(name)) ||
+  hasSameWords(player, name);
+
+// A compound surname the site writes the other way round: "Roméo MARTIN-BONNARD"
+// for "Romeo Bonnard Martin", or just "MARTIN-BONNARD". Two words or more, all
+// found in the player's full name (the caller looks within one club).
+const hasSameWords = (player: { nomcomplet: string }, name: string): boolean => {
+  const words = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/'/g, '')
+      .split(/[\s-]+/)
+      .filter(Boolean);
+  const wanted = words(name);
+  const full = words(player.nomcomplet);
+  return wanted.length >= 2 && wanted.every((w) => full.includes(w));
+};
 
 // --- helpers ---
 

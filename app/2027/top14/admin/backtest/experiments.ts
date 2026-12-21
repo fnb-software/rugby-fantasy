@@ -50,6 +50,9 @@ export type Variant = {
   // the team builder's other match modifiers: line-up strength instead of home
   // and margin, or none
   lineup?: boolean;
+  // the bookmaker margins moved half way to the line-up price margins, where a
+  // match has both (home and margin modifier as usual)
+  halfToPrice?: boolean;
   noVenue?: boolean;
   // backs by what both units are worth (unitStrength.ts), forwards as usual
   backUnits?: boolean;
@@ -67,6 +70,11 @@ export const EXPERIMENTS: Variant[] = [
   // the team builder counts one try a match: this is how it did without
   { key: 'uncapped', label: 'No try cap', uncapped: true },
   { key: 'lineup', label: 'Line-up price', lineup: true },
+  {
+    key: 'halfToPrice',
+    label: 'Margins half way to line-up price',
+    halfToPrice: true,
+  },
   { key: 'noVenue', label: 'No home or margin', noVenue: true },
   { key: 'backUnits', label: 'Backs: pack and backline', backUnits: true },
   { key: 'wet', label: `Wet: ${WET_POINTS}`, wet: true },
@@ -82,6 +90,19 @@ export const EXPERIMENTS: Variant[] = [
   { key: 'form50', label: 'Form: half last 3', form: { games: 3, weight: 0.5 } },
   { key: 'form100', label: 'Form: only last 3', form: { games: 3, weight: 1 } },
 ];
+
+// Each club's bookmaker margin plus half its gap to the line-up price margin
+// (same side's view); a club without both keeps what it has
+export const getHalfWayMargins = (
+  margins: Margins,
+  priceMargins: Margins,
+): Margins =>
+  Object.fromEntries(
+    Object.entries(margins).map(([club, margin]) => {
+      const price = priceMargins[club];
+      return [club, price === undefined ? margin : margin + (price - margin) / 2];
+    }),
+  );
 
 // Same settings as the team builder (bookmaker margins, home adjustment, max 1 try, thin
 // records, bench starts) plus the variant's change
@@ -104,6 +125,7 @@ export const predictVariant = ({
     cards,
     benchGames,
     lineup,
+    halfToPrice,
     noVenue,
     backUnits,
     rest,
@@ -142,7 +164,9 @@ export const predictVariant = ({
     players,
     matches,
     round,
-    margins,
+    margins: halfToPrice
+      ? getHalfWayMargins(margins, lineupModel?.next ?? {})
+      : margins,
     maxTries,
     benchMaxTries,
     fade,

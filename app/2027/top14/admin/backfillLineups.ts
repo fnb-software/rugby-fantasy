@@ -47,6 +47,13 @@ export const getMissingLineups = <M extends Match>(
         : [];
     });
 
+// What the import found, without the clubs whose saved sheet has shirt numbers:
+// those stay as saved. A sheet without numbers (a probable one) is replaced.
+export const keepNumberedSheets = (found: Sheets, saved: Sheets = {}): Sheets =>
+  Object.fromEntries(
+    Object.entries(found).filter(([club]) => !isNumbered(saved[club])),
+  );
+
 const isNumbered = (sheet?: Teamsheet): boolean =>
   !!sheet &&
   [...sheet.starters, ...sheet.subs].some((e) => entryNumber(e) !== undefined);

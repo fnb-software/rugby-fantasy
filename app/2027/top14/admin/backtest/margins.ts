@@ -9,8 +9,11 @@ export const BIG_WIN = 10;
 
 export type MarginCall = {
   round: number;
-  yours: number;
-  homeAverage: number;
+  // null when no margin was saved for the fixture
+  yours: number | null;
+  // the average home margin of every result so far, the same for every fixture;
+  // null without any result
+  homeAverage: number | null;
   // null when no bookmaker odds are saved for the fixture
   book: number | null;
   // from the line-ups' player prices; null in the first rounds
@@ -18,29 +21,26 @@ export type MarginCall = {
   actual: number;
 };
 
-// Every played fixture that has a saved margin, from the first round with some
-// history. The other sources only see earlier rounds.
+// Every played fixture from round 1, with whichever margins exist for it
 export const getMarginCalls = (
   fixtures: Fixtures,
   savedMargins: Record<string, Margins>,
   // round -> home club -> bookmaker margin
   bookMargins: Record<string, Margins> = {},
   priceMargins: Record<string, Margins> = {},
-): MarginCall[] =>
-  Object.entries(fixtures).flatMap(([key, matches]) => {
+): MarginCall[] => {
+  // one figure for all rounds, so round 1 has it too (it knows the later
+  // results, which is a slight advantage)
+  const homeAverage = getUsualHomeMargin(fixtures, Infinity);
+  return Object.entries(fixtures).flatMap(([key, matches]) => {
     const round = Number(key);
-    const saved = savedMargins[key];
-    const history = getResults(fixtures, round);
-    if (!saved || !history.length) return [];
-    const homeAverage = getUsualHomeMargin(fixtures, round)!;
     return matches.flatMap((m) => {
       const actual = getMargin(m);
-      const yours = saved[m.clubdom];
-      if (actual === null || yours === undefined) return [];
+      if (actual === null) return [];
       return [
         {
           round,
-          yours,
+          yours: savedMargins[key]?.[m.clubdom] ?? null,
           homeAverage,
           book: bookMargins[key]?.[m.clubdom] ?? null,
           price: priceMargins[key]?.[m.clubdom] ?? null,
@@ -49,6 +49,7 @@ export const getMarginCalls = (
       ];
     });
   });
+};
 
 // Average home margin of the results before `round`; null without any
 export const getUsualHomeMargin = (

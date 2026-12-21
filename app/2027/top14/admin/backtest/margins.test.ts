@@ -35,21 +35,27 @@ describe("getUsualHomeMargin", () => {
 
 describe("getMarginCalls", () => {
   it("attaches the bookmaker margin of the round's home club", () => {
-    const calls = getMarginCalls(fixtures, { "2": { Lyon: 3 } }, { "2": { Lyon: -2 } });
-    assert.deepEqual(calls.map((c) => c.book), calls.map(() => -2));
+    const booked = getMarginCalls(fixtures, { "2": { Lyon: 3 } }, { "2": { Lyon: -2 } });
+    assert.deepEqual(booked.filter((c) => c.round === 2).map((c) => c.book), [-2]);
   });
 
-  const calls = getMarginCalls(fixtures, {
-    "1": { Pau: 5 },
-    "3": { Pau: 7 },
-    "4": { Pau: 3 },
-  });
+  const calls = getMarginCalls(fixtures, { "3": { Pau: 7 } });
 
-  it("keeps played fixtures with a saved margin and some history", () => {
+  it("keeps every played fixture, with a saved margin where there is one", () => {
     assert.deepEqual(
       calls.map((c) => [c.round, c.yours, c.actual]),
-      [[3, 7, -50]],
+      [
+        [1, null, 30],
+        [2, null, -10],
+        [3, 7, -50],
+        [3, null, 0],
+      ],
     );
+  });
+
+  it("gives every fixture the average home margin of all results, round 1 too", () => {
+    // +30, -10, -50, 0
+    assert.deepEqual(calls.map((c) => c.homeAverage), [-7.5, -7.5, -7.5, -7.5]);
   });
 });
 

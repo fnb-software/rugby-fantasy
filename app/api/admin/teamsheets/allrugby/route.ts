@@ -9,9 +9,12 @@ import {
 } from '@/app/lib/allrugby';
 import { getAdminData, setAdminData } from '@/app/lib/adminData';
 import { getPlayers } from '@/app/lib/players';
-import { saveMatchInfo } from '@/app/lib/matchInfoStore';
+import { getMatchInfo, saveMatchInfo } from '@/app/lib/matchInfoStore';
 import { getFileFixtures } from '@/app/lib/resultsStore';
-import { getMissingLineups } from '@/app/2027/top14/admin/backfillLineups';
+import {
+  getMissingLineups,
+  keepNumberedSheets,
+} from '@/app/2027/top14/admin/backfillLineups';
 import {
   entryName,
   entryNumber,
@@ -107,6 +110,7 @@ const backfill = async (
     const sheets = toRosterNames({ ...read, ...known }, players);
     if (Object.keys(sheets).length) found[past] = sheets;
   }
+  await backfillMatchInfo(round, calendar, started, wanted.map((w) => w.round));
   const saved = Object.keys(found).map(Number);
   // one write for all the rounds
   if (saved.length) {
@@ -115,12 +119,46 @@ const backfill = async (
       teamsheets: {
         ...prev.teamsheets,
         ...Object.fromEntries(
-          saved.map((r) => [r, { ...prev.teamsheets[r], ...found[r] }]),
+          // a match read for one club also holds the other's sheet: the saved
+          // one with numbers is kept, whatever was saved meanwhile
+          saved.map((r) => [
+            r,
+            {
+              ...prev.teamsheets[r],
+              ...keepNumberedSheets(found[r]!, prev.teamsheets[r]),
+            },
+          ]),
         ),
       },
     }));
   }
   return { saved, incomplete };
+};
+
+// Played rounds whose lineups came from data/lineups.js have no stadium or
+// kick-off saved: read them from the site, the lineups left as they are. One
+// round a call at most on Vercel's clock, the rest at the next press.
+const backfillMatchInfo = async (
+  round: number,
+  calendar: string,
+  started: number,
+  // rounds the lineup backfill has just read from the site
+  done: number[],
+) => {
+  const now = new Date();
+  for (const [key, fixtures] of Object.entries(getFileFixtures())) {
+    const past = Number(key);
+    if (past >= round || done.includes(past)) continue;
+    if (!fixtures.every((m) => new Date(m.date_match) < now)) continue;
+    if (process.env.VERCEL && Date.now() - started > BACKFILL_MS) return;
+    if (Object.keys(await getMatchInfo(past).catch(() => ({}))).length) continue;
+    try {
+      const result = await fetchLineups(SEASON, fixtures, CALENDAR_URL, calendar);
+      await saveMatchInfo(past, result.info);
+    } catch (e) {
+      console.error(`Round ${past} match info not read`, e);
+    }
+  }
 };
 
 // use the roster's spelling where a player is found, so matching works
