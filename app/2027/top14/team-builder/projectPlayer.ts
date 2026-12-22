@@ -1,4 +1,5 @@
-import { getRoundPlayerOnlyPoints, getTeamPoints } from '../statsUtil';
+import { getRoundPlayerOnlyPoints } from '../statsUtil';
+import { getExpectedTeamPoints } from './teamPoints';
 
 // The most tries counted in a match when averaging (the team builder's default;
 // the backtest's "max 1 try")
@@ -24,6 +25,7 @@ export const projectPlayer = ({
   maxTries,
   fade,
   form,
+  marginSd,
 }: {
   player: { position: string; stats: { detail: any[] } };
   isMatchHome: boolean;
@@ -40,6 +42,9 @@ export const projectPlayer = ({
   // experiment: mixes the average with the average of the player's latest
   // `games` appearances of a role, at `weight` (1 = only the latest)
   form?: Form;
+  // experiment: team points averaged over this spread of the result around the
+  // margin (teamPoints.ts) instead of taken at the margin
+  marginSd?: number;
 }) => {
   const rounds = player.stats.detail.filter(
     (round) => maxRound === undefined || round.numero <= maxRound,
@@ -60,7 +65,11 @@ export const projectPlayer = ({
     form,
   );
 
-  const expectedTeamPoints = getTeamPoints({ isMatchHome, result: margin });
+  const expectedTeamPoints = getExpectedTeamPoints({
+    isMatchHome,
+    margin,
+    sd: marginSd,
+  });
   const expectedStarterTeamPoints =
     (expectedTeamPoints * starter.minutes) / MATCH_MINUTES;
   const expectedSubTeamPoints =

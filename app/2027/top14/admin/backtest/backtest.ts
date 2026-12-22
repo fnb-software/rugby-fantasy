@@ -140,6 +140,7 @@ export const predictRound = ({
   cardRelief,
   startsWithBench,
   lineup,
+  marginSd,
 }: {
   players: any[];
   matches: Match[];
@@ -189,6 +190,8 @@ export const predictRound = ({
   // line-up strength for those who started (lineupStrength.ts). It replaces
   // `starterAdjustment`, which stays for a match without line-up prices.
   lineup?: LineupModel;
+  // see projectPlayer
+  marginSd?: number;
 }): Prediction[] =>
   players.flatMap((p) => {
     const played = p.stats?.detail?.find((r: any) => r.numero === round);
@@ -207,6 +210,7 @@ export const predictRound = ({
       maxRound: round - 1,
       fade,
       form,
+      marginSd,
     };
     const projection = projectPlayer({ ...fixture, maxTries });
     // the bench score has its own cap on tries

@@ -18,6 +18,7 @@ import {
   type Form,
 } from '../../team-builder/projectPlayer';
 import { WET_POINTS } from '../../matchHints';
+import { MARGIN_SD } from '../../team-builder/teamPoints';
 import { REFEREE_POINTS } from '../../referees';
 import { withRest } from './rest';
 import type { LineupModel } from '../../team-builder/lineupStrength';
@@ -58,6 +59,11 @@ export type Variant = {
   backUnits?: boolean;
   // starters moved by their recent minutes in all competitions (rest.ts)
   rest?: boolean;
+  // every club's margin held within this many points either way, so a big
+  // favourite counts no more than a modest one (clipMargins)
+  marginCap?: number;
+  // team points averaged over this spread of the result (teamPoints.ts)
+  marginSd?: number;
 };
 
 // The latest three results weigh almost the same, then each older one halves:
@@ -81,6 +87,12 @@ export const EXPERIMENTS: Variant[] = [
   { key: 'referee', label: `Referee: +${REFEREE_POINTS}`, referee: true },
   { key: 'cards', label: 'First card forgiven', cards: true },
   { key: 'rest', label: 'Rest: minutes in 28 days', rest: true },
+  { key: 'marginCap5', label: 'Margins capped at ±5', marginCap: 5 },
+  {
+    key: 'teamPointsSpread',
+    label: `Team points over a margin spread of ${MARGIN_SD}`,
+    marginSd: MARGIN_SD,
+  },
   { key: 'benchGames', label: 'Bench games at half', benchGames: 0.5 },
   // the team builder pulls toward the price: this is how it did without
   { key: 'noPrice', label: 'No price pull', noPrice: true },
@@ -90,6 +102,16 @@ export const EXPERIMENTS: Variant[] = [
   { key: 'form50', label: 'Form: half last 3', form: { games: 3, weight: 0.5 } },
   { key: 'form100', label: 'Form: only last 3', form: { games: 3, weight: 1 } },
 ];
+
+// Margins held within [-cap, cap]: the size of a big favourite's margin is the
+// least reliable part of it, and the squads built on it fell together on an upset
+export const clipMargins = (margins: Margins, cap: number): Margins =>
+  Object.fromEntries(
+    Object.entries(margins).map(([club, margin]) => [
+      club,
+      Math.max(-cap, Math.min(cap, margin)),
+    ]),
+  );
 
 // Each club's bookmaker margin plus half its gap to the line-up price margin
 // (same side's view); a club without both keeps what it has
@@ -129,6 +151,8 @@ export const predictVariant = ({
     noVenue,
     backUnits,
     rest,
+    marginCap,
+    marginSd,
   },
   lineupModel,
   backModel,
@@ -159,18 +183,20 @@ export const predictVariant = ({
     benchMaxTries,
   });
   const baselines = getBaselines(getPlayersBefore(players, round));
+  const usedMargins = halfToPrice
+    ? getHalfWayMargins(margins, lineupModel?.next ?? {})
+    : margins;
   const predictions = predictRound({
     benchStarts: { scale: 'position', typical: typical.bench, minutes: baselines },
     players,
     matches,
     round,
-    margins: halfToPrice
-      ? getHalfWayMargins(margins, lineupModel?.next ?? {})
-      : margins,
+    margins: marginCap === undefined ? usedMargins : clipMargins(usedMargins, marginCap),
     maxTries,
     benchMaxTries,
     fade,
     form,
+    marginSd,
     cardRelief: cards,
     startsWithBench: benchGames
       ? {
