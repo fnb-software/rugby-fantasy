@@ -78,6 +78,16 @@ describe('parseProbableLineups', () => {
     assert.equal(result.round, 'same');
   });
 
+  it('reads the short names of headings', () => {
+    for (const name of ["de l'UBB", 'de Bordeaux']) {
+      const result = parseProbableLineups(
+        `Le XV de départ probable ${name} : 15. Alpha.`,
+        ['Bordeaux-Bègles'],
+      );
+      assert.deepEqual(result.missing, [], name);
+    }
+  });
+
   it('warns when a list is short, and names the clubs not found', () => {
     const result = parseProbableLineups(
       'Le XV de départ probable de La Rochelle : 15. Alpha, 14. Bravo.',

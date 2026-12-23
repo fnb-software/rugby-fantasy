@@ -43,7 +43,7 @@ export const parseProbableLineups = (
     const heading = simplify(label!);
     if (heading.includes('probable')) {
       current =
-        clubs.find((club) => heading.endsWith(simplify(club))) ??
+        clubs.find((club) => namesOf(club).some((n) => heading.endsWith(n))) ??
         // no club named: the sides of the title, in turn
         (heading.endsWith('probable') ? awaited[0] : undefined);
       if (!current) continue;
@@ -98,10 +98,17 @@ export const isRugbyramaUrl = (text: string): boolean => {
 
 // --- helpers ---
 
-// the names some titles use, both simplified
+// the names some titles and headings use, both simplified
 const ALIASES: Record<string, string> = {
   paris: 'stade francais',
   ubb: 'bordeaux begles',
+  bordeaux: 'bordeaux begles',
+};
+
+// a club's simplified name and its aliases
+const namesOf = (club: string): string[] => {
+  const name = simplify(club);
+  return [name, ...Object.keys(ALIASES).filter((a) => ALIASES[a] === name)];
 };
 
 // the two clubs of a match title such as "Pau - Toulon", home first
