@@ -22,6 +22,8 @@ export type Group = {
   positionId?: number;
   // only players who wore this shirt number (needs `numbers` in getPairs)
   shirt?: number;
+  // only outliers in a slump before the round (needs `slumping` in getPairs)
+  slump?: boolean;
 };
 
 // The predicted and real points of the group's players. Without `top` they are
@@ -34,12 +36,15 @@ export const getPairs = ({
   variant,
   group,
   numbers,
+  slumping,
 }: {
   reference: Prediction[];
   variant: Prediction[];
   group: Group;
   // shirt number worn this round, by player id
   numbers?: Map<number, number>;
+  // ids of the players in a slump this round (slump.ts)
+  slumping?: { has: (id: number) => boolean };
 }): Pair[] => {
   const isStarter = group.role === 'starter';
   const predicted = (p: Prediction) =>
@@ -50,6 +55,7 @@ export const getPairs = ({
       (p) => group.positionId === undefined || p.id_position === group.positionId,
     )
     .filter((p) => group.shirt === undefined || numbers?.get(p.id) === group.shirt)
+    .filter((p) => !group.slump || slumping?.has(p.id))
     .sort((a, b) => predicted(b) - predicted(a))
     .slice(0, group.top ?? Infinity);
   const byId = new Map(variant.map((p) => [p.id, p]));

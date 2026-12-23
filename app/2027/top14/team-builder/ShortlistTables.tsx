@@ -16,6 +16,7 @@ import type { Role, ShortlistProps, ShortlistRow } from './shortlistRows';
 import { CheckChip, PassBadge } from './SupersubChips';
 import { GAMBLE_COUNT, type SupersubMark } from './supersubMarks';
 import { StarterChips } from './StarterChips';
+import SlumpHint from './SlumpHint';
 import { getDryCheck, getStarterChecks } from './starterChecks';
 import {
   isValidChoice,
@@ -256,6 +257,11 @@ const PlayerCell = ({
       )}
     </div>
     {found && <div className="text-violet-700">{describeBreak(found)}</div>}
+    {player.slump && (
+      <div>
+        <SlumpHint slump={player.slump} applied={!!player.slumpModifier} />
+      </div>
+    )}
     {children}
   </td>
 );

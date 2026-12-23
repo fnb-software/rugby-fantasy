@@ -21,6 +21,7 @@ import { WET_POINTS } from '../../matchHints';
 import { MARGIN_SD } from '../../team-builder/teamPoints';
 import { REFEREE_POINTS } from '../../referees';
 import { withRest } from './rest';
+import { getSlumpModifiers } from '../../team-builder/slump';
 import type { LineupModel } from '../../team-builder/lineupStrength';
 
 // New ideas are tried here against the settled strategy: in the experiments'
@@ -64,6 +65,9 @@ export type Variant = {
   marginCap?: number;
   // team points averaged over this spread of the result (teamPoints.ts)
   marginSd?: number;
+  // outliers in a slump moved toward their last starts (slump.ts)
+  // `true` for the rule's own ratio and weight
+  slump?: boolean | { ratio?: number; weight?: number };
 };
 
 // The latest three results weigh almost the same, then each older one halves:
@@ -92,6 +96,12 @@ export const EXPERIMENTS: Variant[] = [
     key: 'teamPointsSpread',
     label: `Team points over a margin spread of ${MARGIN_SD}`,
     marginSd: MARGIN_SD,
+  },
+  { key: 'slump', label: 'Slump: half last 2 starts', slump: true },
+  {
+    key: 'slump75',
+    label: 'Slump: 3/4 last 2 starts',
+    slump: { weight: 0.75 },
   },
   { key: 'benchGames', label: 'Bench games at half', benchGames: 0.5 },
   // the team builder pulls toward the price: this is how it did without
@@ -153,6 +163,7 @@ export const predictVariant = ({
     rest,
     marginCap,
     marginSd,
+    slump,
   },
   lineupModel,
   backModel,
@@ -197,6 +208,12 @@ export const predictVariant = ({
     fade,
     form,
     marginSd,
+    slump: slump
+      ? getSlumpModifiers(players, round, {
+          maxTries,
+          ...(slump === true ? {} : slump),
+        })
+      : undefined,
     cardRelief: cards,
     startsWithBench: benchGames
       ? {

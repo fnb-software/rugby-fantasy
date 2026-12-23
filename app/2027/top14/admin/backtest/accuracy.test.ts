@@ -123,6 +123,22 @@ describe('getPairs', () => {
   });
 });
 
+describe('getPairs, slumping group', () => {
+  it('keeps only the players in a slump', () => {
+    const predictions: any[] = [
+      makePrediction(1, { actual: 5 }),
+      makePrediction(2, { actual: 25 }),
+    ];
+    const pairs = getPairs({
+      reference: predictions,
+      variant: predictions,
+      group: { ...starters, slump: true },
+      slumping: new Set([1]),
+    });
+    assert.deepEqual(pairs, [{ predicted: 10, actual: 5 }]);
+  });
+});
+
 describe('getCorrelationGap', () => {
   // each round: actual points 1..6, predictions in the same order or reversed
   const round = (reversed: boolean) =>

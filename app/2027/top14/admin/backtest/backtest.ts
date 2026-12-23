@@ -141,6 +141,7 @@ export const predictRound = ({
   startsWithBench,
   lineup,
   marginSd,
+  slump,
 }: {
   players: any[];
   matches: Match[];
@@ -192,6 +193,9 @@ export const predictRound = ({
   lineup?: LineupModel;
   // see projectPlayer
   marginSd?: number;
+  // experiment: added to the starter average of the players listed, before the
+  // price pull (slump.ts)
+  slump?: Map<number, number>;
 }): Prediction[] =>
   players.flatMap((p) => {
     const played = p.stats?.detail?.find((r: any) => r.numero === round);
@@ -255,7 +259,10 @@ export const predictRound = ({
           : benchProjection.subPlayerAverage);
       const roleStrength = isStarter ? strength : null;
       // earlier starts corrected for their line-ups, before any mixing
-      const average = own - (roleStrength?.past ?? 0);
+      const average =
+        own -
+        (roleStrength?.past ?? 0) +
+        (isStarter ? slump?.get(p.id) ?? 0 : 0);
       const count = withStarts?.count ?? withBench?.count ?? roleCount;
       const pull = isStarter ? price : subPrice;
       const prior = pull ? getPricePrior(pull.models, p, round) : undefined;

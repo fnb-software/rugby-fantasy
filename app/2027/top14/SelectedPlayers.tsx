@@ -6,6 +6,7 @@ import { describeShirtHistory } from "./team-builder/shirtModifier";
 import ActualResult from "./team-builder/ActualResult";
 import { getActualTotal } from "./team-builder/actualTotal";
 import MinutesInput from "./team-builder/MinutesInput";
+import SlumpHint from "./team-builder/SlumpHint";
 import { getSquadMinutesRole } from "./team-builder/minutesOverride";
 import { PassBadge, SupersubChips } from "./team-builder/SupersubChips";
 
@@ -453,6 +454,11 @@ const Player = ({
           {player.thinCount} game{player.thinCount === 1 ? "" : "s"}:{" "}
           {player.thinModifier > 0 ? "+" : ""}
           {player.thinModifier.toFixed(1)}
+        </span>
+      )}
+      {player?.slump && (
+        <span className="ml-1">
+          <SlumpHint slump={player.slump} applied={!!player.slumpModifier} />
         </span>
       )}
       {player?.isProbableSheet && (

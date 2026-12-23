@@ -77,7 +77,7 @@ export const useShortlistRow = ({
     const typed = minutes[`${role}:${p.id}`];
     // typed minutes move "current" and "blended" as they do the solver's score
     const factor: number = isSub ? p.subFactor : p.starterFactor;
-    // zero unless "Rest" or "Rain" is ticked
+    // zero unless "Rest", "Slump" or "Rain" is ticked
     const current = isSub
       ? p.subPlayerAverage +
         p.expectedSubTeamPoints +
@@ -89,6 +89,7 @@ export const useShortlistRow = ({
         modifiers +
         thin +
         p.restModifier +
+        p.slumpModifier +
         p.wetModifier;
     // "current" without any adjustment
     const plain = isSub

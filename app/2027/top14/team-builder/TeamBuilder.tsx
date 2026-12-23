@@ -81,6 +81,7 @@ import {
   PRICE_WEIGHT,
 } from './priceShrink';
 import { getDisciplineRates } from './disciplineRates';
+import { getSlumpHint, getSlumps } from './slump';
 import { filterByOwner } from './filterByOwner';
 import {
   entryName,
@@ -289,6 +290,8 @@ const TeamBuilder = ({
   const [useWet, setUseWet] = useState(false);
   // off: better player predictions in the backtest, but no better teams
   const [useCardRelief, setUseCardRelief] = useState(false);
+  // off: still to be judged in the backtest, on the rounds from 13 on
+  const [useSlump, setUseSlump] = useState(false);
   const maxTries = useTryCap ? MAX_TRIES : undefined;
   const benchMaxTries = useTryCap ? MAX_BENCH_TRIES : undefined;
   // the round still to be played goes by today's prices; both price functions get
@@ -415,6 +418,11 @@ const TeamBuilder = ({
   };
 
   const shownRound = maxRound ? maxRound + 1 : currentRound;
+  // a hint unless "Slump" is ticked
+  const slumps = useMemo(
+    () => getSlumps(snapshot, shownRound, { maxTries: MAX_TRIES }),
+    [snapshot, shownRound],
+  );
   const roundInfo = rounds.find(
     (round) => parseInt(String(round.journee.numero)) === shownRound,
   );
@@ -535,6 +543,7 @@ const TeamBuilder = ({
             ),
           })
         : undefined;
+    const slump = isTeamsheetSub ? undefined : slumps.get(p.id);
     // a bench player's starts count too, brought down to bench level
     const withStarts =
       useBenchStarts && thinRole === 'sub' && !maxRound
@@ -658,8 +667,19 @@ const TeamBuilder = ({
     // everyone at the clubs of a wet match, as the backtest's column "Wet"
     const wetModifier =
       useWet && !maxRound && isWet(weather[match.clubdom]) ? WET_POINTS : 0;
+    const slumpHint =
+      slump &&
+      getSlumpHint(
+        slump,
+        priceModifier === undefined
+          ? undefined
+          : { count: thinCount, weight: PRICE_WEIGHT },
+      );
+    const slumpModifier =
+      useSlump && !maxRound ? slumpHint?.points ?? 0 : 0;
     const starterPoints =
       expected.expectedStarterPoints +
+      slumpModifier +
       shirtModifier +
       venueModifier +
       restModifier +
@@ -754,6 +774,8 @@ const TeamBuilder = ({
       nextRoundMinutes,
       subNextRoundPoints,
       ...getDisciplineRates(p.stats.detail, shownRound),
+      slump: slumpHint,
+      slumpModifier,
       // a past round's budget goes by the prices of the time
       valeur:
         shownRound < adminRound
@@ -1119,6 +1141,12 @@ const TeamBuilder = ({
             setUseCardRelief,
             'With a red or orange card this season, the first such match is left out of the player’s average. Otherwise the first yellow card’s 10 points are given back',
           )}
+          {toggle(
+            'Slump (3/4 on the last 2 starts)',
+            useSlump,
+            setUseSlump,
+            'Takes points from a starter in the best tenth of their position whose last 2 starts average 60% of their average or less: three quarters of the gap, after the price pull',
+          )}
           {resettable(
             'starters excluded',
             excludedStarterPlayers.length,
@@ -1315,6 +1343,14 @@ const TeamBuilder = ({
                     ),
                     borderWidth: 1,
                     backgroundColor: 'purple',
+                  },
+                  {
+                    label: 'Slump',
+                    data: sortedStarterPoints.map(
+                      (p) => p.slumpModifier * p.starterFactor,
+                    ),
+                    borderWidth: 1,
+                    backgroundColor: 'goldenrod',
                   },
                   {
                     label: 'Rain',

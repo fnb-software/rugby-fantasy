@@ -105,9 +105,10 @@ const TeamResultsEditor = ({
   const homeMargin =
     usualHomeMargin == null ? null : Math.round(usualHomeMargin);
   const priced = matches.filter((m) => bookmakerOdds?.[m.clubdom]);
+  const linedUp = matches.filter((m) => priceMargins?.[m.clubdom] !== undefined);
   return (
     <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-      {(homeMargin !== null || priced.length > 0) && (
+      {(homeMargin !== null || priced.length > 0 || linedUp.length > 0) && (
         <div className="col-span-full flex flex-wrap gap-2">
           {priced.length > 0 && (
             <button
@@ -133,6 +134,30 @@ const TeamResultsEditor = ({
               Use bookmaker margins
               {priced.length < matches.length &&
                 ` (${priced.length} of ${matches.length})`}
+            </button>
+          )}
+          {linedUp.length > 0 && (
+            <button
+              type="button"
+              onClick={() =>
+                onChange(
+                  linedUp.reduce(
+                    (margins, m) =>
+                      setMargin(
+                        margins,
+                        m,
+                        String(toWholeMargin(priceMargins![m.clubdom]!)),
+                      ),
+                    teamResultsExpected,
+                  ),
+                )
+              }
+              className="rounded px-3 py-1 text-sm bg-slate-200 hover:bg-slate-300"
+              title="Replaces the boxes of matches with two teamsheets by the margin from their player prices; nothing is saved until you save."
+            >
+              Use line-up price margins
+              {linedUp.length < matches.length &&
+                ` (${linedUp.length} of ${matches.length})`}
             </button>
           )}
           {homeMargin !== null && (
@@ -249,7 +274,7 @@ const TeamResultsEditor = ({
                         className="block text-slate-400"
                         title="Home side's margin from the player prices on both teamsheets. A cross-check: it has not improved on the bookmakers."
                       >
-                        price {formatMargin(Math.round(priceMargin))}
+                        price {formatMargin(toWholeMargin(priceMargin))}
                       </span>
                     )}
                   </span>

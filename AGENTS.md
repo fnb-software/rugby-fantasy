@@ -99,6 +99,11 @@ Remove an entry when you fix it.
 
 ## Local data
 
+**Look in `.local-data/` before reading the blob store.** Player snapshots:
+
+- This season (26/27): `.local-data/players/2027/dev/<userId>.json`.
+- Last season (25/26): `.local-data/players/2026/dev/<userId>.json`, rounds 1–21, stat labels already translated to the `lib_` keys. Fixtures are in `2026/top14/data/rounds.js`. Test ideas on both seasons; see "Using last season's data" in [docs/next-steps.md](docs/next-steps.md).
+
 With `LOCAL_DATA_DIR=.local-data` in `.env.development.local`, `npm run dev` keeps all data in that gitignored folder instead of the store (`app/lib/blob.ts`; import `get` and `put` from there, never from `@vercel/blob`). To refresh players into it, load the extension built by `cd extension && npm run build:firefox:local` (or `build:chrome:local`), in `extension/.output/*-localapp`. Remove the line, and use the usual build, to go back.
 
 ## Blob quota

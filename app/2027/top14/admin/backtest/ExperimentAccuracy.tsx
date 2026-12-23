@@ -10,6 +10,8 @@ import { getVenueModel } from '../../team-builder/venueModifier';
 import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
 import { getPlayedBackModel } from './unitStrength';
 import type { ShirtStart } from './shirtNumbers';
+import { getSlumpModifiers, SLUMP_GAMES } from '../../team-builder/slump';
+import { MAX_TRIES } from '../../team-builder/projectPlayer';
 import { predictVariant, REFERENCE, type Variant } from './experiments';
 import {
   getAccuracy,
@@ -70,6 +72,12 @@ const POSITION_GROUPS: Group[] = POSITIONS.flatMap(({ id, label }) => [
     top: POSITION_TOP,
   },
 ]);
+
+// The few players the "Slump" experiment changes, too few to show in the
+// pooled groups
+const SLUMP_GROUPS: Group[] = [
+  { key: 'slump', label: 'Slumping outliers', role: 'starter', slump: true },
+];
 
 // The full backtest's methods, predicted there, shown first in the accuracy
 // tables to see what the experiments are compared with
@@ -153,8 +161,11 @@ export const useAccuracy = ({
       const numbers = new Map(
         shirtStarts.filter((s) => s.round === round).map((s) => [s.playerId, s.number]),
       );
+      const slumping = getSlumpModifiers(players, round, {
+        maxTries: MAX_TRIES,
+      });
       pairs[round] = Object.fromEntries(
-        [...GROUPS, ...POSITION_GROUPS, ...SHIRT_GROUPS].flatMap((group) =>
+        [...GROUPS, ...SLUMP_GROUPS, ...POSITION_GROUPS, ...SHIRT_GROUPS].flatMap((group) =>
           [...PROVEN, ...variants].filter(({ key }) => byVariant[key]).map(({ key }) => [
             `${group.key}:${key}`,
             getPairs({
@@ -162,6 +173,7 @@ export const useAccuracy = ({
               variant: byVariant[key],
               group,
               numbers,
+              slumping,
             }),
           ]),
         ),
@@ -335,6 +347,22 @@ export const AccuracyTables = function AccuracyTables({
               </tbody>
             </table>
           </TableScroll>
+          <h3 className="font-bold mt-4">
+            Prediction accuracy: slumping outliers
+          </h3>
+          <p className="max-w-2xl text-gray-600">
+            Only the starters the &quot;Slump&quot; experiments change, all
+            rounds together: in the best tenth of their position by average,
+            with their last {SLUMP_GAMES} starts far below it. The same players
+            for every column, with their number in brackets. There are few, so
+            compare the error and ignore the correlation.
+          </p>
+          <PooledTable
+            groups={SLUMP_GROUPS}
+            accuracy={accuracy}
+            rounds={rounds}
+            columns={accuracyColumns}
+          />
           <h3 className="font-bold mt-4">Prediction accuracy by position</h3>
           <p className="max-w-2xl text-gray-600">
             Starters only, all rounds together, cells as above. &quot;Top{' '}
