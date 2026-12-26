@@ -14,15 +14,16 @@ In a fresh clone or worktree, `npm install` first (it also copies the MiniZinc w
 | --- | --- | --- |
 | `npx tsc --noEmit` | TypeScript or JavaScript outside `extension/`, or dependencies | Errors already exist on the base: compare with the base, add none. Delete `tsconfig.tsbuildinfo` afterwards. |
 | `npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts"` | `app/`, `2027/`, or dependencies | Three tests of `getDzn.test.ts` already fail on the base: no other may. |
+| `npm run lint` | TypeScript or JavaScript, `eslint.config.mjs`, or dependencies | Errors and warnings already exist on the base, so it exits non-zero: compare with the base by file and rule, add none. |
 | `npm run build` | app code, models, configuration, dependencies | Passes without secrets. It ignores type errors, so it says nothing about types. It can rewrite `next-env.d.ts`: `git restore next-env.d.ts`. |
 | `cd extension && npm ci && npm run build:chrome && npm run build:firefox` | `extension/`, or `app/` files it imports | Both build. A build does not type-check. |
 | `cd extension && npx tsc --noEmit` (after its `npm ci`) | `extension/`, or `app/` files it imports | Errors already exist on the base, in `app/` files: compare with the base, add none. |
 
-There is no lint (`npm run lint` fails: Next no longer has `next lint`) and `npm test` is a stub. The commands of the past seasons (`2023/`, `2026/`) and the `update:*` data scripts are not checks.
+`npm test` is a stub. The commands of the past seasons (`2023/`, `2026/`) and the `update:*` data scripts are not checks.
 
 ## Full check
 
-Run by the lead, never listed by a reviewer as not verified. For a change to anything but Markdown: `npm install`, then `npx tsc --noEmit`, the tests and `npm run build` as above, and both extension builds and the extension's `npx tsc --noEmit` when `extension/` or an `app/` file it imports changed. It passes when nothing fails that does not also fail on the base.
+Run by the lead, never listed by a reviewer as not verified. For a change to anything but Markdown: `npm install`, then `npm run lint`, `npx tsc --noEmit`, the tests and `npm run build` as above, and both extension builds and the extension's `npx tsc --noEmit` when `extension/` or an `app/` file it imports changed. It passes when nothing fails that does not also fail on the base.
 
 ## Implementing
 
