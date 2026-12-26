@@ -1,14 +1,20 @@
 import { signIn, auth } from "@/auth";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { getSafeCallbackPath } from "./getSafeCallbackPath";
 
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackUrl?: string; error?: string }>;
+  searchParams: Promise<{ callbackUrl?: string | string[]; error?: string }>;
 }) {
   const session = await auth();
   const params = await searchParams;
-  if (session?.user?.id) redirect(params.callbackUrl ?? "/");
+  const callbackPath = getSafeCallbackPath(
+    params.callbackUrl,
+    await getSiteHost(),
+  );
+  if (session?.user?.id) redirect(callbackPath);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-zinc-950 text-zinc-100">
@@ -30,7 +36,7 @@ export default async function SignInPage({
         <form
           action={async () => {
             "use server";
-            await signIn("google", { redirectTo: params.callbackUrl ?? "/" });
+            await signIn("google", { redirectTo: callbackPath });
           }}
         >
           <button
@@ -43,4 +49,12 @@ export default async function SignInPage({
       </div>
     </div>
   );
+}
+
+// The host Auth.js builds its own absolute URLs with
+async function getSiteHost() {
+  const envUrl = process.env.AUTH_URL ?? process.env.NEXTAUTH_URL;
+  if (envUrl) return new URL(envUrl).host;
+  const requestHeaders = await headers();
+  return requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
 }
