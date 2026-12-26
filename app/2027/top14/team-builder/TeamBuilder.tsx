@@ -24,6 +24,10 @@ import {
 import { usePathname, useRouter } from 'next/navigation';
 import { getActualAppearance } from './actualAppearance';
 import SelectedPlayers from '../SelectedPlayers';
+import SavedTeamsPanel from './SavedTeamsPanel';
+import { dismissTeam, saveTeam, useSavedTeams } from './savedTeamsStore';
+import type { SquadSnapshot } from './compareTeams';
+import { getCaptainIndex, getSquadPoints } from './squadTotal';
 import { solve } from '../solve';
 import fantasyModel from '../../../../2027/top14/minizinc/fantasy_total.mzn';
 import WantedPlayers from '../WantedPlayers';
@@ -237,6 +241,11 @@ const TeamBuilder = ({
   const [selectedPlayerIds, setSelectedPlayerIds] = useState<(number | null)[]>(
     Array(21).fill(null),
   );
+  // the squad panel's budget and locks
+  const [budget, setBudget] = useState<number | undefined>(undefined);
+  const [lockedPlayerIds, setLockedPlayerIds] = useState<number[]>([]);
+  const [lockedCaptainId, setLockedCaptainId] = useState<number | null>(null);
+  const savedTeams = useSavedTeams().filter((t) => t.round === currentRound);
   const [popover, setPopover] = useState({
     visible: false,
     x: 0,
@@ -865,6 +874,55 @@ const TeamBuilder = ({
     return assignPlayerToSlot({ slots: resolved, player, slotIndex }).map(
       (p: any) => p?.id ?? null,
     );
+  };
+
+  // the squad and settings on screen, as saved for comparison
+  const getSnapshot = (): SquadSnapshot => {
+    const picked = selectedPlayers.slice(0, 18);
+    const ids = picked.map((p) => p?.id ?? null);
+    const captainIndex = getCaptainIndex(selectedPlayers, lockedCaptainId);
+    return {
+      ids,
+      points: getSquadPoints(selectedPlayers, captainIndex),
+      price: picked.reduce((sum, p) => sum + (Number(p?.valeur) || 0), 0),
+      settings: {
+        filterByTeamsheet,
+        shirtModifier: useShirtModifier,
+        matchModifier,
+        tryCap: useTryCap,
+        priceShrink: usePriceShrink,
+        thinRecords: useThinModifier,
+        benchStarts: useBenchStarts,
+        benchPrice: useBenchPrice,
+        rest: useRest,
+        wet: useWet,
+        cardRelief: useCardRelief,
+        slump: useSlump,
+        owner,
+        maxRound: maxRound || 0,
+        budget,
+        // a lock on a player who is not in the squad does nothing
+        lockedIds: lockedPlayerIds.filter((id) => ids.includes(id)),
+        captainId:
+          lockedCaptainId !== null &&
+          ids.slice(0, 15).includes(lockedCaptainId)
+            ? lockedCaptainId
+            : null,
+        excludedStarterIds: excludedStarterPlayers,
+        excludedSubIds: excludedSubPlayers,
+        reserveIds: selectedPlayers.slice(18).flatMap((p) => (p ? [p.id] : [])),
+        typedMinutes: shortlistMinutes,
+        margins: teamResultsExpected,
+        bidWinners: Object.fromEntries(
+          Object.entries(bidWinners).filter(([id, winner]) => {
+            const owner = snapshotById.get(Number(id))?.proprietaire;
+            return winner === '__free__'
+              ? owner?.id !== ''
+              : winner !== owner?.nom;
+          }),
+        ),
+      },
+    };
   };
 
   const resolvePopoverPlayer = () => {
@@ -1587,6 +1645,13 @@ const TeamBuilder = ({
           filterByTeamsheet={filterByTeamsheet}
           showActual={hasActuals}
           onMinutes={setTypedMinutes}
+          budget={budget}
+          setBudget={setBudget}
+          lockedPlayerIds={lockedPlayerIds}
+          setLockedPlayerIds={setLockedPlayerIds}
+          lockedCaptainId={lockedCaptainId}
+          setLockedCaptainId={setLockedCaptainId}
+          onSave={() => saveTeam(currentRound, getSnapshot())}
           // a past round keeps its own figures
           minutesDisabled={!!maxRound}
           removePlayer={(player) => {
@@ -1644,6 +1709,20 @@ const TeamBuilder = ({
             setSearchModal({ visible: true, position: slotIndex });
           }}
         />
+        {savedTeams.length > 0 && (
+          <SavedTeamsPanel
+            teams={savedTeams}
+            screen={getSnapshot()}
+            screenIds={selectedPlayerIds}
+            nameOf={(id) => snapshotById.get(id)?.nom ?? `#${id}`}
+            clubs={roundInfo.journee.matchs.map((m): [string, string] => [
+              m.clubdom,
+              m.clubext,
+            ])}
+            onLoad={setSelectedPlayerIds}
+            onDismiss={dismissTeam}
+          />
+        )}
       </section>
       <div>
         <WantedPlayers

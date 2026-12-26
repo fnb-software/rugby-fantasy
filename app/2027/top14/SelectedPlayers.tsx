@@ -9,6 +9,7 @@ import MinutesInput from "./team-builder/MinutesInput";
 import SlumpHint from "./team-builder/SlumpHint";
 import { getSquadMinutesRole } from "./team-builder/minutesOverride";
 import { PassBadge, SupersubChips } from "./team-builder/SupersubChips";
+import { getCaptainIndex, getSquadPoints } from "./team-builder/squadTotal";
 
 const getSlotPosition = ({ slotIndex }: { slotIndex: number }) => {
   if (slotIndex < 15) return 15 - slotIndex;
@@ -50,15 +51,20 @@ const SelectedPlayers = ({
   onMinutes,
   minutesDisabled,
   removePlayer,
+  budget,
+  setBudget,
+  lockedPlayerIds,
+  setLockedPlayerIds,
+  lockedCaptainId,
+  setLockedCaptainId,
+  // keeps the squad to compare later ones with
+  onSave,
   onSolveTeam,
   excludeStarter,
   excludeSub,
   onSearchPlayer,
 }) => {
   const [status, setStatus] = useState<"solving" | undefined>(undefined);
-  const [lockedPlayerIds, setLockedPlayerIds] = useState<string[]>([]);
-  const [lockedCaptainId, setLockedCaptainId] = useState<string | number | null>(null);
-  const [budget, setBudget] = useState<number | undefined>(undefined);
   const [solveError, setSolveError] = useState<string | null>(null);
   const [hoveredOwner, setHoveredOwner] = useState<string | null>(null);
   const [hoveredTeam, setHoveredTeam] = useState<string | null>(null);
@@ -66,26 +72,7 @@ const SelectedPlayers = ({
     return null;
   }
 
-  const lockedCaptainIndex = lockedCaptainId
-    ? players
-        .slice(0, 15)
-        .findIndex((player) => player?.id === lockedCaptainId)
-    : -1;
-  const captainIndex =
-    lockedCaptainIndex !== -1
-      ? lockedCaptainIndex
-      : players
-          .slice(0, 15)
-          .reduce(
-            (bestIndex, player, index) =>
-              player &&
-              (bestIndex === -1 ||
-                player.expectedStarterPoints >
-                  players[bestIndex].expectedStarterPoints)
-                ? index
-                : bestIndex,
-            -1,
-          );
+  const captainIndex = getCaptainIndex(players, lockedCaptainId);
 
   const actual = showActual
     ? getActualTotal(players, captainIndex)
@@ -155,6 +142,14 @@ const SelectedPlayers = ({
             </>
           )}
           {!status && <>Solve team</>}
+        </button>
+        <button
+          title="Keep this squad, its points, price and settings, to compare with later ones. Lost on reload"
+          onClick={onSave}
+          disabled={!players.slice(0, 18).some((player) => !!player)}
+          className="px-3 py-1.5 text-sm font-medium text-slate-700 bg-slate-200 hover:bg-slate-300 rounded-lg transition-colors disabled:opacity-50"
+        >
+          Save for comparison
         </button>
         {solveError && (
           <span role="alert" className="text-red-700 text-sm">
@@ -257,30 +252,7 @@ const SelectedPlayers = ({
       )}
       <div className="mt-2 text-base font-bold">
         Total:{" "}
-        {(
-          players
-            .slice(0, 15)
-            .reduce(
-              (total, player) => total + (player?.expectedStarterPoints || 0),
-              0,
-            ) +
-          (captainIndex !== -1
-            ? players[captainIndex].expectedStarterPoints
-            : 0) +
-          players
-            .slice(16, 18)
-            .reduce(
-              (total, player) => total + (player?.expectedStarterPoints || 0),
-              0,
-            ) /
-            2 +
-          (players[15]
-            ? Math.max(
-                players[15].expectedSubPoints * 3,
-                players[15].expectedStarterPoints / 2,
-              )
-            : 0)
-        ).toFixed(0)}{" "}
+        {getSquadPoints(players, captainIndex).toFixed(0)}{" "}
       </div>
       {actual && (
         <div
