@@ -903,11 +903,6 @@ const TeamBuilder = ({
         budget,
         // a lock on a player who is not in the squad does nothing
         lockedIds: lockedPlayerIds.filter((id) => ids.includes(id)),
-        captainId:
-          lockedCaptainId !== null &&
-          ids.slice(0, 15).includes(lockedCaptainId)
-            ? lockedCaptainId
-            : null,
         excludedStarterIds: excludedStarterPlayers,
         excludedSubIds: excludedSubPlayers,
         reserveIds: selectedPlayers.slice(18).flatMap((p) => (p ? [p.id] : [])),

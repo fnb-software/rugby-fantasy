@@ -22,7 +22,6 @@ export type PickSettings = {
   maxRound: number;
   budget: number | undefined;
   lockedIds: number[];
-  captainId: number | null;
   excludedStarterIds: number[];
   excludedSubIds: number[];
   reserveIds: number[];
@@ -158,13 +157,6 @@ export const describeSettings = ({
     add(hadNot, without(screen[key], saved[key]));
   };
   list('lockedIds', 'Locked', 'Not locked');
-  if (saved.captainId !== screen.captainId) {
-    lines.push(
-      saved.captainId === null
-        ? 'No captain lock'
-        : `Captain lock: ${nameOf(saved.captainId)}`,
-    );
-  }
   list('excludedStarterIds', 'Excluded as starter', 'Not excluded as starter');
   list('excludedSubIds', 'Excluded from bench', 'Not excluded from bench');
   list('reserveIds', 'Reserve', 'Not a reserve');
