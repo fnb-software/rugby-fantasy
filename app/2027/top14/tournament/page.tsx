@@ -6,7 +6,7 @@ import TournamentTeam from "../TournamentTeam";
 
 const Fantasy = async () => {
   const session = await auth();
-  if (!session?.user?.id) redirect("/signin?callbackUrl=/2026/top14");
+  if (!session?.user?.id) redirect("/signin?callbackUrl=/2027/top14/tournament");
   const players = (await getPlayers(session.user.id)) as any[];
   if (players.length === 0) return <NoPlayers />;
 
