@@ -91,7 +91,14 @@ const SavedTeamsPanel = ({
               <th className="text-left font-medium whitespace-nowrap">
                 {label}
               </th>
-              <td />
+              {/* who of the group is missing from at least one saved team */}
+              <td className="max-w-[16rem]">
+                {names([
+                  ...new Set(
+                    columns.flatMap(({ groups }) => groups[index].screenOnly),
+                  ),
+                ])}
+              </td>
               {columns.map(({ team, groups }) => (
                 <td key={team.number} className="max-w-[16rem]">
                   {!differs(groups[index]) && '='}

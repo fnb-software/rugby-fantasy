@@ -125,7 +125,9 @@ export const describeSettings = ({
   }
   if (saved.maxRound !== screen.maxRound) {
     lines.push(
-      saved.maxRound ? `Stats until round ${saved.maxRound}` : 'All stats',
+      `Count stats until: ${
+        saved.maxRound ? `Round ${saved.maxRound}` : 'All'
+      }`,
     );
   }
   if (saved.budget !== screen.budget) {
@@ -153,12 +155,19 @@ export const describeSettings = ({
         lines.push(`${label}: ${[...new Set(ids)].map(nameOf).join(', ')}`);
       }
     };
-    add(had, without(saved[key], screen[key]));
-    add(hadNot, without(screen[key], saved[key]));
+    // as sets: a player excluded twice is still just excluded
+    add(
+      had,
+      saved[key].filter((id) => !screen[key].includes(id)),
+    );
+    add(
+      hadNot,
+      screen[key].filter((id) => !saved[key].includes(id)),
+    );
   };
   list('lockedIds', 'Locked', 'Not locked');
-  list('excludedStarterIds', 'Excluded as starter', 'Not excluded as starter');
-  list('excludedSubIds', 'Excluded from bench', 'Not excluded from bench');
+  list('excludedStarterIds', 'Starter excluded', 'Starter not excluded');
+  list('excludedSubIds', 'Sub excluded', 'Sub not excluded');
   list('reserveIds', 'Reserve', 'Not a reserve');
   for (const key of union(saved.typedMinutes, screen.typedMinutes)) {
     const minutes = saved.typedMinutes[key];
@@ -187,24 +196,25 @@ export const describeSettings = ({
   return lines;
 };
 
+// named as the team builder's controls are
 const TOGGLES = [
-  ['filterByTeamsheet', 'Teamsheet filter'],
-  ['shirtModifier', 'Shirt number'],
-  ['tryCap', 'Try cap'],
-  ['priceShrink', 'Starter price pull'],
-  ['thinRecords', 'Thin records'],
-  ['benchStarts', 'Bench starts'],
-  ['benchPrice', 'Bench price pull'],
+  ['filterByTeamsheet', 'Filter by teamsheet'],
+  ['shirtModifier', 'Shirt number modifier'],
+  ['tryCap', 'Cap tries'],
+  ['priceShrink', 'Pull starters toward their price'],
+  ['thinRecords', 'Temper thin records'],
+  ['benchStarts', 'Count starts for bench players'],
+  ['benchPrice', 'Pull bench players toward their price'],
   ['rest', 'Rest'],
   ['wet', 'Rain'],
-  ['cardRelief', 'First card forgiven'],
+  ['cardRelief', 'Forgive the first card'],
   ['slump', 'Slump'],
 ] as const;
 
 const MATCH_MODIFIERS = {
-  off: 'off',
-  venue: 'home and margin',
-  lineup: 'line-up price',
+  off: 'Off',
+  venue: 'Home and margin',
+  lineup: 'Line-up price',
 };
 
 const describeOwner = (owner: string) =>

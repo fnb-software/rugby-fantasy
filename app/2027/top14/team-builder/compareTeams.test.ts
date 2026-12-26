@@ -146,6 +146,16 @@ describe('describeSettings', () => {
     );
   });
 
+  it('ignores a player excluded twice', () => {
+    assert.deepEqual(
+      describeChange(
+        { excludedStarterIds: [1], excludedSubIds: [2, 2] },
+        { excludedStarterIds: [1, 1], excludedSubIds: [2] },
+      ),
+      [],
+    );
+  });
+
   it('describes typed minutes by player and role', () => {
     assert.deepEqual(
       describeChange(
@@ -168,12 +178,12 @@ describe('describeSettings', () => {
         bidWinners: { 6: '__free__' },
       }),
       [
-        'Match modifier: off',
+        'Match modifier: Off',
         'Owner: Bob + free',
-        'Stats until round 4',
+        'Count stats until: Round 4',
         'Budget 120',
-        'Excluded as starter: P8',
-        'Excluded from bench: P9',
+        'Starter excluded: P8',
+        'Sub excluded: P9',
         'P6: bid set to free',
       ],
     );
