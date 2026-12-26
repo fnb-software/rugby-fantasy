@@ -58,5 +58,10 @@
     "cpy-cli": "^5.0.0",
     "raw-loader": "^4.0.2",
     "tsx": "^4.21.0"
+  },
+  "allowScripts": {
+    "esbuild": false,
+    "@swc/core": false,
+    "fsevents": false
   }
 }
