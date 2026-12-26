@@ -7,7 +7,9 @@
 // The app is `githubApp` in the project config. Its `app-id.txt` and `private-key.pem` are in ~/.config/<app> (or the
 // folder in <APP>_DIR, the name in capitals with `_` for `-`), outside the repository, as is the cache of the hour-long
 // token. Without them, or when GitHub gives no token, or with no app set, the command runs as the user's own account and
-// says so on stderr. A push to an SSH `origin` goes over HTTPS, so that it uses the token. The user's `gh` login and git
+// says so on stderr. A push to an SSH `origin` goes over HTTPS, so that it uses the token. An SSH `origin` may name a host
+// alias: it counts as GitHub only when `ssh -G` (the `ssh` on PATH, with its usual config) resolves it to github.com, and
+// not when there is no `ssh` or no such alias. The user's `gh` login and git
 // config are never changed. No command prints the key or a token. A broken project config stops the command.
 // `file-issue` labels the issue `from-another-project` (creating the label there when missing) and writes above the text
 // which repository and kit version it comes from. Its token is another one, for that repository, to write issues only.
@@ -25,6 +27,8 @@ const CONFIG = fileURLToPath(new URL('../../agent-kit.json', import.meta.url));
 // Only what a lead or a subagent writes with: `gh auth`, an alias or an extension could print the token or hand it on.
 const GH_AREAS = ['pr', 'issue', 'api', 'label', 'repo', 'run', 'workflow', 'release', 'search'];
 const GIT_WRITES = ['commit', 'merge', 'push'];
+// GitHub's own names. Any other host is GitHub only when it is an SSH alias that leads to one of the first two.
+const GITHUB_HOSTS = ['github.com', 'ssh.github.com', 'www.github.com'];
 const PROJECT = fileURLToPath(new URL('../../../', import.meta.url));
 const VERSION = new URL('../version.json', import.meta.url); // written by sync beside this folder
 const FOREIGN_LABEL = 'from-another-project';
@@ -48,10 +52,39 @@ async function call(path, auth, method = 'GET', body) {
   return data;
 }
 
+/** Whether SSH to this host reaches GitHub: by its name, or by what the user's SSH config makes of an alias. */
+function sshToGithub(user, host, port) {
+  if (GITHUB_HOSTS.includes(host.toLowerCase())) return true;
+  // Nothing that `ssh` would read as an option, or its config hand to a shell.
+  if (![host, user ?? 'git'].every((word) => /^\w[\w.+-]*$/.test(word))) return false;
+  const args = ['-G', ...(port ? ['-p', port] : []), '--', user ? `${user}@${host}` : host];
+  const { status, stdout } = spawnSync('ssh', args, { encoding: 'utf8', timeout: 10000 });
+  return status === 0 && /^hostname (ssh\.)?github\.com\r?$/im.test(stdout);
+}
+
+/** `{ owner, repo, ssh }` of the address of a GitHub repository, or null. `ssh`: of an SSH one, what precedes the owner. */
+function github(url) {
+  const web = /^(?:https?|git):\/\/(?:[^/?#]*@)?([^/?#@:]+)(?::\d+)?\//i.exec(url);
+  // `ssh://[user@]host[:port]/path`, or `[user@]host:path` (a single letter is a Windows drive).
+  const ssh = /^(?:ssh|git\+ssh|ssh\+git):\/\/(?:([^/@]*)@)?([^/@:]+)(?::(\d+))?\//i.exec(url)
+    ?? (url.includes('://') ? null : /^(?:([^/@:]+)@)?([^/@:]{2,}):\/?/.exec(url));
+  const found = web ?? ssh;
+  const [, owner, repo] = (found && /^([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(url.slice(found[0].length))) ?? [];
+  if (!repo) return null;
+  if (web) return GITHUB_HOSTS.includes(web[1].toLowerCase()) ? { owner, repo } : null;
+  return sshToGithub(ssh[1], ssh[2], ssh[3]) ? { owner, repo, ssh: ssh[0] } : null;
+}
+
+/** What `git remote get-url <flags> origin` says in a folder, a line each. */
+function originUrls(dir, flags = [], env = process.env) {
+  const { stdout } = spawnSync('git', ['-C', dir, 'remote', 'get-url', ...flags, 'origin'], { encoding: 'utf8', env });
+  return stdout?.split(/\r?\n/).filter(Boolean) ?? [];
+}
+
 /** `[owner, repo]` of the `origin` of a folder, or an empty list. */
 function origin(dir) {
-  const { stdout } = spawnSync('git', ['-C', dir, 'remote', 'get-url', 'origin'], { encoding: 'utf8' });
-  return /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(stdout?.trim() ?? '')?.slice(1) ?? [];
+  const found = github(originUrls(dir)[0] ?? '');
+  return found ? [found.owner, found.repo] : [];
 }
 
 /** The app's `{ token, name, email }` for the repository of `dir`, from the cache while the token has more than five
@@ -64,7 +97,7 @@ async function app(dir, other) {
   if (missing.length) throw new Error(`${missing.join(' and ')} missing from ${DIR}`);
   const appId = readFileSync(join(DIR, 'app-id.txt'), 'utf8').trim();
   const [owner, repo] = other ?? origin(dir);
-  if (!repo) throw new Error('origin is not a github.com repository');
+  if (!repo) throw new Error('origin is not a github.com repository, nor an SSH host alias that `ssh -G` resolves to github.com');
 
   let cached = null;
   try { cached = JSON.parse(readFileSync(CACHE, 'utf8')); } catch { /* none yet */ }
@@ -178,16 +211,18 @@ if (bot && program === 'gh') {
   // The token reaches git through the environment: an empty helper drops the user's, then one for github.com only.
   env.AGENT_GH_TOKEN = bot.token;
   env.GIT_TERMINAL_PROMPT = '0';
-  // An SSH origin would be pushed to with the user's key, so it is rewritten to HTTPS.
+  // An SSH origin would be pushed to with the user's key, so it is rewritten to HTTPS, an alias of github.com included.
+  const written = originUrls(dir, ['--push', '--all']).map((url) => github(url)?.ssh).filter(Boolean);
+  const rewritten = new Set(['git@github.com:', 'ssh://git@github.com/', ...written]);
   const config = [['credential.helper', ''], ['credential.https://github.com.helper', ''],
     ['credential.https://github.com.helper', '!f() { test "$1" = get && printf \'username=x-access-token\\npassword=%s\\n\' "$AGENT_GH_TOKEN"; }; f'],
-    ['url.https://github.com/.insteadOf', 'git@github.com:'], ['url.https://github.com/.insteadOf', 'ssh://git@github.com/']];
+    ...[...rewritten].map((from) => ['url.https://github.com/.insteadOf', from])];
   const first = Number(env.GIT_CONFIG_COUNT) || 0;
   config.forEach(([key, value], i) => { env[`GIT_CONFIG_KEY_${first + i}`] = key; env[`GIT_CONFIG_VALUE_${first + i}`] = value; });
   env.GIT_CONFIG_COUNT = String(first + config.length);
   // Another form of SSH address, or the user's own URL rewrites, can still lead elsewhere.
-  const to = spawnSync('git', ['-C', dir, 'remote', 'get-url', '--push', 'origin'], { encoding: 'utf8', env }).stdout?.trim() ?? '';
-  if (!/^https:\/\/([^/@]*@)?github\.com\//.test(to)) {
+  const to = originUrls(dir, ['--push', '--all'], env);
+  if (!to.length || !to.every((url) => /^https:\/\/([^/@]*@)?github\.com\//.test(url))) {
     process.stderr.write("agent-gh: the GitHub App is unavailable for this push (origin is not reached over HTTPS), so git may use the user's own credentials: say so in your report.\n");
   }
 } else if (bot) {
