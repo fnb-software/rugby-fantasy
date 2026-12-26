@@ -30,6 +30,7 @@ The flow for the weekly pick is [TeamBuilder.tsx](app/2027/top14/team-builder/Te
 npm install                      # also copies the MiniZinc wasm into public/
 npm run dev                      # http://localhost:3000
 npm run build
+npm run lint                     # ESLint with Next's rules, the extension included, past seasons not
 npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts"
 npx tsc --noEmit                 # leaves tsconfig.tsbuildinfo behind; delete it
 cd 2027/top14 && npm run update:rounds    # regenerate data/rounds.js; stops on an API error
@@ -38,6 +39,7 @@ cd 2027/top14 && npm run update:lineups -- 2026   # last season's, into 2026/top
 cd extension && npm run build:firefox     # or build:chrome
 ```
 
+- `npm run lint` reports findings that already exist, so it exits non-zero; compare before and after your change. `next build` does not lint.
 - There is no `npm test`. The root `mz:*` scripts are left over from 2023.
 - `next build` ignores type errors (`next.config.js`), so a green build proves nothing about types.
 - As of 2026-12-04, three tests in `getDzn.test.ts` fail: they expect `getDzn` to add empty players, but `solver/page.tsx` does that now. `tsc` also reports errors, including in current-season app code, `app/lib`, `auth.ts` and both `getDznFromStats.test.ts` files; compare before and after your change.
