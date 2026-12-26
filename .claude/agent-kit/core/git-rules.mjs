@@ -66,10 +66,10 @@ function repository(dir) {
 const READS = new Set(['status', 'log', 'diff', 'show', 'rev-parse', 'rev-list', 'merge-base', 'merge-tree', 'ls-files', 'ls-tree', 'ls-remote',
   'cat-file', 'blame', 'grep', 'describe', 'shortlog', 'for-each-ref', 'show-ref', 'name-rev', 'check-ignore', 'check-attr', 'diff-tree',
   'diff-index', 'diff-files', 'range-diff', 'cherry', 'show-branch', 'var', 'version', 'help', 'whatchanged', 'count-objects']);
-const positionals = (args, valued = []) => args.filter((a, n) => !a.startsWith('-') && !valued.includes(args[n - 1]));
+export const positionals = (args, valued = []) => args.filter((a, n) => !a.startsWith('-') && !valued.includes(args[n - 1]));
 
 /** Whether a git command only reads. */
-function reads(sub, args) {
+export function reads(sub, args) {
   const words = positionals(args);
   const listing = (values) => args.some((a) => a === '-l' || a === '--list') || positionals(args, values).length === 0;
   const onlyFlags = (allowed) => args.every((a) => !a.startsWith('-') || allowed.test(a));
@@ -161,12 +161,24 @@ function judgeGit(args, type, state, asApp) {
 
 // ---- gh ----------------------------------------------------------------------------------------------------------
 
-const GH_READS = {
+export const GH_READS = {
   pr: ['view', 'list', 'diff', 'checks', 'status'], issue: ['view', 'list', 'status'], repo: ['view', 'list'], run: ['view', 'list', 'watch'],
   workflow: ['view', 'list'], release: ['view', 'list'], label: ['list'], auth: ['status'],
 };
 /** Actions that change nothing on GitHub but are not in the reads above: left to the main session, without the script. */
-const GH_LOCAL = { pr: ['checkout'], repo: ['clone', 'set-default'], run: ['download'], release: ['download'] };
+export const GH_LOCAL = { pr: ['checkout'], repo: ['clone', 'set-default'], run: ['download'], release: ['download'] };
+
+/** Whether `gh api` with these words writes: a method that is not GET, or fields without one. */
+export function apiWrites(args) {
+  let method = null;
+  let fields = false;
+  args.forEach((a, i) => {
+    const m = /^(?:-X|--method)(?:=)?(.*)$/.exec(a);
+    if (m) method = (m[1] || args[i + 1] || '').toUpperCase();
+    if (/^(-f|-F|--field|--raw-field|--input)/.test(a)) fields = true;
+  });
+  return method ? method !== 'GET' : fields;
+}
 
 /** Why a subagent's `gh pr comment` is refused: it must carry the marker, or it would read as the user's own word. */
 function judgeComment(args, cmd, state) {
@@ -190,14 +202,7 @@ function judgeGh(args, type, cmd, state, asApp) {
   const [area, ...rest] = args.slice(n);
   if (!area || args.includes('--help') || ['help', 'version', 'status', 'search'].includes(area) || (!type && asApp)) return null;
   if (area === 'api') {
-    let method = null;
-    let fields = false;
-    rest.forEach((a, i) => {
-      const m = /^(?:-X|--method)(?:=)?(.*)$/.exec(a);
-      if (m) method = (m[1] || rest[i + 1] || '').toUpperCase();
-      if (/^(-f|-F|--field|--raw-field|--input)/.test(a)) fields = true;
-    });
-    if (method ? method === 'GET' : !fields) return null;
+    if (!apiWrites(rest)) return null;
     return type ? 'gh api may only read (GET)' : 'gh api with this method or these fields is a write';
   }
   const action = positionals(rest, ['-R', '--repo'])[0];
@@ -251,7 +256,7 @@ function judgeWords(words, cmd, type, state, ps, asApp = false) {
     const [ran] = words.slice(script + 1);
     if (ran === undefined || ran === 'whoami') return null;
     if (ran === 'git' || ran === 'gh') return judgeWords(words.slice(script + 1), cmd, type, state, ps, true);
-    return type ? `${WRAPPER} only runs git, gh or whoami` : null;
+    return type ? `a subagent runs only git, gh or whoami through ${WRAPPER}: filing an issue in another project (file-issue) is the lead's` : null;
   }
   if (program === 'git') return judgeGit(args, type, state, asApp);
   // A lead-only script writes to GitHub from inside, so it is refused by name. npm hands a script only what follows `--`.

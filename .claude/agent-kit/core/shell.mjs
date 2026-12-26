@@ -1,5 +1,5 @@
-// Reading a command line, shared by the two guards beside it (git-rules.mjs, browser-rules.mjs). It is not a shell:
-// it splits well enough to catch mistakes.
+// Reading a command line, shared by the three guards beside it (git-rules.mjs, project-rules.mjs, browser-rules.mjs). It is
+// not a shell: it splits well enough to catch mistakes.
 import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 
@@ -9,33 +9,38 @@ import { resolve } from 'node:path';
 const ANSI = /^\\(?:(x[0-9a-fA-F]{1,2}|u[0-9a-fA-F]{1,4}|U[0-9a-fA-F]{1,8})|([0-7]{1,3})|c([a-zA-Z])|([\s\S]))/;
 const ESCAPED = { a: '\x07', b: '\b', e: '\x1b', E: '\x1b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v', '\\': '\\', "'": "'", '"': '"', '?': '?' };
 
-/** Splits a command line into simple commands `{ words, heredocs }`, those of substitutions and groups included. */
+/** Splits a command line into simple commands `{ words, heredocs, redirects, scope }`, those of substitutions and groups
+ * included. `redirects` are the files the command's output goes to; `scope` names the subshells it stands in. */
 export function parse(src, ps) {
   const out = [];
   let i = 0;
+  let groups = 0;
   const escape = ps ? '`' : '\\';
 
-  function scan(end) {
-    let cmd = { words: [], heredocs: [] };
+  function scan(end, scope) {
+    const empty = () => ({ words: [], heredocs: [], redirects: [], scope });
+    let cmd = empty();
     let word = null;
     let dropNext = false;
+    let written = false; // the dropped word is a file that gets written
     const pending = [];
     const add = (s) => { word = (word ?? '') + s; };
     const endWord = () => {
       if (word !== null && !dropNext) cmd.words.push(word);
+      if (word !== null && dropNext && written) cmd.redirects.push(word);
       if (word !== null) dropNext = false;
       word = null;
     };
     const endCommand = () => {
       endWord();
-      if (cmd.words.length || cmd.heredocs.length) out.push(cmd);
-      cmd = { words: [], heredocs: [] };
+      if (cmd.words.length || cmd.heredocs.length || cmd.redirects.length) out.push(cmd);
+      cmd = empty();
     };
     /** `$( )` or backticks: its commands are judged too, its text stays part of the word. */
     const substitution = (open, close) => {
       const start = i;
       i += open;
-      scan(close);
+      scan(close, [...scope, ++groups]);
       add(src.slice(start, i));
     };
     const readHeredocs = () => {
@@ -53,7 +58,9 @@ export function parse(src, ps) {
         }
         const body = lines.join('\n');
         doc.cmd.heredocs.push(body);
-        if (!doc.quoted) for (const m of body.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) out.push(...parse(m[1] ?? m[2], ps));
+        if (!doc.quoted) {
+          for (const m of body.matchAll(/\$\(([^()]*)\)|`([^`]*)`/g)) out.push(...parse(m[1] ?? m[2], ps).map((c) => ({ ...c, scope: [...scope, ++groups] })));
+        }
       }
     };
 
@@ -125,10 +132,13 @@ export function parse(src, ps) {
           pending.push({ cmd, strip: doc[1] === '-', quoted: !!(doc[2] || doc[3]), delimiter: doc[4] });
           i += doc[0].length;
         } else {
-          i += /^(&>>?|>>|>&|<&|>\||<>|<|>)/.exec(rest)[0].length;
+          const operator = /^(&>>?|>>|>&|<&|>\||<>|<|>)/.exec(rest)[0];
+          i += operator.length;
           dropNext = true;
+          // `>(...)` is a process substitution, and `>&2` or `>&-` name no file.
+          written = operator.includes('>') && src[i] !== '(' && !(operator === '>&' && /^[ \t]*(\d|-)/.test(src.slice(i)));
         }
-      } else if (c === '(') { i++; endCommand(); scan(')'); }
+      } else if (c === '(') { i++; endCommand(); scan(')', [...scope, ++groups]); }
       else if (';&|)'.includes(c) || (ps && '{}'.includes(c))) { i++; endCommand(); }
       else { add(c); i++; }
     }
@@ -137,7 +147,7 @@ export function parse(src, ps) {
     readHeredocs();
   }
 
-  scan(null);
+  scan(null, []);
   return out;
 }
 

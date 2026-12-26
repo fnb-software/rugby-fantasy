@@ -2,14 +2,17 @@
 // user. The project runs it through its own copy of the entry file, e.g. `node .claude/agent-gh.mjs`:
 //   agent-gh.mjs gh <pr|issue|api|label|...> ...          gh with an installation token of the app
 //   agent-gh.mjs git [-C <dir>] <commit|merge|push> ...   commits signed by the app's bot, pushes with its token
-//   agent-gh.mjs whoami                                   who the two above would act as
+//   agent-gh.mjs file-issue <owner>/<repo> --title <t> --body-file <file|->   the one write in another project: a new issue
+//   agent-gh.mjs whoami                                   who git and gh above would act as
 // The app is `githubApp` in the project config. Its `app-id.txt` and `private-key.pem` are in ~/.config/<app> (or the
 // folder in <APP>_DIR, the name in capitals with `_` for `-`), outside the repository, as is the cache of the hour-long
 // token. Without them, or when GitHub gives no token, or with no app set, the command runs as the user's own account and
 // says so on stderr. A push to an SSH `origin` goes over HTTPS, so that it uses the token. The user's `gh` login and git
 // config are never changed. No command prints the key or a token. A broken project config stops the command.
+// `file-issue` labels the issue `from-another-project` (creating the label there when missing) and writes above the text
+// which repository and kit version it comes from. Its token is another one, for that repository, to write issues only.
 // The git guard (git-rules.mjs) judges what follows this script as the git or gh command it is.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createSign } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -22,6 +25,11 @@ const CONFIG = fileURLToPath(new URL('../../agent-kit.json', import.meta.url));
 // Only what a lead or a subagent writes with: `gh auth`, an alias or an extension could print the token or hand it on.
 const GH_AREAS = ['pr', 'issue', 'api', 'label', 'repo', 'run', 'workflow', 'release', 'search'];
 const GIT_WRITES = ['commit', 'merge', 'push'];
+const PROJECT = fileURLToPath(new URL('../../../', import.meta.url));
+const VERSION = new URL('../version.json', import.meta.url); // written by sync beside this folder
+const FOREIGN_LABEL = 'from-another-project';
+/** Tells such an issue apart even where the label could not be set. The lead's text holds the same line. */
+const FOREIGN_MARK = '<!-- agent-kit: filed from another project -->';
 
 function stop(message) {
   process.stderr.write(`agent-gh: ${message}\n`);
@@ -40,21 +48,27 @@ async function call(path, auth, method = 'GET', body) {
   return data;
 }
 
-/** The app's `{ token, name, email }`, from the cache while the token has more than five minutes left. */
-async function app(dir) {
+/** `[owner, repo]` of the `origin` of a folder, or an empty list. */
+function origin(dir) {
+  const { stdout } = spawnSync('git', ['-C', dir, 'remote', 'get-url', 'origin'], { encoding: 'utf8' });
+  return /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(stdout?.trim() ?? '')?.slice(1) ?? [];
+}
+
+/** The app's `{ token, name, email }` for the repository of `dir`, from the cache while the token has more than five
+ * minutes left. With `other` (`[owner, repo]`), only a `{ token }` to write issues there, not cached. */
+async function app(dir, other) {
   if (!APP) throw new Error(`no githubApp is set in ${CONFIG}`);
   const DIR = process.env[`${APP.toUpperCase().replaceAll('-', '_')}_DIR`] || join(homedir(), '.config', APP);
   const CACHE = join(DIR, 'cache.json');
   const missing = ['app-id.txt', 'private-key.pem'].filter((f) => !existsSync(join(DIR, f)));
   if (missing.length) throw new Error(`${missing.join(' and ')} missing from ${DIR}`);
   const appId = readFileSync(join(DIR, 'app-id.txt'), 'utf8').trim();
-  const url = execFileSync('git', ['-C', dir, 'remote', 'get-url', 'origin'], { encoding: 'utf8' }).trim();
-  const [, owner, repo] = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(url) ?? [];
+  const [owner, repo] = other ?? origin(dir);
   if (!repo) throw new Error('origin is not a github.com repository');
 
   let cached = null;
   try { cached = JSON.parse(readFileSync(CACHE, 'utf8')); } catch { /* none yet */ }
-  if (cached?.appId === appId && cached.repo === `${owner}/${repo}` && Date.parse(cached.expires) - Date.now() > 5 * 60_000) return cached;
+  if (!other && cached?.appId === appId && cached.repo === `${owner}/${repo}` && Date.parse(cached.expires) - Date.now() > 5 * 60_000) return cached;
 
   const now = Math.floor(Date.now() / 1000);
   const encode = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -62,7 +76,9 @@ async function app(dir) {
   const jwt = `${unsigned}.${createSign('RSA-SHA256').update(unsigned).sign(readFileSync(join(DIR, 'private-key.pem'), 'utf8'), 'base64url')}`;
 
   const installation = await call(`/repos/${owner}/${repo}/installation`, jwt);
-  const { token, expires_at: expires } = await call(`/app/installations/${installation.id}/access_tokens`, jwt, 'POST', { repositories: [repo] });
+  const grant = { repositories: [repo], ...(other && { permissions: { issues: 'write' } }) };
+  const { token, expires_at: expires } = await call(`/app/installations/${installation.id}/access_tokens`, jwt, 'POST', grant);
+  if (other) return { token };
   const name = `${installation.app_slug}[bot]`;
   const { id } = await call(`/users/${encodeURIComponent(name)}`, token);
   const found = { appId, repo: `${owner}/${repo}`, token, expires, name, email: `${id}+${name}@users.noreply.github.com` };
@@ -80,7 +96,56 @@ try {
   stop(`${error.message} (${CONFIG})`);
 }
 
+const unavailable = (error) => process.stderr.write(`agent-gh: the GitHub App is unavailable (${error.message}). Acting as the user's own account: keep the <!-- agent --> marker and say so in your report.\n`);
+
+/** Files a new issue in another project's repository, labelled and saying where it comes from. */
+async function fileIssue(words) {
+  const usage = 'usage: agent-gh.mjs file-issue <owner>/<repo> --title <title> --body-file <file|-> (or --body <text>)';
+  const [target = '', ...options] = words;
+  if (!/^[\w.-]+\/[\w.-]+$/.test(target)) stop(usage);
+  let title;
+  let body;
+  for (let n = 0; n < options.length; n += 2) {
+    const [flag, value] = [options[n], options[n + 1]];
+    if (value === undefined) stop(usage);
+    if (flag === '--title') title = value;
+    else if (flag === '--body') body = value;
+    else if (flag === '--body-file') body = readFileSync(value === '-' ? 0 : value, 'utf8');
+    else stop(usage);
+  }
+  if (!title?.trim() || body === undefined) stop(usage);
+  const from = origin(PROJECT).join('/');
+  if (from.toLowerCase() === target.toLowerCase()) stop(`${target} is this project's own repository: use gh issue create`);
+  const { version } = JSON.parse(readFileSync(VERSION, 'utf8'));
+  const text = ['<!-- agent -->', FOREIGN_MARK, "Filed by an agent of another project. It is not this repository's own task.", '',
+    `- From: ${from || 'a repository with no GitHub origin'}`, `- agent-kit: ${version}`, `- Platform: ${process.platform}, Node ${process.version}`, '',
+    body.replace(/^\uFEFF?(<!-- agent -->\r?\n)?/, '')].join('\n');
+
+  const env = { ...process.env };
+  try {
+    env.GH_TOKEN = (await app(PROJECT, target.split('/'))).token;
+    delete env.GITHUB_TOKEN;
+  } catch (error) {
+    unavailable(error);
+  }
+  const post = (path, data) => spawnSync('gh', ['api', '--method', 'POST', `repos/${target}/${path}`, '--input', '-'], { encoding: 'utf8', env, input: JSON.stringify(data) });
+  const label = post('labels', { name: FOREIGN_LABEL, color: 'BFDADC', description: "Filed by another project's agent: not read until you ask" });
+  if (label.error) stop(`gh could not run: ${label.error.message}`);
+  // It is usually there already.
+  if (label.status !== 0 && !/already_exists|HTTP 422/.test(`${label.stdout}${label.stderr}`)) process.stderr.write(`agent-gh: the label ${FOREIGN_LABEL} could not be created: ${label.stderr.trim()}\n`);
+  const issue = post('issues', { title, body: text, labels: [FOREIGN_LABEL] });
+  if (issue.status !== 0) stop(`the issue was not filed in ${target}: ${issue.stderr?.trim() || issue.stdout?.trim()}`);
+  let created = {};
+  try { created = JSON.parse(issue.stdout); } catch { /* reported below */ }
+  console.log(created.html_url ?? issue.stdout.trim());
+  if (!created.labels?.some((l) => l.name === FOREIGN_LABEL)) process.stderr.write(`agent-gh: the issue was filed, but GitHub did not give it the label ${FOREIGN_LABEL}: say so in your report.\n`);
+}
+
 const [program, ...args] = process.argv.slice(2);
+if (program === 'file-issue') {
+  await fileIssue(args);
+  process.exit(0);
+}
 let dir = '.';
 let sub = null;
 if (program === 'git') {
@@ -91,14 +156,14 @@ if (program === 'git') {
 } else if (program === 'gh') {
   if (!GH_AREAS.includes(args[0])) stop(`only gh ${GH_AREAS.join(', ')} go through this script: run the rest with plain gh`);
 } else if (program !== 'whoami') {
-  stop('usage: agent-gh.mjs <git|gh> <arguments> | whoami');
+  stop('usage: agent-gh.mjs <git|gh> <arguments> | file-issue <owner>/<repo> ... | whoami');
 }
 
 let bot = null;
 try {
   bot = await app(dir);
 } catch (error) {
-  process.stderr.write(`agent-gh: the GitHub App is unavailable (${error.message}). Acting as the user's own account: keep the <!-- agent --> marker and say so in your report.\n`);
+  unavailable(error);
 }
 if (program === 'whoami') {
   console.log(bot ? bot.name : "the user's own account");
