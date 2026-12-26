@@ -61,5 +61,6 @@ No documentation besides Markdown.
 ## Lead
 
 - No pull request reports.
+- Merging to `main` deploys to Vercel production: a merged change is live at once.
 - Queue changes that both bump the extension version, or both regenerate a data file (`data/rounds.js`, `data/lineups.js`).
 - The GitHub App is `fnb-gh-agents`.
