@@ -30,6 +30,7 @@ const makeSettings = (
   wet: false,
   cardRelief: false,
   slump: false,
+  winChance: false,
   owner: '',
   maxRound: 0,
   budget: undefined,
@@ -120,6 +121,9 @@ describe('describeSettings', () => {
 
   it("gives the saved team's value of a switch", () => {
     assert.deepEqual(describeChange({}, { wet: true }), ['Rain off']);
+    assert.deepEqual(describeChange({}, { winChance: true }), [
+      'Win bonus by chance of winning off',
+    ]);
   });
 
   it('names a margin by the home club, once a match', () => {

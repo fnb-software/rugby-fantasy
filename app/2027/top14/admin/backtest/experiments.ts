@@ -94,7 +94,7 @@ export const EXPERIMENTS: Variant[] = [
   { key: 'marginCap5', label: 'Margins capped at ±5', marginCap: 5 },
   {
     key: 'teamPointsSpread',
-    label: `Team points over a margin spread of ${MARGIN_SD}`,
+    label: 'Win bonus by chance of winning',
     marginSd: MARGIN_SD,
   },
   { key: 'slump', label: 'Slump: half last 2 starts', slump: true },

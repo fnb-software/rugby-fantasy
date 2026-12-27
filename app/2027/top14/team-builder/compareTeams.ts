@@ -17,6 +17,7 @@ export type PickSettings = {
   wet: boolean;
   cardRelief: boolean;
   slump: boolean;
+  winChance: boolean;
   owner: string;
   // "Count stats until"; 0 = all
   maxRound: number;
@@ -209,6 +210,7 @@ const TOGGLES = [
   ['wet', 'Rain'],
   ['cardRelief', 'Forgive the first card'],
   ['slump', 'Slump'],
+  ['winChance', 'Win bonus by chance of winning'],
 ] as const;
 
 const MATCH_MODIFIERS = {

@@ -39,6 +39,7 @@ import {
   MAX_TRIES,
   projectPlayer,
 } from './projectPlayer';
+import { MARGIN_SD } from './teamPoints';
 import { getBenchSplit } from './benchSplit';
 import { relieveFirstCard } from './cardRelief';
 import ClubNotesPanel from './ClubNotesPanel';
@@ -301,6 +302,8 @@ const TeamBuilder = ({
   const [useCardRelief, setUseCardRelief] = useState(false);
   // off: still to be judged in the backtest, on the rounds from 13 on
   const [useSlump, setUseSlump] = useState(false);
+  // off: it did better over 2025/26 and worse in 2026/27, by little either way
+  const [useWinChance, setUseWinChance] = useState(false);
   const maxTries = useTryCap ? MAX_TRIES : undefined;
   const benchMaxTries = useTryCap ? MAX_BENCH_TRIES : undefined;
   // the round still to be played goes by today's prices; both price functions get
@@ -475,6 +478,8 @@ const TeamBuilder = ({
           parseInt(String(!isMatchHome ? match.but_dom : match.but_ext))
         : teamResultsExpected[p.club] ?? 0,
       maxRound: maxRound || undefined,
+      // a past round keeps the whole bonus of the result it had
+      marginSd: useWinChance && !maxRound ? MARGIN_SD : undefined,
     };
     // a past round is shown without adjustments
     const counted =
@@ -898,6 +903,7 @@ const TeamBuilder = ({
         wet: useWet,
         cardRelief: useCardRelief,
         slump: useSlump,
+        winChance: useWinChance,
         owner,
         maxRound: maxRound || 0,
         budget,
@@ -1199,6 +1205,12 @@ const TeamBuilder = ({
             useSlump,
             setUseSlump,
             'Takes points from a starter in the best tenth of their position whose last 2 starts average 60% of their average or less: three quarters of the gap, after the price pull',
+          )}
+          {toggle(
+            'Win bonus by chance of winning',
+            useWinChance,
+            setUseWinChance,
+            `Weights the team points of a win, draw or loss by their chance around the margin (spread of ${MARGIN_SD} points), instead of giving a side predicted to win by 1 the whole win bonus`,
           )}
           {resettable(
             'starters excluded',
