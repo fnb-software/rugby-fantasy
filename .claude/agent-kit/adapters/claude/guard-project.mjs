@@ -1,4 +1,4 @@
-// Claude Code PreToolUse hook around core/project-rules.mjs, on the shell tools and the file tools. Installed at
+// Claude Code hook around core/project-rules.mjs: PreToolUse on the shell tools and the file tools, PreSkillShellCommand. Installed at
 // .claude/agent-kit/adapters/claude/ and loaded by .claude/hooks/guard-project.mjs. It reads no project config.
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -28,7 +28,8 @@ try {
   const { command, file_path: file, notebook_path: notebook } = input.tool_input ?? {};
   let refused;
   if (input.tool_name === 'Bash' || input.tool_name === 'PowerShell') {
-    refused = refusal({ command: command ?? '', cwd: input.cwd, ps: input.tool_name === 'PowerShell' });
+    if (typeof command !== 'string') throw new Error(`no command in the input of ${input.tool_name}`);
+    refused = refusal({ command, cwd: input.cwd, ps: input.tool_name === 'PowerShell' });
   } else {
     const path = file ?? notebook;
     if (typeof path !== 'string') throw new Error(`no file path in the input of ${input.tool_name}`);
@@ -39,6 +40,6 @@ try {
     process.exitCode = 2;
   }
 } catch (error) {
-  process.stderr.write(`Blocked: the own-project guard failed (${error.stack ?? error.message}). This is a fault of the agent kit: tell the user. To get on, the user removes the guard-project.mjs entry from .claude/settings.json in their own editor, or installs the previous version of the kit.\n`);
+  process.stderr.write(`Blocked: the own-project guard failed (${error.stack ?? error.message}). This is a fault of the agent kit: tell the user. To get on, the user removes both guard-project.mjs entries, under PreToolUse and PreSkillShellCommand, from .claude/settings.json in their own editor, or installs the previous version of the kit.\n`);
   process.exitCode = 2;
 }

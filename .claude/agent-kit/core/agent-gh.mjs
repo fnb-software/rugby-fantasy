@@ -21,14 +21,13 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadConfig } from './config.mjs';
+import { github, originUrls } from './github.mjs';
 
 // Beside the entry file: <project>/.claude/agent-kit.json, this file being <project>/.claude/agent-kit/core/agent-gh.mjs.
 const CONFIG = fileURLToPath(new URL('../../agent-kit.json', import.meta.url));
 // Only what a lead or a subagent writes with: `gh auth`, an alias or an extension could print the token or hand it on.
 const GH_AREAS = ['pr', 'issue', 'api', 'label', 'repo', 'run', 'workflow', 'release', 'search'];
 const GIT_WRITES = ['commit', 'merge', 'push'];
-// GitHub's own names. Any other host is GitHub only when it is an SSH alias that leads to one of the first two.
-const GITHUB_HOSTS = ['github.com', 'ssh.github.com', 'www.github.com'];
 const PROJECT = fileURLToPath(new URL('../../../', import.meta.url));
 const VERSION = new URL('../version.json', import.meta.url); // written by sync beside this folder
 const FOREIGN_LABEL = 'from-another-project';
@@ -50,35 +49,6 @@ async function call(path, auth, method = 'GET', body) {
   const data = await response.json();
   if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${method} ${path}: ${data.message}`);
   return data;
-}
-
-/** Whether SSH to this host reaches GitHub: by its name, or by what the user's SSH config makes of an alias. */
-function sshToGithub(user, host, port) {
-  if (GITHUB_HOSTS.includes(host.toLowerCase())) return true;
-  // Nothing that `ssh` would read as an option, or its config hand to a shell.
-  if (![host, user ?? 'git'].every((word) => /^\w[\w.+-]*$/.test(word))) return false;
-  const args = ['-G', ...(port ? ['-p', port] : []), '--', user ? `${user}@${host}` : host];
-  const { status, stdout } = spawnSync('ssh', args, { encoding: 'utf8', timeout: 10000 });
-  return status === 0 && /^hostname (ssh\.)?github\.com\r?$/im.test(stdout);
-}
-
-/** `{ owner, repo, ssh }` of the address of a GitHub repository, or null. `ssh`: of an SSH one, what precedes the owner. */
-function github(url) {
-  const web = /^(?:https?|git):\/\/(?:[^/?#]*@)?([^/?#@:]+)(?::\d+)?\//i.exec(url);
-  // `ssh://[user@]host[:port]/path`, or `[user@]host:path` (a single letter is a Windows drive).
-  const ssh = /^(?:ssh|git\+ssh|ssh\+git):\/\/(?:([^/@]*)@)?([^/@:]+)(?::(\d+))?\//i.exec(url)
-    ?? (url.includes('://') ? null : /^(?:([^/@:]+)@)?([^/@:]{2,}):\/?/.exec(url));
-  const found = web ?? ssh;
-  const [, owner, repo] = (found && /^([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(url.slice(found[0].length))) ?? [];
-  if (!repo) return null;
-  if (web) return GITHUB_HOSTS.includes(web[1].toLowerCase()) ? { owner, repo } : null;
-  return sshToGithub(ssh[1], ssh[2], ssh[3]) ? { owner, repo, ssh: ssh[0] } : null;
-}
-
-/** What `git remote get-url <flags> origin` says in a folder, a line each. */
-function originUrls(dir, flags = [], env = process.env) {
-  const { stdout } = spawnSync('git', ['-C', dir, 'remote', 'get-url', ...flags, 'origin'], { encoding: 'utf8', env });
-  return stdout?.split(/\r?\n/).filter(Boolean) ?? [];
 }
 
 /** `[owner, repo]` of the `origin` of a folder, or an empty list. */
