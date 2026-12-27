@@ -1,7 +1,7 @@
 // The git and gh guard, two rules. In every session, a commit, merge, push or gh write that agent-gh.mjs can run must go
 // through it, so that it shows as the agents' GitHub App (the script itself falls back to the user's account without the app).
-// And subagents may not write with git or gh beyond a short list, the project's lead-only scripts included, which write to
-// GitHub themselves. A tool adapter calls `configure` once, then `refusal` for each command. Tested by `npm test`.
+// And subagents may not write with git or gh beyond a short list, the lead-only scripts included (the kit's clean-up and
+// the project's), which write to git or GitHub themselves. A tool adapter calls `configure` once, then `refusal` for each command. Tested by `npm test`.
 // It reads the command text to catch mistakes. It is not a sandbox: a script, an alias, a variable holding the command,
 // `curl` on the GitHub API or an edit of this file all get past it. So does another script named agent-gh.mjs.
 // A lead-only script is only seen run by npm, `node --run`, node or its own name: pnpm, yarn, bun, npx and other
@@ -15,6 +15,8 @@ const MARKER = '<!-- agent -->';
 const WRAPPER = 'agent-gh.mjs'; // runs a git or gh command as the agents' GitHub App
 const APP_WRITES = ['commit', 'merge', 'push']; // the git writes that carry an author or a login
 const COMMENTERS = ['implementer', 'code-reviewer', 'consistency-reviewer'];
+// The kit's own lead-only script, whatever the project lists: the clean-up, which deletes branches (agent-cleanup.mjs).
+const CLEANUP = { file: 'agent-cleanup.mjs', name: "the lead's clean-up" };
 const UNREADABLE = 'the command cannot be read';
 const UNREADABLE_HINT = 'Simplify its quoting, or pass the text with --body-file - (git commit: -F -) and a quoted heredoc.';
 
@@ -26,7 +28,7 @@ let MAIN_RULE;
 /** `config`: see config.mjs. `asApp` and `script`: the wrapper's usual command and its full path. `tool`: the agent tool's name. */
 export function configure({ config, asApp, script, tool }) {
   AS_APP = asApp;
-  LEAD_ONLY = config.leadOnlyScripts.map((s) => ({ npm: s.npmScript, file: name(s.file), name: s.name ?? s.npmScript }));
+  LEAD_ONLY = [CLEANUP, ...config.leadOnlyScripts.map((s) => ({ npm: s.npmScript, file: name(s.file), name: s.name ?? s.npmScript }))];
   RULES = {
     implementer: `You may: git switch <branch the lead created>, add, commit, merge origin/<base>, push [-u] origin <that branch>, and gh pr comment (body starting "${MARKER}"). Commit, merge, push and comment as the app: ${AS_APP} <git|gh> ... The lead does the rest: report what is needed.`,
     reviewer: `You may only read, and post your report with ${AS_APP} gh pr comment <number> --body-file - (first line "${MARKER}").`,
@@ -304,7 +306,7 @@ function judge(text, type, state, ps) {
   try {
     commands = parse(text, ps);
   } catch (error) {
-    const scripts = LEAD_ONLY.flatMap((e) => [e.npm, e.file.replace(/\.[cm]?js$/, '')]).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const scripts = LEAD_ONLY.flatMap((e) => [e.npm, e.file.replace(/\.[cm]?js$/, '')]).filter(Boolean).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
     const writes = type ? new RegExp(['\\b(git|gh)\\b', ...scripts].join('|'), 'i') : /\bgh\b|\bgit\b[\s\S]*\b(commit|merge|push)\b/i;
     return writes.test(text) ? `${UNREADABLE} (${error.message})` : null;
   }

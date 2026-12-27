@@ -28,7 +28,7 @@ A broken mandatory rule is 🔴 Blocking.
 
 Report each finding with its level (🔴 Blocking, 🟠 Major or 🟡 Minor, as defined in the workflow), `file:line`, the rule, and what to change. If there is nothing, say so in one line.
 
-After the findings, list under **Not verified** what matters to the change and you could not check, and under **Not addressed** the problems you noticed outside its scope: each with its level, why it was not checked or is out of scope, and what could go wrong. Do not list the project's full check (`.claude/rules/agent-kit-project.md`) or the checks it runs: the lead runs them after your review.
+After the findings, list under **Not verified** what matters to the change and you could not check, and under **Not addressed** the problems you noticed outside its scope: each with its level, why it was not checked or is out of scope, and what could go wrong. Do not list the project's full check (`.claude/rules/agent-kit-project.md`) or the checks it runs: they are the lead's, after your review.
 
 End every report, a re-check of a fix included, with `Human review: needed on <commit>` or `Human review: not needed on <commit>` and the reason, by the list in the workflow and the project file. The commit is the branch head you reviewed. A 🟡 Minor finding still to be fixed is not by itself a reason: its fix may not come back to you.
 

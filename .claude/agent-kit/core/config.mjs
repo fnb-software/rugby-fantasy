@@ -13,10 +13,11 @@ const scriptName = (v) => text(v) && !/\s/.test(v); // not "npm run x"
 const fileName = (v) => text(v) && v === v.trim() && /[^\\/\s]\.[A-Za-z0-9]+$/.test(v); // with its extension
 
 /**
- * `{ githubApp, leadOnlyScripts }`:
+ * `{ githubApp, leadOnlyScripts, tools? }`:
  * - githubApp: the name of the GitHub App agents write as (its files are in ~/.config/<name>), or null for none;
  * - leadOnlyScripts: scripts that write to GitHub from inside, which subagents may only run with --dry-run, each
- *   `{ npmScript, file, name? }`.
+ *   `{ npmScript, file, name? }`;
+ * - tools: optional, the agent tools the project uses beside Claude Code, which it always gets: `["vibe"]`.
  */
 export function loadConfig(path) {
   let config;
@@ -26,8 +27,11 @@ export function loadConfig(path) {
     throw new Error(`cannot read the project config: ${error.message}`);
   }
   if (!isObject(config)) throw new Error('the project config is not a JSON object');
-  only(config, ['githubApp', 'leadOnlyScripts'], 'the project config');
-  const { githubApp, leadOnlyScripts } = config;
+  only(config, ['githubApp', 'leadOnlyScripts', 'tools'], 'the project config');
+  const { githubApp, leadOnlyScripts, tools } = config;
+  if (tools !== undefined && !(Array.isArray(tools) && tools.every((t) => t === 'claude' || t === 'vibe'))) {
+    throw new Error('"tools" in the project config is a list of "claude" and "vibe"');
+  }
   if (githubApp !== null && !(typeof githubApp === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]*$/.test(githubApp))) {
     throw new Error('the project config needs "githubApp": a GitHub App name, or null');
   }
