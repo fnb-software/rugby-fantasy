@@ -32,6 +32,7 @@ const BacktestPage = async () => {
   const myTeams = await getMyTeams(session.user.id);
   const { leaders, league, each, leagueTeams } = await getLeaders(
     session.user.id,
+    players,
   );
   const { teamsheets, currentRound } = await getAdminData();
   const bookMargins = Object.fromEntries(

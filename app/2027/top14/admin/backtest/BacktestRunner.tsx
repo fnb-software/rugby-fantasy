@@ -25,7 +25,7 @@ import { MAX_BENCH_TRIES, MAX_TRIES } from '../../team-builder/projectPlayer';
 import { getMarginGap, getResultMargins, moveMargins } from './marginWhatIf';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { MyTeams } from '../../myTeam';
-import { getComparablePoints } from '../../myTeam';
+import { COMPARABLE, getTeamScores } from '../../myTeamScore';
 import type { LeaderTeamList } from '../../myTeam';
 import Explanation from './Explanation';
 import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
@@ -424,10 +424,8 @@ const BacktestRunner = ({
       ),
     );
 
-  const yourPoints = (round: number) => {
-    const team = myTeams[String(round)];
-    return team && getComparablePoints(team);
-  };
+  const yourScores = getTeamScores(myTeams, players, COMPARABLE);
+  const yourPoints = (round: number) => yourScores[String(round)];
 
   return (
     <div
@@ -531,7 +529,7 @@ const BacktestRunner = ({
             '"Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings: no home adjustment, no price pull, no cap on tries, no mix for thin records, no bench starts.',
             '"Team builder" is what the team builder does by default: "Plain" with the home adjustment, at most one try counted a match (half for bench scores), bench starts, and starters\' and bench averages pulled toward what the price implies (the thin-record mix is used where there is no price).',
             'Neither the supersub nor the captain\'s bonus is counted anywhere in this table, yours, the leaders\' and the league\'s included (the captain scores once): both are mostly luck, hid the rest, and have their own comparisons in the sections above. Scores are therefore lower than in the game.',
-            '"Best possible" is the team the solver picks knowing the results, then scored the same way (the solver still weighs a supersub, so a slightly higher total may exist). "Your team" is what you scored in the game, less your supersub and your captain\'s bonus.',
+            '"Best possible" is the team the solver picks knowing the results, then scored the same way (the solver still weighs a supersub, so a slightly higher total may exist). "Your team", the leaders and the league are the teams saved by "Save my picks", scored in the same way on the stats of your last "Refresh players".',
             'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',
             'Where one match of a round has no bookmaker odds, it takes the usual home margin.',
             '"Margins half way" uses the results, so it is what better margins would be worth, not a method you can use. Its row shows how far its margins are from the bookmakers (average points a match).',

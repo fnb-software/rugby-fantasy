@@ -3,9 +3,6 @@ import 'server-only';
 import { get } from './blob';
 import {
   getEachLeader,
-  getLeaderPoints,
-  getLeaderTeams,
-  getLeagueBestPoints,
   getLeagueTeams,
   getStoredRounds,
   mergePicks,
@@ -17,6 +14,11 @@ import {
   type StoredPicks,
   type TeamSheets,
 } from '../2027/top14/myTeam';
+import {
+  getLeaderPoints,
+  getLeaderTeams,
+  getLeagueBestPoints,
+} from '../2027/top14/myTeamScore';
 import { putIfChanged } from './putIfChanged';
 
 const PREFIX = process.env.BLOB_PREFIX ?? '';
@@ -40,9 +42,10 @@ export const getStoredRoundsOf = async (
 ): Promise<StoredRounds> => getStoredRounds(await readStored(userId));
 
 // What the leaders scored each round, on average, and the best of the league's
-// top players
+// top players, scored on the user's player snapshot
 export const getLeaders = async (
   userId: string,
+  players: any[],
 ): Promise<{
   leaders: Record<string, number>;
   league: Record<string, number>;
@@ -56,21 +59,24 @@ export const getLeaders = async (
     await new Response(result.stream).text(),
   ) as StoredPicks;
   return {
-    leaders: getLeaderPoints(top, mine as TeamSheets),
-    league: getLeagueBestPoints(top, mine as TeamSheets),
+    leaders: getLeaderPoints(top, players, mine as TeamSheets),
+    league: getLeagueBestPoints(top, players, mine as TeamSheets),
     each: getEachLeader(top, mine as TeamSheets),
     leagueTeams: getLeagueTeams(top, mine as TeamSheets),
   };
 };
 
 // The best team of the top 3 leaders for each round, yours left out
-export const getLeaderTeamsOf = async (userId: string): Promise<MyTeams> => {
+export const getLeaderTeamsOf = async (
+  userId: string,
+  players: any[],
+): Promise<MyTeams> => {
   const result = await get(myTeamsBlobKey(userId), { access: 'public' });
   if (!result || result.statusCode !== 200) return {};
   const { top = [], ...mine } = JSON.parse(
     await new Response(result.stream).text(),
   ) as StoredPicks;
-  return getLeaderTeams(top, mine as TeamSheets);
+  return getLeaderTeams(top, players, mine as TeamSheets);
 };
 
 // Adds what the extension sent to what is stored. A read-modify-write over a
