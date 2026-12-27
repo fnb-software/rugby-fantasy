@@ -14,6 +14,11 @@ import {
   type TopPicks,
 } from './myTeam';
 
+// A player of the snapshot, as far as scoring reads him
+export type SnapshotPlayer = { id: number } & Parameters<
+  typeof getActualAppearance
+>[0];
+
 type ScoreOptions = {
   withoutSupersub?: boolean;
   withoutCaptainBonus?: boolean;
@@ -27,7 +32,7 @@ export const COMPARABLE: ScoreOptions = {
 };
 
 // Scores a team in a round: undefined when nobody in the snapshot appeared in it
-export const getTeamScorer = (players: any[]) => {
+export const getTeamScorer = (players: SnapshotPlayer[]) => {
   const rounds = new Map<number, ReturnType<typeof getRoundActuals>>();
   return (
     { teamIds, captainId }: MyTeam,
@@ -47,7 +52,7 @@ export const getTeamScorer = (players: any[]) => {
 // The score of one person's team in each round that has stats
 export const getTeamScores = (
   teams: MyTeams,
-  players: any[],
+  players: SnapshotPlayer[],
   options?: ScoreOptions,
 ): Record<string, number> => {
   const scoreOf = getTeamScorer(players);
@@ -63,7 +68,7 @@ export const getTeamScores = (
 // the leaders' group per round
 export const getLeaderPoints = (
   top: TopPicks[],
-  players: any[],
+  players: SnapshotPlayer[],
   mine?: TeamSheets,
 ): Record<string, number> =>
   Object.fromEntries(
@@ -80,7 +85,7 @@ export const getLeaderPoints = (
 // getLeaderPoints
 export const getLeaderTeams = (
   top: TopPicks[],
-  players: any[],
+  players: SnapshotPlayer[],
   mine?: TeamSheets,
 ): MyTeams => {
   const scoreOf = getTeamScorer(players);
@@ -104,7 +109,7 @@ export const getLeaderTeams = (
 // of the others is what you compare with.
 export const getLeagueBestPoints = (
   top: TopPicks[],
-  players: any[],
+  players: SnapshotPlayer[],
   mine?: TeamSheets,
 ): Record<string, number> =>
   Object.fromEntries(
@@ -116,7 +121,7 @@ export const getLeagueBestPoints = (
 // --- helpers ---
 
 // Everyone who appeared in a round, as scoreTeam reads them
-const getRoundActuals = (players: any[], round: number) =>
+const getRoundActuals = (players: SnapshotPlayer[], round: number) =>
   players.flatMap((p) => {
     const actual = getActualAppearance(p, round);
     return actual
@@ -128,7 +133,7 @@ const getRoundActuals = (players: any[], round: number) =>
 // that are readable in it
 const getGroupScores = (
   top: TopPicks[],
-  players: any[],
+  players: SnapshotPlayer[],
   groupId: number | undefined,
   maxRank: number,
   mine?: TeamSheets,

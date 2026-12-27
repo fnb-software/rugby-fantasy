@@ -18,6 +18,7 @@ import {
   getLeaderPoints,
   getLeaderTeams,
   getLeagueBestPoints,
+  type SnapshotPlayer,
 } from '../2027/top14/myTeamScore';
 import { putIfChanged } from './putIfChanged';
 
@@ -45,7 +46,7 @@ export const getStoredRoundsOf = async (
 // top players, scored on the user's player snapshot
 export const getLeaders = async (
   userId: string,
-  players: any[],
+  players: SnapshotPlayer[],
 ): Promise<{
   leaders: Record<string, number>;
   league: Record<string, number>;
@@ -69,7 +70,7 @@ export const getLeaders = async (
 // The best team of the top 3 leaders for each round, yours left out
 export const getLeaderTeamsOf = async (
   userId: string,
-  players: any[],
+  players: SnapshotPlayer[],
 ): Promise<MyTeams> => {
   const result = await get(myTeamsBlobKey(userId), { access: 'public' });
   if (!result || result.statusCode !== 200) return {};

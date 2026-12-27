@@ -7,6 +7,7 @@ import {
   getLeagueBestPoints,
   getTeamScorer,
   getTeamScores,
+  type SnapshotPlayer,
 } from "./myTeamScore";
 import type { Slot, TeamSheets, TopPicks } from "./myTeam";
 
@@ -44,7 +45,7 @@ const makePlayers = (points = 10, offset = 0, overrides: Record<number, object> 
   }));
 
 describe("getTeamScorer", () => {
-  const score = (players: any[], options = {}) =>
+  const score = (players: SnapshotPlayer[], options = {}) =>
     getTeamScorer(players)(makeTeam(), 3, options);
 
   it("counts the captain twice, a supersub off the bench triple and subs half", () => {
