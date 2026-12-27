@@ -280,6 +280,15 @@ describe("saving only what is new", () => {
       { own: [1, 2], top: { 7: [1] } },
     );
   });
+
+  it("does not list a round that is not stored as slots", () => {
+    const calculated = { "3": { teamIds: [1] } };
+    const top = [makeTop(7, [], { sheets: calculated })];
+    assert.deepEqual(
+      getStoredRounds(stored({ ...own([1]), ...calculated, top })),
+      { own: [1], top: { 7: [] } },
+    );
+  });
 });
 
 describe("isSameTeam", () => {

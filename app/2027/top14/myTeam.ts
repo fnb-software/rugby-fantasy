@@ -165,7 +165,11 @@ export type StoredRounds = { own: number[]; top: Record<string, number[]> };
 
 export const getStoredRounds = (stored: StoredPicks): StoredRounds => {
   const { top = [], ...sheets } = stored;
-  const rounds = (s: TeamSheets) => Object.keys(s).map(Number);
+  // one not stored as slots is left out, so that this save fetches it again
+  const rounds = (s: TeamSheets) =>
+    Object.keys(s)
+      .filter((round) => Array.isArray(s[round]))
+      .map(Number);
   return {
     own: rounds(sheets as TeamSheets),
     top: Object.fromEntries(top.map((t) => [t.idjg, rounds(t.sheets)])),
