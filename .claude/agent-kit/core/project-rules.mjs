@@ -3,6 +3,9 @@
 // such as the tool's own data about this project). It refuses a file edit, a file command of the shell, a git write and a
 // gh write that would land elsewhere; reading stays open. The one write in another repository, a new issue, goes through
 // `agent-gh.mjs file-issue`. A tool adapter calls `configure` once, then `refusal` or `fileRefusal`. Tested by `npm test`.
+// An adapter may ask for more, inside the project too: folders no write may touch (`sealed`), no write in the main working
+// tree for a caller that works in a worktree (`worktreeOnly`), and scripts only the tool itself runs (`hookOnly`). The
+// same limits hold for these: what gets past below gets past them.
 // It reads the command text to catch mistakes, and refuses only what is clearly outside: a path or a repository it cannot
 // read passes. It is not a sandbox. Among what gets past: a script, an alias, a variable or a substitution holding a path
 // or a repository (only `~` and the home variables are read), a path given by a pipe or a file (`xargs rm`,
@@ -11,7 +14,7 @@
 // elsewhere, `robocopy` (`/MIR` deletes), `xcopy`, `Expand-Archive`, `Compress-Archive`, `Invoke-WebRequest -OutFile`,
 // `mklink`, `git fetch` in another repository (`--prune` included), `gh api graphql` and `gh api` paths outside `repos/`,
 // `gh repo create` and `fork`, `gh auth`, `config`, `gist`, `alias` and `extension`, a `git worktree add` inside another
-// project, `curl` on the GitHub API, the Monitor tool, MCP tools that write files or to GitHub, and an edit of this file.
+// project, `curl` on the GitHub API, MCP tools that write files or to GitHub, and an edit of this file.
 // It can also refuse what changes nothing: a `>` in a bash arithmetic test run from a folder outside, a file command that
 // would only print its help there, or, in another repository, a git command that only reads but is not known here as such
 // (`git branch -avv`, with its flags combined).
@@ -29,15 +32,22 @@ let PROJECT; // the folder the session was started in
 let EXTRA; // (trees) => more folders that belong to this project
 let FILE_ISSUE; // how an agent files an issue in another repository
 let TOOL;
+let SEALED; // folders no agent writes to, whatever else holds them
+let WORKTREE_ONLY; // whether the caller writes in no main working tree
+let HOOK_ONLY; // the paths of scripts no command may run, or null
 let cache;
 
 /**
  * `project`: the folder the session was started in. `extra(trees)`: folders the agent tool keeps for this project, given
  * its trees. `fileIssue`: the command that files an issue elsewhere. `tool`: the agent tool's name. `temp`: the temporary
- * folders, for the checks only.
+ * folders, for the checks only. `sealed`: folders no write may touch, such as where the adapter records who is calling.
+ * `worktreeOnly`: also refuse the main working tree and the folder the session was started in, their linked worktrees
+ * apart. It holds for what this guard reads, not for a script or a build tool run there. `hookOnly`: a pattern of the
+ * scripts no shell command may run: seen run by their name, or by node and the like with their name among its words.
  */
-export function configure({ project, extra = () => [], fileIssue, tool, temp }) {
+export function configure({ project, extra = () => [], fileIssue, tool, temp, sealed = [], worktreeOnly = false, hookOnly = null }) {
   [PROJECT, EXTRA, FILE_ISSUE, TOOL] = [project, extra, fileIssue, tool];
+  [SEALED, WORKTREE_ONLY, HOOK_ONLY] = [sealed, worktreeOnly, hookOnly];
   cache = { temp };
 }
 
@@ -60,15 +70,23 @@ function canonical(path, follow = true) {
 }
 const within = (path, root) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
 
+/** What git says of the project: its own tree, every worktree (the main one first) and the common git folder. */
+function layout() {
+  cache.layout ??= {
+    top: git(PROJECT, 'rev-parse', '--show-toplevel'),
+    listed: (git(PROJECT, 'worktree', 'list', '--porcelain') ?? '').split(/\r?\n/).filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9)),
+    common: git(PROJECT, 'rev-parse', '--git-common-dir'),
+  };
+  return cache.layout;
+}
+
 /** The project's folder, its repository and every worktree of it. */
 function trees() {
   if (cache.trees) return cache.trees;
-  const listed = (git(PROJECT, 'worktree', 'list', '--porcelain') ?? '').split(/\r?\n/).filter((l) => l.startsWith('worktree ')).map((l) => l.slice(9));
-  const common = git(PROJECT, 'rev-parse', '--git-common-dir');
+  const { top, listed, common } = layout();
   const home = canonical(homedir());
   // A repository that holds the home folder (dotfiles) would make everything inside.
-  const found = [git(PROJECT, 'rev-parse', '--show-toplevel'), ...listed, common && resolve(PROJECT, common)]
-    .filter((p) => p && !within(home, canonical(p)));
+  const found = [top, ...listed, common && resolve(PROJECT, common)].filter((p) => p && !within(home, canonical(p)));
   cache.trees = [PROJECT, ...found];
   return cache.trees;
 }
@@ -81,8 +99,29 @@ function roots() {
   return cache.roots;
 }
 
+/** The trees only worktrees are written beside (`closed`), and those worktrees (`open`). */
+function shared() {
+  if (cache.shared) return cache.shared;
+  const { top, listed: [main, ...linked], common } = layout();
+  const closed = [PROJECT, top, main, common && resolve(PROJECT, common)].filter(Boolean).map((p) => canonical(p));
+  cache.shared = { closed, open: linked.map((p) => canonical(p)).filter((p) => !closed.includes(p)) };
+  return cache.shared;
+}
+/** Whether the nearest tree holding this path is a closed one. A worktree may lie inside the main tree. */
+function inShared(found, added) {
+  const { closed, open } = shared();
+  const nearest = (trees) => Math.max(0, ...trees.filter((tree) => within(found, tree)).map((tree) => tree.length));
+  return nearest(closed) > nearest([...open, ...added]);
+}
+
 const device = (word) => /^\/dev\//.test(word) || /^\$null$/i.test(word) || (WINDOWS && /(^|[\\/])(nul|con)$/i.test(word));
-const inside = (path, follow, more = []) => { const found = canonical(path, follow); return [...roots(), ...more].some((root) => within(found, root)); };
+/** Why this absolute path may not be written, removed or renamed, or null. `added`: worktrees the command creates. */
+function barred(path, follow, added = []) {
+  const found = canonical(path, follow);
+  if (SEALED.some((folder) => within(found, canonical(folder)))) return `${path} ${RECORD}`;
+  if (![...roots(), ...added].some((root) => within(found, root))) return `${path} is outside this project`;
+  return WORKTREE_ONLY && inShared(found, added) ? `${path} ${SHARED}` : null;
+}
 
 const HOME = /^(~|\$HOME|\$\{HOME\}|\$env:(HOME|USERPROFILE)|%USERPROFILE%)(?=$|[\\/])/i;
 
@@ -107,7 +146,7 @@ function locate(word, dir, ps) {
 function change(word, state, { follow = true } = {}) {
   if (word === undefined || device(word)) return null;
   const path = locate(word, state.dir, state.ps);
-  return path === null || inside(path, follow || /[\\/*]$/.test(word), state.added) ? null : `${path} is outside this project`;
+  return path === null ? null : barred(path, follow || /[\\/*]$/.test(word), state.added);
 }
 const first = (reasons) => reasons.find(Boolean) ?? null;
 
@@ -391,6 +430,9 @@ function judgeSed(args, state) {
 const REDIRECTED = /^(\$env:|env:)?(GIT_DIR|GIT_WORK_TREE|GIT_COMMON_DIR|GIT_INDEX_FILE|GH_REPO)\+?=(.*)$/is;
 const copy = (state) => ({ ...state, env: { ...state.env }, stack: [...state.stack] });
 
+/** The programs that run a script they are given. */
+const RUNNERS = ['node', 'nodejs', 'bun', 'deno', 'tsx', 'ts-node', 'npx'];
+
 function judgeWords(words, cmd, state) {
   const { ps } = state;
   const env = { ...state.env };
@@ -425,6 +467,13 @@ function judgeWords(words, cmd, state) {
   const args = words.slice(n + 1);
   const inner = (text, more = {}) => judge(text, copy({ ...state, env, ...more }));
 
+  // The wrapper runs git or gh only, so a commit or a post may name a hook. Only as node's first argument: an option
+  // before it can load or run other code, and after another script it is that script's argument.
+  const wrapped = program === WRAPPER || (['node', 'nodejs'].includes(program) && name(args[0] ?? '') === WRAPPER);
+  if (HOOK_ONLY && !wrapped) {
+    const named = (word) => HOOK_ONLY.test(word) || HOOK_ONLY.test(locate(word, state.dir, ps) ?? '');
+    if (named(words[n]) || (RUNNERS.includes(program) && [...args, ...cmd.heredocs].some(named))) return `${words[n]} ${HOOK}`;
+  }
   const script = program === WRAPPER ? n : ['node', 'nodejs'].includes(program) ? words.findIndex((w, i) => i > n && name(w) === WRAPPER) : -1;
   if (script >= 0) return ['git', 'gh'].includes(words[script + 1]) ? judgeWords(words.slice(script + 1), cmd, { ...state, env }) : null;
   if (program === 'git') return judgeGit(args, state, env);
@@ -521,9 +570,12 @@ function judge(text, state) {
 
 // ---- Refusals ----------------------------------------------------------------------------------------------------
 
-const message = (reason) => `Blocked: ${reason}. Agents change nothing outside their own project: ${PROJECT}, its worktrees and temporary folders. `
+const RECORD = "is where the guards record which agent is calling: no agent writes there";
+const SHARED = 'is in the main working tree, where an implementer writes nothing: work in the worktree your brief names, by absolute paths, after a cd into it in the same command';
+const HOOK = 'would run a hook of the guards, which only the tool itself runs';
+const message = (reason) => ([RECORD, SHARED, HOOK].some((end) => reason.endsWith(end)) ? `Blocked: ${reason}.` : `Blocked: ${reason}. Agents change nothing outside their own project: ${PROJECT}, its worktrees and temporary folders. `
   + `Reading elsewhere is fine. The one write in another project is a new issue: ${FILE_ISSUE} <owner>/<repo> --title "<title>" --body-file -. `
-  + `If the shell has moved, cd back into the project; any other change there is the user's to make, outside ${TOOL}.`;
+  + `If the shell has moved, cd back into the project; any other change there is the user's to make, outside ${TOOL}.`);
 
 /** The text that refuses this command, or null to let it run. */
 export function refusal({ command, cwd, ps }) {
@@ -534,5 +586,6 @@ export function refusal({ command, cwd, ps }) {
 /** The text that refuses writing this file with the tool's own file tools, or null. */
 export function fileRefusal({ path, cwd }) {
   const full = resolve(cwd || PROJECT, path.replace(/^~(?=$|[\\/])/, () => homedir()));
-  return device(path) || inside(full, true) ? null : message(`${full} is outside this project`);
+  const reason = device(path) ? null : barred(full, true);
+  return reason && message(reason);
 }

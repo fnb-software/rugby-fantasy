@@ -4,7 +4,7 @@
 // Edge, or starts another of these browsers without naming both flags. A tool adapter calls `refusal`. Tested by `npm test`.
 // It reads the command text to catch mistakes. It is not a sandbox. Among what gets past: a tracked script, a shell or
 // Python script, a script written and run by the same command, a browser path built from parts or found by a loop, a
-// variable set in an earlier command, an encoded command, the Monitor tool, a Start-Process that hands a command line to
+// variable set in an earlier command, an encoded command, a Start-Process that hands a command line to
 // cmd, the default browser (`start http://...`), an unreadable command that does not name Edge, a command inside bash
 // `[[ ]]`, other Chromium browsers (Opera, Vivaldi) and an edit of this file. Unreviewed node code is only searched for
 // Chrome, Chromium and Brave when it uses child_process or executablePath and writes the program's name out: Playwright's

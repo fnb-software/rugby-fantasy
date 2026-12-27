@@ -1,4 +1,4 @@
-// Claude Code PreToolUse hook around core/git-rules.mjs. Installed at .claude/agent-kit/adapters/claude/ and loaded by
+// Claude Code PreToolUse and PreSkillShellCommand hook around core/git-rules.mjs. Installed at .claude/agent-kit/adapters/claude/ and loaded by
 // .claude/hooks/guard-git.mjs.
 // The hook input carries `agent_id` only inside a subagent: without it, the main session (the lead) is judged on the first
 // rule alone (`type` is null), whatever it writes through the script.
@@ -16,7 +16,9 @@ try {
   configure({ config: loadConfig(project('agent-kit.json')), asApp: 'node .claude/agent-gh.mjs', script: project('agent-gh.mjs'), tool: 'Claude Code' });
   // `claude --agent lead` also gives the main session an agent_type, so only agent_id tells a subagent.
   const type = input.agent_id ? input.agent_type || 'unknown' : null;
-  const refused = refusal({ command: input.tool_input?.command ?? '', type, cwd: input.cwd, ps: input.tool_name === 'PowerShell' });
+  const command = input.tool_input?.command;
+  if (typeof command !== 'string') throw new Error('no command in the input');
+  const refused = refusal({ command, type, cwd: input.cwd, ps: input.tool_name === 'PowerShell' });
   if (refused) {
     process.stderr.write(`${refused}\n`);
     process.exitCode = 2;
