@@ -225,6 +225,21 @@ export const comparePicks = ({
   };
 };
 
+// The average lines of a picks table: every round that has all the picks, and
+// those from `fromRound` when that leaves some out
+export const getAverageLines = <T extends { round: number }>(
+  complete: T[],
+  fromRound?: number,
+): { title: string; over: T[] }[] => {
+  const later = complete.filter(({ round }) => round >= (fromRound ?? 0));
+  return [
+    { title: 'Average', over: complete },
+    ...(later.length < complete.length
+      ? [{ title: `Average from round ${fromRound}`, over: later }]
+      : []),
+  ];
+};
+
 // --- helpers ---
 
 const isEligible = (p: Prediction, role: PickRole, squad?: number[]) =>

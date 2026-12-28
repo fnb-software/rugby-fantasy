@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, memo, useEffect, useMemo, useState } from 'react';
+import { Fragment, memo, useMemo, useState } from 'react';
 import { mean, type Margins, type Match, type Prediction } from './backtest';
 import {
   getAccuracy,
@@ -25,10 +25,12 @@ import {
   predictBenchPastRound,
 } from './benchLastSeason';
 import { LAST_SEASON, type SeasonInputs } from './lastSeason';
+import { usePastRounds } from './useLastSeason';
 import { WET_POINTS } from '../../matchHints';
 import { REFEREE_POINTS } from '../../referees';
 import {
   comparePicks,
+  getAverageLines,
   getBestChosenPick,
   getChosenPick,
   getSupersubRank,
@@ -123,6 +125,10 @@ type RoundBench = {
 };
 type Measure = { text: string; gap?: Gap | null };
 
+// on each side of every bench table, whose first row has no name
+const FIRST_ROW =
+  'The first row has no name: its figures are "Plain"\'s on the left and "Team builder"\'s on the right.';
+
 // The bench: one row per parameter or idea, seen from Plain and from the team
 // builder, then the supersub each column would have picked, round by round
 const BenchSections = ({
@@ -130,6 +136,7 @@ const BenchSections = ({
   rounds,
   fixtures,
   margins,
+  fromRound,
   lineups,
   myTeams,
   eachLeader,
@@ -146,6 +153,8 @@ const BenchSections = ({
   fixtures: Record<number, Match[]>;
   // bookmaker margins by club, for the rounds that have odds
   margins: Record<string, Margins>;
+  // shared with the starters' and captain's sections
+  fromRound: number;
   lineups: Lineups;
   myTeams: MyTeams;
   eachLeader: LeaderTeamList[];
@@ -154,14 +163,13 @@ const BenchSections = ({
   wetClubs: Record<number, string[]>;
   // clubs under a high-scoring referee, where referees are saved
   refereeClubs: Record<number, string[]>;
-  // last season, once shown: read by the same button as the starters'
+  // last season, once shown: one read for every section
   past?: SeasonInputs;
   // what is being read, empty when idle, and why it could not be
   pastProgress: string;
   pastMessage: string;
   onShowPast: () => void;
 }) => {
-  const [fromRound, setFromRound] = useState(4);
   const [groupKey, setGroupKey] = useState(BENCH_GROUPS[0]!.key);
   const group = BENCH_GROUPS.find(({ key }) => key === groupKey)!;
   const names = useMemo(
@@ -201,7 +209,7 @@ const BenchSections = ({
   const scores = useMemo(() => toScores(tested), [tested]);
 
   // last season: every round of it, whatever "From round" says
-  const pastRounds = usePastRounds(past);
+  const pastRounds = usePastRounds(past, predictBenchPastRound);
   const pastMeasures = useMemo(
     () =>
       pastRounds
@@ -406,13 +414,7 @@ const BenchSections = ({
     const complete = results.filter(({ result }) =>
       shown.every(({ key }) => result[key]),
     );
-    const later = complete.filter(({ round }) => round >= fromRound);
-    const averages = [
-      { title: 'Average', over: complete },
-      ...(later.length < complete.length
-        ? [{ title: `Average from round ${fromRound}`, over: later }]
-        : []),
-    ];
+    const averages = getAverageLines(complete, fromRound);
     const columnClass = (key: string) =>
       key === BENCH_REFERENCE.key
         ? REFERENCE_COLUMN
@@ -490,80 +492,31 @@ const BenchSections = ({
   };
 
   if (!perRound.length) {
-    return (
-      <section className="flex flex-col gap-2">
-        <h2 className="font-bold">Bench (supersub)</h2>
-        <p>No round with bookmaker odds.</p>
-      </section>
-    );
+    return <p>No round with bookmaker odds.</p>;
   }
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <h2 className="font-bold">Bench (supersub)</h2>
-        <label>
-          From round{' '}
-          <input
-            type="number"
-            min={2}
-            value={fromRound}
-            onChange={(e) => setFromRound(parseInt(e.target.value) || 2)}
-            className="border rounded px-2 py-1 w-16"
-          />
-        </label>
-        <label>
-          Accuracy on{' '}
-          <select
-            value={groupKey}
-            onChange={(e) => setGroupKey(e.target.value)}
-            className="border rounded px-2 py-1"
-          >
-            {BENCH_GROUPS.map(({ key, label }) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {!past && (
-          <button
-            onClick={onShowPast}
-            disabled={!!pastProgress}
-            className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
-          >
-            Show {LAST_SEASON}
-          </button>
-        )}
-      </div>
-      {pastProgress && !past && (
-        <p className="text-gray-600">{pastProgress}</p>
-      )}
-      {past && !pastRounds && (
-        <p className="text-gray-600">
-          Working out {LAST_SEASON}&apos;s bench figures…
-        </p>
-      )}
-      {pastMessage && !past && (
-        <p role="status" className="text-amber-800">
-          {pastMessage}
-        </p>
-      )}
-      {past && (
-        <p className="max-w-2xl text-gray-600">
-          {LAST_SEASON} is replayed on line-up price margins and never pooled
-          with this season: bench players&apos; time on the pitch differs
-          between them. &quot;From round&quot; does not change it, the picks and
-          ordering tables show this season only, and the sections stay sorted on
-          2026/27.
-        </p>
-      )}
+      <label>
+        Accuracy on{' '}
+        <select
+          value={groupKey}
+          onChange={(e) => setGroupKey(e.target.value)}
+          className="border rounded px-2 py-1"
+        >
+          {BENCH_GROUPS.map(({ key, label }) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
       {BENCH_SECTIONS.map(({ key, title, rows }) => {
         const { builderHeading, why, read } = TEXTS[key];
         const heading = <h2 className="font-bold inline">{title}</h2>;
         const content = (
           <div className="flex flex-col gap-2 items-start w-full pt-2">
-            <Explanation why={why} read={read} />
+            <Explanation why={why} read={[...read, FIRST_ROW]} />
             {figuresTable(rows, builderHeading)}
             <section className="flex flex-col gap-2 w-full">
               <h2 className="font-semibold">{title}: supersub picks</h2>
@@ -600,6 +553,38 @@ const BenchSections = ({
         );
       })}
       <OrderingSection tested={tested} />
+      <div className="flex flex-col gap-2 items-start">
+        <h3 className="font-bold">Last season ({LAST_SEASON})</h3>
+        <p className="max-w-2xl text-gray-600">
+          {LAST_SEASON} shows beside this season in the figures tables above. It
+          is replayed on line-up price margins and never pooled with this
+          season: bench players&apos; time on the pitch differs between them.
+          &quot;From round&quot; does not change it, the picks and ordering
+          tables show this season only, and the tables stay sorted on 2026/27.
+        </p>
+        {!past && (
+          <button
+            onClick={onShowPast}
+            disabled={!!pastProgress}
+            className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
+          >
+            Show {LAST_SEASON}
+          </button>
+        )}
+        {pastProgress && !past && (
+          <p className="text-gray-600">{pastProgress}</p>
+        )}
+        {past && !pastRounds && (
+          <p className="text-gray-600">
+            Working out {LAST_SEASON}&apos;s bench figures…
+          </p>
+        )}
+        {pastMessage && !past && (
+          <p role="status" className="text-amber-800">
+            {pastMessage}
+          </p>
+        )}
+      </div>
     </>
   );
 };
@@ -665,30 +650,6 @@ const getMeasures = (
     // the group's players measured, over the rounds in the header
     players: pairs(BENCH_REFERENCE.key).flat().length,
   };
-};
-
-// Last season's rounds, worked out one at a time once it has been read
-const usePastRounds = (past: SeasonInputs | undefined) => {
-  const [rounds, setRounds] = useState<RoundBench[]>();
-  useEffect(() => {
-    if (!past) return;
-    let cancelled = false;
-    const run = async () => {
-      const done: RoundBench[] = [];
-      for (const round of past.rounds) {
-        // lets the page repaint between rounds
-        await new Promise((resolve) => setTimeout(resolve));
-        if (cancelled) return;
-        done.push(predictBenchPastRound(past, round));
-      }
-      setRounds(done);
-    };
-    void run();
-    return () => {
-      cancelled = true;
-    };
-  }, [past]);
-  return rounds;
 };
 
 // each round's supersub points by column, as the gains are worked out from

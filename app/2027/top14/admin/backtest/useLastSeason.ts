@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { PLAIN, REFERENCE, VARIANTS, type Variant } from './experiments';
 import {
   getRoundPairs,
@@ -168,6 +168,34 @@ export const useLastSeason = ({
 };
 
 export type LastSeason = ReturnType<typeof useLastSeason>;
+
+// Last season's rounds as `predict` sees them, worked out one at a time once it
+// has been read. `predict` must be the same function between renders.
+export const usePastRounds = <T,>(
+  past: SeasonInputs | undefined,
+  predict: (past: SeasonInputs, round: number) => T,
+) => {
+  const [rounds, setRounds] = useState<T[]>();
+  useEffect(() => {
+    if (!past) return;
+    let cancelled = false;
+    const run = async () => {
+      const done: T[] = [];
+      for (const round of past.rounds) {
+        // lets the page repaint between rounds
+        await new Promise((resolve) => setTimeout(resolve));
+        if (cancelled) return;
+        done.push(predict(past, round));
+      }
+      setRounds(done);
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [past, predict]);
+  return rounds;
+};
 
 // --- helpers ---
 

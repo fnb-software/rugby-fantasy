@@ -9,6 +9,7 @@ import {
 } from './backtest';
 import {
   comparePicks,
+  getAverageLines,
   getBestChosenPick,
   getChosenPick,
   getTopPick,
@@ -18,6 +19,12 @@ import {
 import type { LeaderTeamList, MyTeams } from '../../myTeam';
 import Explanation from './Explanation';
 import { CAPTAIN_VARIANTS, predictVariant } from './experiments';
+import {
+  CAPTAIN_PAST_UNAVAILABLE,
+  predictCaptainPastRound,
+} from './captainLastSeason';
+import { LAST_SEASON, type SeasonInputs } from './lastSeason';
+import { usePastRounds } from './useLastSeason';
 import { getVenueModel } from '../../team-builder/venueModifier';
 import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
 import { getPlayedBackModel } from './unitStrength';
@@ -39,6 +46,13 @@ const CAPTAIN_COLUMNS: Column[] = [
   { key: 'you', label: 'You' },
   { key: 'best', label: 'Best' },
 ];
+// no real picks of last season are saved
+const PAST_COLUMNS = CAPTAIN_COLUMNS.filter(
+  ({ key }) =>
+    key !== 'you' &&
+    !CAPTAIN_PAST_UNAVAILABLE.some((column) => key === `exp:${column.key}`),
+);
+
 type RoleSection = {
   title: string;
   // limit every method to the 18 you picked that round
@@ -60,7 +74,7 @@ const ROLES: RoleSection[] = [
       'Each cell is who that method would have picked from your own squad that round, and the points it brought, doubled.',
       '"You" is your real pick, "Best" the best there was in your squad, so the comparison with you is like for like.',
       '"Plain" is the formula without adjustments. "Builder" is what the team builder does by default: home and the average pulled toward the price.',
-      'The columns between "Builder" and "You" are the "Team builder" side of the parameter tables below, all of them whatever is ticked except thin records, each "Builder" with one change: "No home or margin" and "No price pull" leave a setting out, "Try cap" counts at most one try a match, "Wet" counts the rain, "Price pull, weight 8" counts the price for more, the "Fade" ones weigh older games less and the "Form" ones mix in the last three.',
+      'The columns between "Builder" and "You" are the "Team builder" side of the parameter tables above, in Starters, all of them whatever is ticked except thin records, each "Builder" with one change: "No home or margin" and "No price pull" leave a setting out, "Try cap" counts at most one try a match, "Wet" counts the rain, "Price pull, weight 8" counts the price for more, the "Fade" ones weigh older games less and the "Form" ones mix in the last three.',
       'These ideas were tried on the rounds shown: judge them on later ones.',
       'The safest source of captains is a starter from a side expected to win big.',
     ],
@@ -91,6 +105,11 @@ const PicksSectionsView = ({
   wetClubs,
   refereeClubs,
   recentMinutes,
+  fromRound,
+  past,
+  pastProgress,
+  pastMessage,
+  onShowPast,
 }: {
   players: any[];
   rounds: number[];
@@ -107,6 +126,14 @@ const PicksSectionsView = ({
   recentMinutes: Record<number, Record<number, number>>;
   // predictions with modifiers, by round, with the same margins
   adjusted: Record<number, Record<'all', Prediction[] | null>>;
+  // shared with the starters' and supersub's sections
+  fromRound: number;
+  // last season, once shown: one read for every section
+  past?: SeasonInputs;
+  // what is being read, empty when idle, and why it could not be
+  pastProgress: string;
+  pastMessage: string;
+  onShowPast: () => void;
 }) => {
   const names = useMemo(
     () => new Map<number, string>(players.map((p) => [p.id, p.nom])),
@@ -139,6 +166,14 @@ const PicksSectionsView = ({
         ];
       }),
     [players, rounds, fixtures, byRound, myTeams, adjusted, wetClubs, refereeClubs, recentMinutes],
+  );
+
+  // last season: every round of it, whatever "From round" says
+  const pastRounds = usePastRounds(past, predictCaptainPastRound);
+  const pastNames = useMemo(
+    () =>
+      new Map<number, string>(past?.players.map((p) => [p.id, p.nom ?? ''])),
+    [past],
   );
 
   const table = ({
@@ -189,17 +224,6 @@ const PicksSectionsView = ({
       }
       return [{ round, result }];
     });
-    // the builder stands out; the real people and the best are set apart
-    const columnClass = (key: string) =>
-      key === 'all'
-        ? REFERENCE_COLUMN
-        : key === 'you' || key === 'best'
-        ? COLUMN_GROUP
-        : undefined;
-    // average only rounds where every column has a pick, to compare like with like
-    const complete = results.filter(({ result }) =>
-      shown.every(({ key }) => result[key]),
-    );
     return (
       <section key={title} className="flex flex-col gap-2">
         <h2 className="font-bold">{title}</h2>
@@ -217,7 +241,8 @@ const PicksSectionsView = ({
                   '"League best" is, each round, the pick that paid most among the saved top players of your friends\' league, you left out. It is chosen after the fact among several people, so it flatters: no one of them need have done that well.',
                 ]
               : []),
-            'Methods know who started and use the bookmakers\' margins. Compare the averages in the bottom line.',
+            'Methods know who started and use the bookmakers\' margins. Compare the averages at the bottom.',
+            'Every round is listed. "Average" is over every round where each column has a pick; "Average from round" is over those from "From round".',
             'A method is only ahead if it wins over many rounds: one big score can carry an average.',
           ]}
         />
@@ -229,58 +254,12 @@ const PicksSectionsView = ({
           </p>
         )}
         {results.length > 0 && (
-          <TableScroll>
-            <table className="text-right">
-              <thead>
-                <tr>
-                  <th className="text-left">Round</th>
-                  {shown.map(({ key, label }) => (
-                    <th key={key} className={columnClass(key)}>
-                      {label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {results.map(({ round, result }) => (
-                  <tr key={round}>
-                    <td className="text-left">{round}</td>
-                    {shown.map(({ key }) => {
-                      const pick = result[key];
-                      return (
-                        <td key={key} className={columnClass(key)}>
-                          {pick ? (
-                            <>
-                              <span className="block text-xs text-slate-500">
-                                {names.get(pick.id) ?? pick.id}
-                              </span>{' '}
-                              <span className="block font-medium">
-                                {pick.points.toFixed(0)}
-                              </span>
-                            </>
-                          ) : (
-                            '-'
-                          )}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-                <tr className="font-bold">
-                  <td className="text-left">
-                    Average ({complete.length} rounds)
-                  </td>
-                  {shown.map(({ key }) => (
-                    <td key={key} className={columnClass(key)}>
-                      {mean(
-                        complete.map(({ result }) => result[key]!.points),
-                      )?.toFixed(1) ?? '-'}
-                    </td>
-                  ))}
-                </tr>
-              </tbody>
-            </table>
-          </TableScroll>
+          <PicksTable
+            shown={shown}
+            results={results}
+            names={names}
+            fromRound={fromRound}
+          />
         )}
       </section>
     );
@@ -289,7 +268,132 @@ const PicksSectionsView = ({
   return (
     <>
       {ROLES.map(table)}
+      <section className="flex flex-col gap-2 items-start">
+        <h2 className="font-bold">
+          Captain, chosen from everyone, {LAST_SEASON}
+        </h2>
+        <p className="max-w-2xl text-gray-600">
+          The same methods on last season, from every starter: there are no
+          saved teams of then, so no choice from your own squad. It is replayed
+          on line-up price margins and never pooled with this season, and
+          &quot;From round&quot; does not change it.{' '}
+          {CAPTAIN_PAST_UNAVAILABLE.map(
+            ({ label, reason }) => `"${label}" is not available: ${reason}.`,
+          ).join(' ')}
+        </p>
+        {!past && (
+          <button
+            onClick={onShowPast}
+            disabled={!!pastProgress}
+            className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
+          >
+            Show {LAST_SEASON}
+          </button>
+        )}
+        {pastProgress && !past && (
+          <p className="text-gray-600">{pastProgress}</p>
+        )}
+        {past && !pastRounds && (
+          <p className="text-gray-600">
+            Working out {LAST_SEASON}&apos;s captain picks…
+          </p>
+        )}
+        {pastMessage && !past && (
+          <p role="status" className="text-amber-800">
+            {pastMessage}
+          </p>
+        )}
+        {pastRounds && (
+          <PicksTable
+            shown={PAST_COLUMNS}
+            results={pastRounds}
+            names={pastNames}
+          />
+        )}
+      </section>
     </>
+  );
+};
+
+// Each round's picks by column, and their averages
+const PicksTable = ({
+  shown,
+  results,
+  names,
+  fromRound,
+}: {
+  shown: { key: string; label: string }[];
+  results: { round: number; result: Record<string, Pick | null> }[];
+  names: Map<number, string>;
+  // adds the average from that round
+  fromRound?: number;
+}) => {
+  // the builder stands out; the real people and the best are set apart
+  const columnClass = (key: string) =>
+    key === 'all'
+      ? REFERENCE_COLUMN
+      : key === 'you' || key === 'best'
+      ? COLUMN_GROUP
+      : undefined;
+  // average only rounds where every column has a pick, to compare like with like
+  const complete = results.filter(({ result }) =>
+    shown.every(({ key }) => result[key]),
+  );
+  return (
+    <TableScroll>
+      <table className="text-right">
+        <thead>
+          <tr>
+            <th className="text-left">Round</th>
+            {shown.map(({ key, label }) => (
+              <th key={key} className={columnClass(key)}>
+                {label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {results.map(({ round, result }) => (
+            <tr key={round}>
+              <td className="text-left">{round}</td>
+              {shown.map(({ key }) => {
+                const pick = result[key];
+                return (
+                  <td key={key} className={columnClass(key)}>
+                    {pick ? (
+                      <>
+                        <span className="block text-xs text-slate-500">
+                          {names.get(pick.id) ?? pick.id}
+                        </span>{' '}
+                        <span className="block font-medium">
+                          {pick.points.toFixed(0)}
+                        </span>
+                      </>
+                    ) : (
+                      '-'
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+          {getAverageLines(complete, fromRound).map(({ title, over }) => (
+            <tr key={title} className="font-bold">
+              <td className="text-left">
+                {title} ({over.length} rounds)
+              </td>
+              {shown.map(({ key }) => (
+                <td key={key} className={columnClass(key)}>
+                  {mean(
+                    over.map(({ result }) => result[key]!.points),
+                  )?.toFixed(1) ?? '-'}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableScroll>
   );
 };
 

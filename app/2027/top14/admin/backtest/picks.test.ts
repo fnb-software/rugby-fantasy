@@ -1,4 +1,6 @@
-import { getChecklistOrder, getSupersubRank } from './picks';
+import { getChecklistOrder, getSupersubRank,
+  getAverageLines,
+} from './picks';
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { comparePicks,
@@ -145,5 +147,24 @@ describe('getSupersubRank', () => {
 
   it('has no place for someone not on the bench', () => {
     assert.equal(getSupersubRank(bench, 4), null);
+  });
+});
+
+describe('getAverageLines', () => {
+  const rounds = [{ round: 2 }, { round: 4 }, { round: 5 }];
+
+  it('adds the average from a round that leaves some out', () => {
+    assert.deepEqual(getAverageLines(rounds, 4)[1], {
+      title: 'Average from round 4',
+      over: [{ round: 4 }, { round: 5 }],
+    });
+  });
+
+  it('keeps one line when nothing is left out', () => {
+    assert.equal(getAverageLines(rounds, 2).length, 1);
+  });
+
+  it('keeps one line without a round', () => {
+    assert.equal(getAverageLines(rounds).length, 1);
   });
 });

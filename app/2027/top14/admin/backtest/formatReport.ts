@@ -14,6 +14,32 @@ export const formatReport = (
     ),
   ].join('\n\n');
 
+// What the copied tables leave unsaid
+export const getCopyNotes = ({
+  computed,
+  scoredWith,
+  running,
+}: {
+  // by section name, whether its button was pressed
+  computed: Record<string, boolean>;
+  // "Min earlier appearances" of the team scores, once run
+  scoredWith?: number;
+  running: boolean;
+}): string[] => {
+  const missing = Object.keys(computed).filter((name) => !computed[name]);
+  return [
+    ...(missing.length
+      ? [`Not computed, so not included: ${missing.join(', ')}.`]
+      : []),
+    ...(scoredWith === undefined
+      ? []
+      : [`Team scores: min appearances ${scoredWith}.`]),
+    ...(running
+      ? ['Team scores are incomplete: the run had not finished.']
+      : []),
+  ];
+};
+
 // a heading spanning several columns is padded so the columns stay aligned
 const formatRow = (cells: Cell[]) =>
   cells

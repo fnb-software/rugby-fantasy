@@ -1,5 +1,5 @@
 'use client';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   getTestableRounds,
   mean,
@@ -12,7 +12,7 @@ import {
 import { getVenueModel } from '../../team-builder/venueModifier';
 import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
 import { getPlayedBackModel } from './unitStrength';
-import type { ShirtStart } from './shirtNumbers';
+import type { Lineups } from './shirtNumbers';
 import {
   DEFAULT_CHOICE,
   getVariants,
@@ -28,11 +28,7 @@ import ExperimentChoice from './ExperimentChoice';
 import ParameterSections from './ParameterSections';
 import LastSeasonControls from './LastSeasonControls';
 import type { LastSeason } from './useLastSeason';
-import {
-  AccuracyTables,
-  useAccuracy,
-  type ProvenPredictions,
-} from './ExperimentAccuracy';
+import { AccuracyTables, useAccuracy } from './ExperimentAccuracy';
 import {
   BEST_COLUMN,
   experimentColumn,
@@ -52,8 +48,7 @@ const ExperimentRunner = ({
   clubMargins,
   leaders,
   league,
-  shirtStarts,
-  proven,
+  lineups,
   wetClubs,
   refereeClubs,
   recentMinutes,
@@ -61,7 +56,7 @@ const ExperimentRunner = ({
   backtestRunning,
   lastSeason,
   fromRound,
-  setFromRound,
+  onBusy,
   children,
 }: {
   players: any[];
@@ -72,10 +67,8 @@ const ExperimentRunner = ({
   leaders: Record<string, number>;
   // best points of the friends' league's top players by round
   league: Record<string, number>;
-  // shirt numbers worn by starters, where the lineups say
-  shirtStarts: ShirtStart[];
-  // the full backtest's predictions per round, by method
-  proven: ProvenPredictions;
+  // for the shirt numbers worn by starters
+  lineups: Lineups;
   // by round; rounds without saved weather have none
   wetClubs: Record<number, string[]>;
   // clubs under a high-scoring referee, where referees are saved
@@ -85,11 +78,12 @@ const ExperimentRunner = ({
   results: ResultsCache;
   // the full backtest is solving
   backtestRunning: boolean;
-  // shared with the bench tables
+  // one read for every section of the page
   lastSeason: LastSeason;
-  // shared with the full backtest's solver table
+  // shared by the page's sections
   fromRound: number;
-  setFromRound: (round: number) => void;
+  // tells the page to hold "From round" while this works
+  onBusy: (busy: boolean) => void;
   // shown between the parameter tables and the detailed results
   children: ReactNode;
 }) => {
@@ -112,14 +106,15 @@ const ExperimentRunner = ({
     players,
     fixtures,
     clubMargins,
-    shirtStarts,
-    proven,
+    lineups,
     wetClubs,
     refereeClubs,
     recentMinutes,
     rounds,
     variants,
   });
+  const busy = running || accuracyState.measuring;
+  useEffect(() => onBusy(busy), [busy, onBusy]);
 
   const run = async () => {
     setRunning(true);
@@ -198,18 +193,16 @@ const ExperimentRunner = ({
         why="Shows what each of the team builder's parameters is still worth, and whether another idea would add to them, without running the whole backtest. Three tables, one row per parameter: the team builder's own, the promising ones, and the others."
         read={[
           '"Team builder" is the same column as in "Solver team score" below: bookmaker margins, the parameters of the first table, and its bench settings (half a try a match at most, bench starts scaled by position, the bench price pull, the thin-record mix).',
-          '"Plain" here is the projection with none of the first table\'s parameters: average individual points, plus the team points of the predicted margin. The bench is still scored as the team builder does, so it differs from the full backtest\'s "Plain" in bench scores only. Every column of these three tables changes starters\' scores only. What an idea does to the bench is measured in the bench tables.',
+          '"Plain" here is the projection with none of the first table\'s parameters: average individual points, plus the team points of the predicted margin. The bench is still scored as the team builder does, so it differs from the full backtest\'s "Plain" in bench scores only. Every column of these three tables changes starters\' scores only. What an idea does to the bench is measured in the Supersub section.',
           '"Plain + it" is the parameter on its own, against "Plain". "Team builder without it" (first table) or "Team builder + it" (the others) is what it does among the rest, against "Team builder". A replacement (line-up price, another weight) takes the place of what it replaces.',
           '"It adds" is with it minus without it: above zero, it helps. The first table\'s "Team builder without it" side reads the other way, "Without it" being without minus with: below zero, it helps. "Error · correlation" is the column\'s own: the average gap in points between prediction and result (lower is better), and how well it orders players (higher is better). "It adds: correlation" and "Without it: correlation" come with a 95% range from resampling whole rounds: green or red when the whole range is on one side of zero, anything else could be luck. With fewer than three measured rounds, or a gap shown as 0.00, neither colour.',
           '"Measure accuracy" solves nothing and measures every column. "Run experiments" solves only the columns ticked under "Solve", with "Team builder", and "Plain" when a "Plain + it" is ticked. "It adds: points a round" is the solved teams\' real score with it minus without it, and "Rounds better with it" how many rounds it beat ("Without it: points a round" and "Rounds better without it" say the same of removing it), over the rounds of the last run.',
           'Choose on past rounds, judge on later ones: set "From round" after the rounds an idea was drawn from, then press the buttons again. The tables show what you last measured and ran. A gain that comes from one round, or flips sign, is luck.',
-          'Neither the supersub nor the captain\'s bonus is counted in any team score, the leaders\' and the league\'s included (the captain scores once): both are mostly luck and hid the rest. The bench and captain picks have their own tables.',
+          'Neither the supersub nor the captain\'s bonus is counted in any team score, the leaders\' and the league\'s included (the captain scores once): both are mostly luck and hid the rest. The supersub and captain picks have their own sections.',
           'Nothing here changes the team builder or the round solver. An idea that proves itself still has to be switched on there.',
         ]}
       />
       <ExperimentChoice
-        fromRound={fromRound}
-        setFromRound={setFromRound}
         group={group}
         setGroup={setGroup}
         chosen={chosen}
@@ -239,11 +232,6 @@ const ExperimentRunner = ({
             : 'Run experiments'}
         </button>
       </div>
-      <LastSeasonControls
-        season={lastSeason}
-        variants={variants}
-        busy={running || backtestRunning}
-      />
       <ParameterSections
         measured={accuracyState.measured}
         group={group}
@@ -252,6 +240,11 @@ const ExperimentRunner = ({
         setChosen={setChosen}
         disabled={running || accuracyState.measuring}
         past={lastSeason.past}
+      />
+      <LastSeasonControls
+        season={lastSeason}
+        variants={variants}
+        busy={running || backtestRunning}
       />
     </section>
     {children}
