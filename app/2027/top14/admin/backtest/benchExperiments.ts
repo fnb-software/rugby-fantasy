@@ -132,7 +132,8 @@ type Idea = {
   key: string;
   label: string;
   // set by hand: "promising" when "It adds: correlation" is green (its whole 95%
-  // range above zero) on either side, on all bench players or the top 15 of
+  // range above zero, over at least 3 measured rounds and not shown as 0.00:
+  // `getGapTone`) on either side, on all bench players or the top 15 of
   // 2026/27, else "other". Last sorted on rounds 4 to 13.
   section: IdeaSection;
   settings?: BenchSettings;

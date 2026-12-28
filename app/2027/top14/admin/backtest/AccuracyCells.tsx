@@ -71,14 +71,17 @@ export const GapCell = ({
   // below zero is the good side
   lowerIsBetter?: boolean;
 }) => {
-  const sign = (x: number) => formatDifference(x, GAP_DIGITS);
+  // the ends keep their sign at zero: it says on which side of zero they are
+  const sign = (x: number) => `${x >= 0 ? '+' : ''}${x.toFixed(GAP_DIGITS)}`;
   return (
     <td
       className={gap ? getToneClass(getGapTone(gap, lowerIsBetter)) : undefined}
     >
       {gap ? (
         <>
-          <span className="block">{sign(gap.difference)}</span>{' '}
+          <span className="block">
+            {formatDifference(gap.difference, GAP_DIGITS)}
+          </span>{' '}
           <span className="block text-xs opacity-60">
             [{sign(gap.low)}, {sign(gap.high)}]
           </span>
