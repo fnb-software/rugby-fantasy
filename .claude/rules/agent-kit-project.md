@@ -16,7 +16,7 @@ In a fresh clone or worktree, `npm install` first (it also copies the MiniZinc w
 | `npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts"` | `app/`, `2027/`, or dependencies | Three tests of `getDzn.test.ts` already fail on the base: no other may. |
 | `npx tsx --test "scripts/fullCheck/*.test.ts"` | `scripts/fullCheck/` | All pass. |
 | `npm run lint` | TypeScript or JavaScript, `eslint.config.mjs`, or dependencies | Errors and warnings already exist on the base, so it exits non-zero: compare with the base by file and rule, add none. |
-| `npm run build` | app code, models, configuration, dependencies | Passes without secrets. It ignores type errors, so it says nothing about types. It can rewrite `next-env.d.ts`: `git restore next-env.d.ts`. |
+| `npm run build` | app code, models, configuration, dependencies | Passes without secrets. It ignores type errors, so it says nothing about types. |
 | `cd extension && npm ci && npm run build:chrome && npm run build:firefox` | `extension/`, or `app/` files it imports | Both build. A build does not type-check. |
 | `cd extension && npx tsc --noEmit` (after its `npm ci`) | `extension/`, or `app/` files it imports | Errors already exist on the base, in `app/` files: compare with the base, add none. |
 
