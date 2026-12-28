@@ -51,7 +51,7 @@ Ideas to improve scores, with the evidence so far: [docs/next-steps.md](docs/nex
 
 **Projection formula** lives in [projectPlayer.ts](app/2027/top14/team-builder/projectPlayer.ts). `maxRound` limits the history used (`undefined` = all, `0` = none).
 
-**Backtest** at `/2027/top14/admin/backtest` is how to judge a change to the projection. The "blended" formula applies in the team builder only to players with 0 or 1 appearance (`team-builder/thinRecord.ts`); blending everyone was tested and rejected. Starters are by default pulled toward what their price implies instead (`team-builder/priceShrink.ts`). The shirt-number modifier (`team-builder/shirtModifier.ts`) is off by default, having not picked better teams; no backtest table compares it any more. The home and margin modifier (`team-builder/venueModifier.ts`) is part of the "Team builder" column. The backtest needs an up-to-date player snapshot, and actual results (saved by the extension, or in `rounds.js`).
+**Backtest** at `/2027/top14/admin/backtest` is how to judge a change to the projection. The "blended" formula applies in the team builder only to players with 0 or 1 appearance (`team-builder/thinRecord.ts`); blending everyone was tested and rejected. Starters are by default pulled toward what their price implies instead (`team-builder/priceShrink.ts`). The shirt-number modifier (`team-builder/shirtModifier.ts`) is off by default, having not picked better teams; no backtest table compares it any more. The home and margin modifier (`team-builder/venueModifier.ts`) is part of the "Team builder" column. The backtest needs an up-to-date player snapshot, and actual results (saved by the extension, or in `rounds.js`). Its solved scores are saved and reused: a change to the projection, an experiment, the solver model or its inputs must bump `RESULTS_VERSION` (`app/2027/top14/admin/backtest/savedResults.ts`), or one experiment's `version`, else the backtest keeps showing the old scores.
 
 **Squad indices** (everywhere): 0–14 starters, 15 supersub, 16–17 subs, 18–20 reserves (UI only, never sent to the solver).
 
@@ -77,7 +77,7 @@ Ideas to improve scores, with the evidence so far: [docs/next-steps.md](docs/nex
 
 ## Data
 
-- Everything lives in one **public** Vercel Blob store: per-user player snapshot, per-user expected results, per-user solved backtest scores (discarded by bumping a version: `app/2027/top14/CLAUDE.md`), one global admin file (current round, teamsheets, best teams).
+- Everything lives in one **public** Vercel Blob store: per-user player snapshot, per-user expected results, per-user solved backtest scores, one global admin file (current round, teamsheets, best teams).
 - A user's real fantasy teams are saved there too (`app/lib/myTeams.ts`), by the extension's "Save my picks". Personal data never goes in the repository.
 - Bookmaker margins come from OddsPapi (`ODDSPAPI_KEY`) through the admin page and live in the same store, one blob per round. The key is sent in the URL: never log request URLs. Do not commit downloaded odds.
 - Local development must set `BLOB_PREFIX=dev/`. The admin file key ignores the prefix, so **local admin saves overwrite production**.

@@ -4,7 +4,7 @@ import {
   BEST_COLUMN,
   createResultsCache,
   experimentColumn,
-  getSettledRounds,
+  getRoundStatuses,
   mergeSavedResults,
   methodColumn,
   parseSavedResults,
@@ -32,24 +32,35 @@ const makePlayer = (club: string, rounds: number[]) => ({
   stats: { detail: rounds.map((numero) => ({ numero, titulaire: true })) },
 });
 
+const makeSquad = (club: string, rounds: number[], size = 23) =>
+  Array.from({ length: size }, () => makePlayer(club, rounds));
+
 const bothClubs = (rounds: number[]) => [
-  makePlayer('Pau', rounds),
-  makePlayer('Lyon', rounds),
+  ...makeSquad('Pau', rounds),
+  ...makeSquad('Lyon', rounds),
 ];
 
 const teamsheet = { starters: ['A'], subs: [] };
 
-describe('getSettledRounds', () => {
-  const settled = (
-    overrides: Partial<Parameters<typeof getSettledRounds>[0]> = {},
-  ) =>
-    getSettledRounds({
-      players: bothClubs([1, 2]),
-      fixtures: { 1: [makeMatch()], 2: [makeMatch()] },
-      teamsheets: {},
-      ...overrides,
-    });
+const makeStatuses = (
+  overrides: Partial<Parameters<typeof getRoundStatuses>[0]> = {},
+) =>
+  getRoundStatuses({
+    players: bothClubs([1, 2]),
+    fixtures: { 1: [makeMatch()], 2: [makeMatch()] },
+    teamsheets: {},
+    bookMargins: { '1': { Pau: 3 } },
+    weather: { 1: { Pau: { indoor: true } } },
+    referees: { 1: { Pau: 'A Referee' } },
+    ...overrides,
+  });
 
+const settled = (overrides?: Parameters<typeof makeStatuses>[0]) =>
+  Object.entries(makeStatuses(overrides))
+    .filter(([, status]) => !status.unsettled)
+    .map(([round]) => Number(round));
+
+describe('getRoundStatuses', () => {
   it('leaves out the last played round without next teamsheets', () => {
     assert.deepEqual(settled(), [1]);
   });
@@ -71,14 +82,43 @@ describe('getSettledRounds', () => {
     assert.deepEqual(settled({ fixtures }), []);
   });
 
-  it('leaves out a round the player snapshot lacks a club of', () => {
-    const players = [makePlayer('Pau', [1, 2, 3]), makePlayer('Lyon', [2, 3])];
+  it('leaves out a round where a club is short of players', () => {
+    const players = [
+      ...makeSquad('Pau', [1, 2, 3]),
+      ...makeSquad('Lyon', [2, 3]),
+      ...makeSquad('Lyon', [1], 19),
+    ];
     const fixtures = {
       1: [makeMatch()],
       2: [makeMatch()],
       3: [makeMatch()],
     };
-    assert.deepEqual(settled({ players, fixtures }), [2]);
+    assert.equal(makeStatuses({ players, fixtures })[1].unsettled, 'players');
+  });
+
+  it('misses nothing of a round with all its inputs', () => {
+    assert.deepEqual(makeStatuses()[1].missing, []);
+  });
+
+  it('misses every input a match lacks', () => {
+    assert.deepEqual(makeStatuses()[2].missing, [
+      'odds',
+      'weather',
+      'referees',
+    ]);
+  });
+
+  it('does not count a forecast as weather', () => {
+    const forecast = {
+      icon: '',
+      label: '',
+      temperature: 10,
+      rain: 0,
+      gusts: 0,
+      isForecast: true,
+    };
+    const statuses = makeStatuses({ weather: { 1: { Pau: forecast } } });
+    assert.deepEqual(statuses[1].missing, ['weather']);
   });
 });
 
@@ -92,7 +132,12 @@ describe('methodColumn', () => {
 describe('experimentColumn', () => {
   it("takes the experiment's own version", () => {
     const column = experimentColumn({ key: 'wet', label: 'Wet', version: 2 });
-    assert.deepEqual(column, { id: 'exp:wet', version: 2 });
+    assert.equal(column.version, 2);
+  });
+
+  it('needs the weather for the wet column', () => {
+    const column = experimentColumn({ key: 'wet', label: 'Wet', wet: true });
+    assert.deepEqual(column.needs, ['odds', 'weather']);
   });
 });
 
@@ -146,14 +191,18 @@ describe('createResultsCache', () => {
     let solves = 0;
     const cache = createResultsCache({
       initial: makeSaved(),
-      settledRounds: [2, 3],
+      statuses: {
+        2: { missing: [] },
+        3: { missing: ['weather'] },
+        4: { unsettled: 'unplayed', missing: [] },
+      },
       send: async (results) => {
         sent.push(results);
       },
       onSaved: () => {},
       ...overrides,
     });
-    const solve = async () => ++solves;
+    const solve = async () => ({ points: ++solves, optimal: true });
     return { cache, sent, solve, solves: () => solves };
   };
 
@@ -167,7 +216,7 @@ describe('createResultsCache', () => {
     const { cache, solve, solves } = setup();
     const run = cache.startRun();
     await run.score(2, BEST_COLUMN, solve);
-    await run.score(2, { id: 'exp:new', version: 1 }, solve);
+    await run.score(2, { id: 'exp:new', version: 1, needs: [] }, solve);
     assert.equal(solves(), 1);
   });
 
@@ -193,11 +242,31 @@ describe('createResultsCache', () => {
     assert.equal(sent.length, 0);
   });
 
+  it('solves a column every time while the round lacks its input', async () => {
+    const { cache, sent, solve, solves } = setup();
+    const run = cache.startRun();
+    const wet = experimentColumn({ key: 'wet', label: 'Wet', wet: true });
+    await run.score(3, wet, solve);
+    await run.score(3, wet, solve);
+    await run.save();
+    assert.equal(solves(), 2);
+    assert.equal(sent.length, 0);
+  });
+
+  it('does not save a team not proven the best', async () => {
+    const { cache, sent } = setup();
+    const run = cache.startRun();
+    const cutOff = async () => ({ points: 7, optimal: false });
+    assert.equal(await run.score(3, BEST_COLUMN, cutOff), 7);
+    await run.save();
+    assert.equal(sent.length, 0);
+  });
+
   it('writes once for a round, keeping what was saved', async () => {
     const { cache, sent, solve } = setup();
     const run = cache.startRun();
     await run.score(3, BEST_COLUMN, solve);
-    await run.score(3, { id: 'exp:wet', version: 1 }, solve);
+    await run.score(3, { id: 'exp:new', version: 1, needs: [] }, solve);
     await run.save();
     await run.save();
     assert.equal(sent.length, 1);

@@ -2,18 +2,23 @@
 // solves only what is missing. Nothing checks that they still hold: discarding
 // them is part of the change that makes them wrong.
 import { hasEntries, type Teamsheet } from '../../teamsheets';
-import { getActualMargins } from '../../results';
+import { isFinished } from '../../results';
+import { isSettled, type Weather } from '../../weather';
 import type { Match } from './backtest';
 import type { Variant } from './experiments';
 
 // BUMP when you change a formula, an experiment or the model, or after
 // corrected past data (player stats, odds, weather, referees, imported
-// matches): every saved score then counts as missing and the next run
+// matches, a transfer or a change of position): every saved score then counts as missing and the next run
 // overwrites it. For one column only, bump that column's `version` instead
 // (`EXPERIMENTS` in experiments.ts, `METHODS` in BacktestRunner.tsx).
 export const RESULTS_VERSION = 1;
 
-export type Column = { id: string; version: number };
+// What a column is solved from that can come in after the round: until a round
+// has all of it, the column is solved every time
+export type Input = 'odds' | 'weather' | 'referees';
+
+export type Column = { id: string; version: number; needs: Input[] };
 
 export type SavedResults = {
   version: number;
@@ -21,7 +26,8 @@ export type SavedResults = {
   rounds: Record<string, Record<string, [number, number]>>;
 };
 
-export const BEST_COLUMN: Column = { id: 'best', version: 1 };
+// hindsight only: the teams knowing the results need nothing else
+export const BEST_COLUMN: Column = { id: 'best', version: 1, needs: [] };
 
 // min appearances changes the picks, so each value is saved on its own
 export const methodColumn = (
@@ -30,11 +36,22 @@ export const methodColumn = (
 ): Column => ({
   id: `run:${method}:min${Math.max(0, minAppearances)}`,
   version,
+  needs: ['odds'],
 });
 
-export const experimentColumn = ({ key, version = 1 }: Variant): Column => ({
+export const experimentColumn = ({
+  key,
+  version = 1,
+  wet,
+  referee,
+}: Variant): Column => ({
   id: `exp:${key}`,
   version,
+  needs: [
+    'odds',
+    ...(wet ? ['weather' as const] : []),
+    ...(referee ? ['referees' as const] : []),
+  ],
 });
 
 // what of the player snapshot tells whether a round is complete
@@ -45,27 +62,51 @@ type SnapshotPlayer = {
   };
 };
 
-const isFinished = (match: Match) =>
-  match.clubdom in getActualMargins([match]);
+// what of the player snapshot tells whether a round is complete
+type SnapshotPlayer = {
+  club: string;
+  stats?: {
+    detail?: { numero: number; titulaire?: boolean; remplacant?: boolean }[];
+  };
+};
 
-// The rounds whose scores may be saved: fully played, with every club in the
-// player snapshot, and not the last played one until the next round's
-// teamsheets are saved
-export const getSettledRounds = ({
+// A match day squad is 23, and a complete round has had 20 or more of each
+// club's in the snapshot: fewer means players were not refreshed
+export const MIN_APPEARANCES_PER_CLUB = 20;
+
+export type RoundStatus = {
+  // why nothing of the round may be saved
+  unsettled?: 'unplayed' | 'players' | 'teamsheets';
+  // the inputs the round does not have in full
+  missing: Input[];
+};
+
+// What may be saved of each fixture round. Nothing of a round until every match
+// is finished, the player snapshot has each club's squad, and, for the last
+// played round, the next one has teamsheets.
+export const getRoundStatuses = ({
   players,
   fixtures,
   teamsheets,
+  bookMargins,
+  weather,
+  referees,
 }: {
   players: SnapshotPlayer[];
   fixtures: Record<number, Match[]>;
   teamsheets: Record<string, Record<string, Teamsheet>>;
-}): number[] => {
-  const appeared = new Map<number, Set<string>>();
+  // these three by round, then home club
+  bookMargins: Record<string, Record<string, number>>;
+  weather: Record<number, Record<string, Weather>>;
+  referees: Record<number, Record<string, string>>;
+}): Record<number, RoundStatus> => {
+  // round -> club -> players who appeared
+  const appeared = new Map<number, Map<string, number>>();
   for (const p of players) {
     for (const r of p.stats?.detail ?? []) {
       if (!(r.titulaire || r.remplacant)) continue;
-      if (!appeared.has(r.numero)) appeared.set(r.numero, new Set());
-      appeared.get(r.numero)!.add(p.club);
+      const clubs = appeared.get(r.numero) ?? new Map<string, number>();
+      appeared.set(r.numero, clubs.set(p.club, (clubs.get(p.club) ?? 0) + 1));
     }
   }
   const rounds = Object.keys(fixtures).map(Number);
@@ -77,18 +118,34 @@ export const getSettledRounds = ({
   const hasNextTeamsheets = Object.values(
     teamsheets[String(lastPlayed + 1)] ?? {},
   ).some(hasEntries);
-  return rounds.filter((round) => {
+
+  const getUnsettled = (round: number): RoundStatus['unsettled'] => {
     const matches = fixtures[round];
-    const clubs = appeared.get(round);
-    return (
-      matches.length > 0 &&
-      matches.every(
-        (m) =>
-          isFinished(m) && clubs?.has(m.clubdom) && clubs.has(m.clubext),
-      ) &&
-      (round < lastPlayed || hasNextTeamsheets)
+    if (!matches.length || !matches.every(isFinished)) return 'unplayed';
+    const clubs = matches.flatMap((m) => [m.clubdom, m.clubext]);
+    const isShort = (club: string) =>
+      (appeared.get(round)?.get(club) ?? 0) < MIN_APPEARANCES_PER_CLUB;
+    if (clubs.some(isShort)) return 'players';
+    if (round >= lastPlayed && !hasNextTeamsheets) return 'teamsheets';
+    return undefined;
+  };
+  const getMissing = (round: number): Input[] => {
+    const has: Record<Input, (home: string) => boolean> = {
+      odds: (home) => bookMargins[String(round)]?.[home] !== undefined,
+      // a saved forecast is not what the weather was
+      weather: (home) => isSettled(weather[round]?.[home]),
+      referees: (home) => !!referees[round]?.[home],
+    };
+    return (Object.keys(has) as Input[]).filter(
+      (input) => !fixtures[round].every((m) => has[input](m.clubdom)),
     );
-  });
+  };
+  return Object.fromEntries(
+    rounds.map((round) => [
+      round,
+      { unsettled: getUnsettled(round), missing: getMissing(round) },
+    ]),
+  );
 };
 
 // Null when `value` is not saved results
@@ -127,15 +184,18 @@ export const mergeSavedResults = (
   return { version: incoming.version, rounds };
 };
 
+// a solved team's score, and whether the solver proved the team the best
+export type Solved = { points: number; optimal: boolean };
+
 // The saved results of a page, shared by its two runners
 export const createResultsCache = ({
   initial,
-  settledRounds,
+  statuses,
   send,
   onSaved,
 }: {
   initial: SavedResults | null;
-  settledRounds: number[];
+  statuses: Record<number, RoundStatus>;
   // writes the results; rejects when it could not
   send: (results: SavedResults) => Promise<void>;
   onSaved: (saved: boolean) => void;
@@ -144,7 +204,14 @@ export const createResultsCache = ({
     initial?.version === RESULTS_VERSION
       ? initial
       : { version: RESULTS_VERSION, rounds: {} };
-  const settled = new Set(settledRounds);
+  const canSave = (round: number, { needs }: Column) => {
+    const status = statuses[round];
+    return (
+      !!status &&
+      !status.unsettled &&
+      needs.every((input) => !status.missing.includes(input))
+    );
+  };
   // scores recorded, and how many of them the last save sent
   let recorded = 0;
   let sent = 0;
@@ -157,13 +224,16 @@ export const createResultsCache = ({
       // the saved score, or else what `solve` gives
       score: async (
         round: number,
-        { id, version }: Column,
-        solve: () => Promise<number>,
+        column: Column,
+        solve: () => Promise<Solved>,
       ): Promise<number> => {
-        if (!settled.has(round)) return solve();
+        if (!canSave(round, column)) return (await solve()).points;
+        const { id, version } = column;
         const saved = results.rounds[round]?.[id];
         if (saved?.[0] === version) return saved[1];
-        const points = await solve();
+        const { points, optimal } = await solve();
+        // cut off by the time limit: another run may find a better team
+        if (!optimal) return points;
         results = {
           ...results,
           rounds: {

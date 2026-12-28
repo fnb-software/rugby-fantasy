@@ -34,8 +34,10 @@ import {
   BEST_COLUMN,
   createResultsCache,
   methodColumn,
+  type RoundStatus,
   type SavedResults,
 } from './savedResults';
+import UnsavedRounds from './UnsavedRounds';
 import { format, percent, solveAndScore } from './teamScore';
 import { toClubMargins } from '../../team-builder/builderPrediction';
 import { getBaselines } from '../../team-builder/shortlist';
@@ -91,7 +93,7 @@ const BacktestRunner = ({
   recentMinutes = {},
   saved,
   savedUnreadable = false,
-  settledRounds,
+  roundStatuses,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
@@ -112,17 +114,17 @@ const BacktestRunner = ({
   refereeClubs?: Record<number, string[]>;
   // by round and player id
   recentMinutes?: Record<number, Record<number, number>>;
-  // solved scores from earlier runs, and the rounds whose scores may be saved
+  // solved scores from earlier runs, and what may be saved of each round
   saved: SavedResults | null;
   savedUnreadable?: boolean;
-  settledRounds: number[];
+  roundStatuses: Record<number, RoundStatus>;
 }) => {
   const [saveFailed, setSaveFailed] = useState(false);
   // one for the page: both runners read and add to it
   const [results] = useState(() =>
     createResultsCache({
       initial: saved,
-      settledRounds,
+      statuses: roundStatuses,
       send: sendResults,
       onSaved: (ok) => setSaveFailed(!ok),
     }),
@@ -553,12 +555,13 @@ const BacktestRunner = ({
       <h2 className="text-lg font-bold border-t pt-4">Team scores</h2>
       <p className="max-w-2xl text-gray-600">
         The scores of the solved teams are saved, and &quot;Run backtest&quot;
-        and &quot;Run experiments&quot; solve only what is not saved yet. A
-        round with a match still to play is solved every time, and so is the
-        last played round until the next round&apos;s teamsheets are saved.
-        A saved score stays as it is when odds, weather, referees, imported
-        matches or player stats change later.
+        and &quot;Run experiments&quot; solve only what is not saved yet. What
+        is not saved is solved on every run; the rounds concerned are listed
+        below. A saved score stays as it is when player stats, odds, weather,
+        referees or imported matches are corrected later, and after a transfer
+        or a change of position.
       </p>
+      <UnsavedRounds rounds={allRounds} statuses={roundStatuses} />
       {savedUnreadable && (
         <p className="text-amber-800">
           Saved results could not be read, so a run solves them again.

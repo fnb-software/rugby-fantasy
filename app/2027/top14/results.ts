@@ -128,7 +128,7 @@ const isSameMatch = (a: { clubdom: string; clubext: string }, b: any) =>
   a.clubdom === b?.clubdom && a.clubext === b?.clubext;
 
 // won or drawn, as the game words it
-const isFinished = (m: GameMatch) =>
+export const isFinished = (m: GameMatch) =>
   !m.live &&
   /^lib_match_(gagnant|nul)/.test(String(m.statut)) &&
   isScore(m.but_dom) &&

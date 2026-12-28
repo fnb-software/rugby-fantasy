@@ -9,7 +9,7 @@ import lineups from '@/2027/top14/data/lineups';
 import NoPlayers from '../../NoPlayers';
 import BacktestRunner from './BacktestRunner';
 import { mergeLineups } from './shirtNumbers';
-import { getSettledRounds, type SavedResults } from './savedResults';
+import { getRoundStatuses, type SavedResults } from './savedResults';
 import { getSavedBacktest } from '@/app/lib/backtestStore';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
 import { getPlayedPriceMargins } from '../../team-builder/priceMargin';
@@ -52,25 +52,34 @@ const BacktestPage = async () => {
   );
   const fixtures = await getFixtures();
 
-  const wetClubs = Object.fromEntries(
+  const weather = Object.fromEntries(
     await Promise.all(
       Array.from({ length: currentRound }, async (_, i) => [
         i + 1,
-        getWetClubs(fixtures[i + 1] ?? [], await getSavedWeather(i + 1)),
+        await getSavedWeather(i + 1),
       ]),
     ),
   );
+  const wetClubs = Object.fromEntries(
+    Object.entries(weather).map(([round, saved]) => [
+      round,
+      getWetClubs(fixtures[Number(round)] ?? [], saved),
+    ]),
+  );
 
-  const refereeClubs = Object.fromEntries(
+  const referees = Object.fromEntries(
     await Promise.all(
       Array.from({ length: currentRound }, async (_, i) => [
         i + 1,
-        getHighScoringClubs(
-          fixtures[i + 1] ?? [],
-          await getSavedReferees(i + 1),
-        ),
+        await getSavedReferees(i + 1),
       ]),
     ),
+  );
+  const refereeClubs = Object.fromEntries(
+    Object.entries(referees).map(([round, saved]) => [
+      round,
+      getHighScoringClubs(fixtures[Number(round)] ?? [], saved),
+    ]),
   );
 
   const outside = await getSavedOutside();
@@ -108,7 +117,14 @@ const BacktestPage = async () => {
       recentMinutes={recentMinutes}
       saved={saved}
       savedUnreadable={savedUnreadable}
-      settledRounds={getSettledRounds({ players, fixtures, teamsheets })}
+      roundStatuses={getRoundStatuses({
+        players,
+        fixtures,
+        teamsheets,
+        bookMargins,
+        weather,
+        referees,
+      })}
     />
   );
 };
