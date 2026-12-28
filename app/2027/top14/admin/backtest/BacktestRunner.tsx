@@ -136,7 +136,9 @@ const BacktestRunner = ({
   const [minAppearances, setMinAppearances] = useState(0);
   const [scores, setScores] = useState<TeamScores[]>([]);
   const [scoredWith, setScoredWith] = useState(0);
-  const [fromRound, setFromRound] = useState(2);
+  // one for the parameter tables and the solver table; 4, as the margins need
+  // two earlier rounds
+  const [fromRound, setFromRound] = useState(4);
   const [running, setRunning] = useState(false);
   // held here so that "Run backtest" and last season's solve exclude each other
   const [solvingPast, setSolvingPast] = useState(false);
@@ -588,136 +590,6 @@ const BacktestRunner = ({
           reloaded.
         </p>
       )}
-      <section className="flex flex-col gap-2 items-start">
-        <h2 className="font-bold">Solver team score (proven methods)</h2>
-        <Explanation
-          why="The test that counts: what the team the solver picks would really have scored. It shows whether an adjustment gets you more points."
-          read={[
-            'Each cell is the real score of the team solved for that round with that method, under the bookmakers\' margins.',
-            '"Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings: no home adjustment, no price pull, no cap on tries, no mix for thin records, no bench starts.',
-            '"Team builder" is what the team builder does by default: "Plain" with the home adjustment, at most one try counted a match (half for bench scores), bench starts, and starters\' and bench averages pulled toward what the price implies (the thin-record mix is used where there is no price).',
-            'Neither the supersub nor the captain\'s bonus is counted anywhere in this table, yours, the leaders\' and the league\'s included (the captain scores once): both are mostly luck, hid the rest, and have their own comparisons in the sections above. Scores are therefore lower than in the game.',
-            '"Best possible" is the team the solver picks knowing the results, then scored the same way (the solver still weighs a supersub, so a slightly higher total may exist). "Your team", the leaders and the league are the teams saved by "Save my picks", scored in the same way on the stats of your last "Refresh players".',
-            'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',
-            'Where one match of a round has no bookmaker odds, it takes the usual home margin.',
-            '"Margins half way" uses the results, so it is what better margins would be worth, not a method you can use. Its row shows how far its margins are from the bookmakers (average points a match).',
-            'A round with an unplayed match has no result to move toward and is left out of the average.',
-            'A few points of share over a handful of rounds is noise. Recheck the adjustments after 4 or 5 more rounds.',
-          ]}
-        />
-        <label>
-          Min earlier appearances (0 = what the team builder does){' '}
-          <input
-            type="number"
-            min={0}
-            value={minAppearances}
-            onChange={(e) => setMinAppearances(parseInt(e.target.value) || 0)}
-            className="border rounded px-2 py-1 w-16"
-          />
-        </label>
-        <label>
-          From round{' '}
-          <input
-            type="number"
-            min={2}
-            value={fromRound}
-            onChange={(e) => setFromRound(parseInt(e.target.value) || 2)}
-            className="border rounded px-2 py-1 w-16"
-          />
-        </label>
-        <p className="max-w-2xl text-gray-600">
-          To compare two settings, start both from the same round. A round not
-          saved yet needs up to {METHODS.length + 1} solves, so this can take a
-          while.
-        </p>
-        <button
-          onClick={run}
-          disabled={running || solvingPast || scoredRounds.length === 0}
-          className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
-        >
-          {running
-            ? `Solving round ${scores.length + 1}/${scoredRounds.length}…`
-            : 'Run backtest'}
-        </button>
-        {scores.length > 0 && (
-          <TableScroll>
-            <table className="text-right">
-              <thead>
-                <tr>
-                  <th className="text-left">Round</th>
-                  {METHODS.map(({ method, label }) => (
-                    <th
-                      key={method}
-                      className={method === 'all' ? REFERENCE_COLUMN : undefined}
-                    >
-                      {label}
-                    </th>
-                  ))}
-                  <th className={COLUMN_GROUP}>Best possible</th>
-                  <th className="pl-4">Your team</th>
-                  <th className="pl-4">Leaders (average)</th>
-                  <th className="pl-4">League best</th>
-                </tr>
-              </thead>
-              <tbody>
-                {scores.map((s) => (
-                  <tr key={s.round}>
-                    <td className="text-left">
-                      {s.round} {s.error}
-                    </td>
-                    {METHODS.map(({ method }) => (
-                      <td
-                        key={method}
-                        className={method === 'all' ? REFERENCE_COLUMN : undefined}
-                      >
-                        {format(s.teams[method])}
-                      </td>
-                    ))}
-                    <td className={COLUMN_GROUP}>{format(s.best)}</td>
-                    <td>{format(yourPoints(s.round))}</td>
-                    <td>{format(leaders[String(s.round)])}</td>
-                    <td>{format(league[String(s.round)])}</td>
-                  </tr>
-                ))}
-                <tr className="font-bold">
-                  <td className="text-left">
-                    Average share of best ({comparable.length} rounds)
-                  </td>
-                  {METHODS.map(({ method }) => (
-                    <td
-                      key={method}
-                      className={method === 'all' ? REFERENCE_COLUMN : undefined}
-                    >
-                      {averageShare((s) => s.teams[method])}
-                    </td>
-                  ))}
-                  <td className={COLUMN_GROUP}></td>
-                  <td>
-                    {averageShare((s) => yourPoints(s.round))}
-                  </td>
-                  <td>{averageShare((s) => leaders[String(s.round)])}</td>
-                  <td>{averageShare((s) => league[String(s.round)])}</td>
-                </tr>
-                <tr>
-                  <td className="text-left">
-                    Margin gap to bookmakers (points a match)
-                  </td>
-                  {METHODS.map(({ method }) => (
-                    <td key={method}>{marginGap(method)}</td>
-                  ))}
-                  <td colSpan={4}></td>
-                </tr>
-              </tbody>
-            </table>
-          </TableScroll>
-        )}
-        {scores.length > 0 && (
-          <p className="text-gray-600">
-            Run with min appearances {scoredWith}.
-          </p>
-        )}
-      </section>
-
       <ExperimentRunner
         players={players}
         fixtures={fixtures}
@@ -733,7 +605,130 @@ const BacktestRunner = ({
         backtestRunning={running}
         solvingPast={solvingPast}
         setSolvingPast={setSolvingPast}
-      />
+        fromRound={fromRound}
+        setFromRound={setFromRound}
+      >
+        <section className="flex flex-col gap-2 items-start">
+          <h2 className="font-bold">Solver team score (proven methods)</h2>
+          <Explanation
+            why="The test that counts: what the team the solver picks would really have scored. It shows whether an adjustment gets you more points."
+            read={[
+              'Each cell is the real score of the team solved for that round with that method, under the bookmakers\' margins.',
+              '"Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings: no home adjustment, no price pull, no cap on tries, no mix for thin records, no bench starts.',
+              '"Team builder" is what the team builder does by default: "Plain" with the home adjustment, at most one try counted a match (half for bench scores), bench starts, and starters\' and bench averages pulled toward what the price implies (the thin-record mix is used where there is no price).',
+              'Neither the supersub nor the captain\'s bonus is counted anywhere in this table, yours, the leaders\' and the league\'s included (the captain scores once): both are mostly luck, hid the rest, and have their own comparisons in the sections above. Scores are therefore lower than in the game.',
+              '"Best possible" is the team the solver picks knowing the results, then scored the same way (the solver still weighs a supersub, so a slightly higher total may exist). "Your team", the leaders and the league are the teams saved by "Save my picks", scored in the same way on the stats of your last "Refresh players".',
+              'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',
+              'Where one match of a round has no bookmaker odds, it takes the usual home margin.',
+              '"Margins half way" uses the results, so it is what better margins would be worth, not a method you can use. Its row shows how far its margins are from the bookmakers (average points a match).',
+              'A round with an unplayed match has no result to move toward and is left out of the average.',
+              'A few points of share over a handful of rounds is noise. Recheck the adjustments after 4 or 5 more rounds.',
+            ]}
+          />
+          <label>
+            Min earlier appearances (0 = what the team builder does){' '}
+            <input
+              type="number"
+              min={0}
+              value={minAppearances}
+              onChange={(e) => setMinAppearances(parseInt(e.target.value) || 0)}
+              className="border rounded px-2 py-1 w-16"
+            />
+          </label>
+          <p className="max-w-2xl text-gray-600">
+            It starts at the &quot;From round&quot; set above the parameter tables.
+            To compare two settings, start both from the same round. A round not
+            saved yet needs up to {METHODS.length + 1} solves, so this can take a
+            while.
+          </p>
+          <button
+            onClick={run}
+            disabled={running || solvingPast || scoredRounds.length === 0}
+            className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
+          >
+            {running
+              ? `Solving round ${scores.length + 1}/${scoredRounds.length}…`
+              : 'Run backtest'}
+          </button>
+          {scores.length > 0 && (
+            <TableScroll>
+              <table className="text-right">
+                <thead>
+                  <tr>
+                    <th className="text-left">Round</th>
+                    {METHODS.map(({ method, label }) => (
+                      <th
+                        key={method}
+                        className={method === 'all' ? REFERENCE_COLUMN : undefined}
+                      >
+                        {label}
+                      </th>
+                    ))}
+                    <th className={COLUMN_GROUP}>Best possible</th>
+                    <th className="pl-4">Your team</th>
+                    <th className="pl-4">Leaders (average)</th>
+                    <th className="pl-4">League best</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {scores.map((s) => (
+                    <tr key={s.round}>
+                      <td className="text-left">
+                        {s.round} {s.error}
+                      </td>
+                      {METHODS.map(({ method }) => (
+                        <td
+                          key={method}
+                          className={method === 'all' ? REFERENCE_COLUMN : undefined}
+                        >
+                          {format(s.teams[method])}
+                        </td>
+                      ))}
+                      <td className={COLUMN_GROUP}>{format(s.best)}</td>
+                      <td>{format(yourPoints(s.round))}</td>
+                      <td>{format(leaders[String(s.round)])}</td>
+                      <td>{format(league[String(s.round)])}</td>
+                    </tr>
+                  ))}
+                  <tr className="font-bold">
+                    <td className="text-left">
+                      Average share of best ({comparable.length} rounds)
+                    </td>
+                    {METHODS.map(({ method }) => (
+                      <td
+                        key={method}
+                        className={method === 'all' ? REFERENCE_COLUMN : undefined}
+                      >
+                        {averageShare((s) => s.teams[method])}
+                      </td>
+                    ))}
+                    <td className={COLUMN_GROUP}></td>
+                    <td>
+                      {averageShare((s) => yourPoints(s.round))}
+                    </td>
+                    <td>{averageShare((s) => leaders[String(s.round)])}</td>
+                    <td>{averageShare((s) => league[String(s.round)])}</td>
+                  </tr>
+                  <tr>
+                    <td className="text-left">
+                      Margin gap to bookmakers (points a match)
+                    </td>
+                    {METHODS.map(({ method }) => (
+                      <td key={method}>{marginGap(method)}</td>
+                    ))}
+                    <td colSpan={4}></td>
+                  </tr>
+                </tbody>
+              </table>
+            </TableScroll>
+          )}
+          {scores.length > 0 && (
+            <p className="text-gray-600">
+              Run with min appearances {scoredWith}.
+            </p>
+          )}
+        </section>
+      </ExperimentRunner>
     </div>
   );
 };

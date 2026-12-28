@@ -123,6 +123,9 @@ export type SectionKey = 'builder' | 'promising' | 'other';
 
 // The ideas tried against the team builder. A setting a parameter also has
 // (`price`) replaces the parameter's.
+// `section` is set by hand: "promising" when "It adds: correlation" is green
+// (its whole 95% range above zero) on either side, on all starters, the top 30
+// or the top 60 of 2026/27, else "other". Last sorted on rounds 4 to 13.
 const IDEAS: {
   key: string;
   label: string;
@@ -139,37 +142,37 @@ const IDEAS: {
   {
     key: 'teamPointsSpread',
     label: 'Win bonus by chance of winning',
-    section: 'promising',
+    section: 'other',
     settings: { marginSd: MARGIN_SD },
   },
   {
     key: 'rest',
     label: 'Rest: minutes in 28 days',
-    section: 'promising',
+    section: 'other',
     settings: { rest: true },
   },
   {
     key: 'slump',
     label: 'Slump: half last 2 starts',
-    section: 'promising',
+    section: 'other',
     settings: { slump: true },
   },
   {
     key: 'slump75',
     label: 'Slump: 3/4 last 2 starts',
-    section: 'promising',
+    section: 'other',
     settings: { slump: { weight: 0.75 } },
   },
   {
     key: 'wet',
     label: `Wet: ${WET_POINTS}`,
-    section: 'promising',
+    section: 'other',
     settings: { wet: true },
   },
   {
     key: 'halfToPrice',
     label: 'Margins half way to line-up price',
-    section: 'other',
+    section: 'promising',
     settings: { halfToPrice: true },
   },
   {
@@ -181,7 +184,7 @@ const IDEAS: {
   {
     key: 'referee',
     label: `Referee: +${REFEREE_POINTS}`,
-    section: 'other',
+    section: 'promising',
     settings: { referee: true },
   },
   {
@@ -193,7 +196,7 @@ const IDEAS: {
   {
     key: 'backUnits',
     label: 'Backs: pack and backline',
-    section: 'other',
+    section: 'promising',
     settings: { backUnits: true },
   },
   {
@@ -205,19 +208,19 @@ const IDEAS: {
   {
     key: 'price8',
     label: 'Price pull, weight 8',
-    section: 'other',
+    section: 'promising',
     settings: { price: { weight: 8 } },
   },
   {
     key: 'fade90',
     label: 'Fade 0.9',
-    section: 'other',
+    section: 'promising',
     settings: { fade: 0.9 },
   },
   {
     key: 'plateau',
     label: 'Fade: last 3 flat, then halving',
-    section: 'other',
+    section: 'promising',
     settings: { fade: PLATEAU_FADE },
   },
   {
@@ -250,7 +253,13 @@ export const PLAIN: Variant = { key: 'plain', label: "Plain, builder's bench" };
 
 // one parameter or idea seen from one side: the column measured and solved, and
 // the two whose difference is what the parameter or idea adds
-export type Side = { variant: Variant; having: string; lacking: string };
+export type Side = {
+  variant: Variant;
+  having: string;
+  lacking: string;
+  // shown the other way round, as what removing it does: without minus with
+  removal?: boolean;
+};
 
 export type Row = {
   name: string;
@@ -286,6 +295,7 @@ const getParameterRows = (): Row[] =>
       },
       having: REFERENCE.key,
       lacking: parameter.without.key,
+      removal: true,
     },
   }));
 
@@ -379,6 +389,26 @@ export const getScoreGain = (
     better: gaps.filter((gap) => gap > 0).length,
     rounds: gaps.length,
   };
+};
+
+// What removing a parameter does to solved teams: points a round without it
+// minus with it, and the rounds it did better and worse without it
+export const getRemovalGain = (
+  results: { scores: Record<string, number> }[],
+  side: Side,
+): {
+  points: number;
+  better: number;
+  worse: number;
+  rounds: number;
+} | null => {
+  const kept = getScoreGain(results, side);
+  const removed = getScoreGain(results, {
+    ...side,
+    having: side.lacking,
+    lacking: side.having,
+  });
+  return kept && removed && { ...removed, worse: kept.better };
 };
 
 // Margins held within [-cap, cap]: the size of a big favourite's margin is the
