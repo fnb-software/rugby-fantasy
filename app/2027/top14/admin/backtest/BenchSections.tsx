@@ -71,7 +71,7 @@ const TEXTS: Record<
     why: 'Bench ideas not adopted whose "It adds: correlation" was green on at least one side and group of bench players, on rounds 4 to 13 of 2026/27. They were sorted once: the list does not follow later figures. With this many ideas and figures, a green can be luck.',
     read: [
       '"Starts by minutes" replaces bench starts: a start is scaled by the player\'s bench minutes over their start minutes. Its green is on "Plain + it", where most of what it adds is counting starts at all.',
-      '"Bench split" adds half a point to a forward on a bench of five forwards or fewer, and takes it off on a bench of six or more, from the saved lineups. Its green was only just above zero, on the top 15 of "Team builder + it". It comes from rounds 4 to 11, so judge it from round 12.',
+      '"Bench split" adds half a point to a forward on a bench of five forwards or fewer, and takes it off on a bench of six or more, from the saved lineups. Its green was only just above zero, on the top 15 of "Team builder + it". It comes from rounds 4 to 11, so judge it from round 12; 2025/26, under other substitution rules, did not show it.',
       '"Carries" adds a point for each standard deviation of carries per 80 minutes above the round\'s other bench players (and takes it off below). It was found among 25 stats on matches up to round 11, so judge it from round 12.',
     ],
   },
@@ -80,7 +80,8 @@ const TEXTS: Record<
     why: 'Every other bench idea tried: none had a green "It adds: correlation" on rounds 4 to 13 of 2026/27.',
     read: [
       '"Try cap of one" counts up to one try a match in the average instead of half, as the builder did before.',
-      '"Shirts #18-#20" picks only among bench players wearing shirts 18 to 20 (the second wave of forwards), a bench whose numbers the saved lineups do not give left as it is. "#16, #18-#20" keeps the hooker\'s shirt too. They change who may be picked, not any score, so they have no error or correlation. The numbers were picked after seeing them: judge them from round 12.',
+      '"Shirts #18-#20" picks only among bench players wearing shirts 18 to 20 (the second wave of forwards), a bench whose numbers the saved lineups do not give left as it is. "#16, #18-#20" keeps the hooker\'s shirt too. They change who may be picked, not any score, so they have no error or correlation. With #18 to #20 the builder\'s first pick finished in the round\'s top 10 more often in both seasons (2 to 4 of 10 rounds in 2026/27, 9 to 11 of 17 in 2025/26), but the numbers were picked after seeing them: judge them from round 12.',
+      'The hooker\'s shirt has its own column because hookers often score a diamond, and without #16 the builder\'s top 8 held fewer of the round\'s top scorers, but its first pick finished lower with #16 in 2025/26. Compare the two from round 12.',
       '"Checklist" picks the player passing the most checks of the supersub shortlist, then a back row, then the higher score: "Plain\'s" in "Plain + checklist", the team builder\'s in "Team builder + checklist", as the shortlist\'s "Checklist" order does. It is an order without points: its correlation, and the one it is compared with, are of the ranks within each round. The checklist was drawn up from rounds 2 to 10, which flatter it: judge it from round 11.',
     ],
   },
