@@ -12,6 +12,7 @@ import {
   REFERENCE,
   SECTIONS,
   type Row,
+  type ScoreGain,
   type SectionKey,
   type Side,
 } from './experiments';
@@ -21,14 +22,9 @@ import {
   reverseGap,
   type Gap,
 } from './accuracy';
-import {
-  formatDifference,
-  getRemovalPointsTone,
-  getRemovalRoundsTone,
-  getToneClass,
-} from './tone';
+import { POINTS_DIGITS } from './tone';
 import { SECTION_GROUPS, type Measured } from './ExperimentAccuracy';
-import { GapCell } from './AccuracyCells';
+import { GapCell, RoundsCell } from './AccuracyCells';
 import Explanation from './Explanation';
 import TableScroll, { COLUMN_GROUP } from './TableScroll';
 import {
@@ -49,7 +45,7 @@ const TEXTS: Record<
     read: [
       '"Home and margin" adjusts a starter for playing at home or away and for the predicted margin, from their earlier starts.',
       '"Price pull" pulls a starter\'s average toward what their price implies for their position, counted as 5 matches.',
-      'On the "Team builder without it" side, the figures are what removing the parameter does, without minus with, like "Gain on reference" in the solved teams below: below zero is good for the parameter (green), above zero bad (red). "Without it: correlation" is coloured only when its whole 95% range is on one side of zero, and never with fewer than three measured rounds or when shown as 0.00. "Without it: points a round" is coloured by its sign alone, and "Rounds better without it" green when the team did better without it in fewer rounds than it did worse, red when in more: neither is tested for luck, however small the gap.',
+      'On the "Team builder without it" side, the figures are what removing the parameter does, without minus with, like "Gain on reference" in the solved teams below: below zero is good for the parameter (green), above zero bad (red). "Without it: correlation" and "Without it: points a round" are coloured only when their whole 95% range is on one side of zero, and never with fewer than three rounds or when the figure shows as zero. "Rounds better without it" is green when the team did better without it in fewer rounds than it did worse, red when in more: it is not tested for luck, however small the gap.',
     ],
   },
   promising: {
@@ -126,6 +122,13 @@ const ParameterSections = ({
       pastMeasured ? getSideAccuracy(pastMeasured, group) : undefined,
     [pastMeasured, group],
   );
+  // the points ranges are resampled too: not on every tick or progress update
+  const gains = useMemo(() => getSideGains(results), [results]);
+  const pastResults = past?.results;
+  const pastGains = useMemo(
+    () => (pastResults ? getSideGains(pastResults) : undefined),
+    [pastResults],
+  );
   // columns under one side's heading: this season's, then last season's
   const span = past ? 9 : 5;
   const groupLabel = SECTION_GROUPS.find(({ key }) => key === group)!.label;
@@ -147,14 +150,10 @@ const ParameterSections = ({
   const figures = (
     side: Side,
     measures: Map<string, Measure> | undefined,
-    scores: RoundScores[],
+    sideGains: Map<Side, ScoreGain | null> | undefined,
     first?: string,
   ) => {
-    const removed = side.removal ? getRemovalGain(scores, side) : null;
-    const gain = side.removal ? removed : getScoreGain(scores, side);
-    const points = gain
-      ? formatDifference(gain.points, 1)
-      : '-';
+    const gain = sideGains?.get(side) ?? null;
     const { key } = side.variant;
     return (
       <>
@@ -163,22 +162,12 @@ const ParameterSections = ({
           gap={measures?.get(key)?.gaps.get(side) ?? null}
           lowerIsBetter={side.removal}
         />
-        <td
-          className={
-            removed ? getToneClass(getRemovalPointsTone(points)) : undefined
-          }
-        >
-          {points}
-        </td>
-        <td
-          className={
-            removed
-              ? getToneClass(getRemovalRoundsTone(removed))
-              : undefined
-          }
-        >
-          {gain ? `${gain.better}/${gain.rounds}` : '-'}
-        </td>
+        <GapCell
+          gap={gain?.points ?? null}
+          lowerIsBetter={side.removal}
+          digits={POINTS_DIGITS}
+        />
+        <RoundsCell gain={gain} removal={side.removal} />
       </>
     );
   };
@@ -191,7 +180,7 @@ const ParameterSections = ({
         Not available: {reason}
       </td>
     ) : (
-      figures(side, pastAccuracy, past.results, COLUMN_GROUP)
+      figures(side, pastAccuracy, pastGains, COLUMN_GROUP)
     );
   };
 
@@ -208,7 +197,7 @@ const ParameterSections = ({
             onChange={() => toggle(key)}
           />
         </td>
-        {figures(side, accuracy, results)}
+        {figures(side, accuracy, gains)}
         {pastCells(side)}
       </>
     );
@@ -359,6 +348,19 @@ const FigureHeadings = ({
     <th>Rounds better {removal ? 'without' : 'with'} it</th>
   </>
 );
+
+// The points a round each side's parameter adds, or its removal does
+const getSideGains = (scores: RoundScores[]): Map<Side, ScoreGain | null> =>
+  new Map(
+    SECTIONS.flatMap(({ rows }) => rows)
+      .flatMap(({ alone, builder }) => [alone, builder])
+      .map((side) => [
+        side,
+        side.removal
+          ? getRemovalGain(scores, side)
+          : getScoreGain(scores, side),
+      ]),
+  );
 
 // Each column's "error · correlation" on the group, all rounds together, and
 // the correlation each side's parameter adds
