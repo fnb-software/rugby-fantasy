@@ -179,7 +179,7 @@ final scores are kept. They are shared by all users.
 ### Save my picks
 
 Click **Save my picks**. The extension asks the game which team is yours,
-reads it for every round up to the current one and saves them in the app under your account, replacing what was there. The backtest compares
+reads it for every finished round the app does not hold yet, and adds those to the ones saved under your account (see below). The backtest compares
 them with the solver's picks.
 
 It also saves the teams of the top 10 players of the general ranking (not counting you) in the first
