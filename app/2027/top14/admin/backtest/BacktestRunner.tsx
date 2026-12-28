@@ -517,6 +517,8 @@ const BacktestRunner = ({
         myTeams={myTeams}
         eachLeader={eachLeader}
         leagueTeams={leagueTeams}
+        wetClubs={wetClubs}
+        refereeClubs={refereeClubs}
       />
       </>
       )}

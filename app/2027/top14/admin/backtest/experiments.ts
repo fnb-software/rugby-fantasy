@@ -34,8 +34,9 @@ export type Variant = {
   // bump it when this column's formula changes, so that its saved scores are
   // solved again (savedResults.ts); 1 if not given
   version?: number;
-  // The team builder's parameters, each off unless given. They change starter
-  // scores only: every variant scores the bench as the team builder does.
+  // The team builder's parameters and the ideas, each off unless given. They all
+  // change starter scores only: every variant scores the bench as the team
+  // builder does. What an idea does to the bench is in benchExperiments.ts.
   // home and margin modifier
   venue?: boolean;
   // the most tries a match counted in a starter's average
@@ -122,11 +123,12 @@ const PLATEAU_FADE: Fade = (ago) =>
 export type SectionKey = 'builder' | 'promising' | 'other';
 
 // The ideas tried against the team builder. A setting a parameter also has
-// (`price`) replaces the parameter's.
+// (`price`) replaces the parameter's. The bench tables take some of them too.
 // `section` is set by hand: "promising" when "It adds: correlation" is green
 // (its whole 95% range above zero) on either side, on all starters, the top 30
 // or the top 60 of 2026/27, else "other". Last sorted on rounds 4 to 13.
-const IDEAS: {
+// Version 2: these also moved bench scores, and now change starters' only.
+export const IDEAS: {
   key: string;
   label: string;
   section: Exclude<SectionKey, 'builder'>;
@@ -143,6 +145,7 @@ const IDEAS: {
     key: 'teamPointsSpread',
     label: 'Win bonus by chance of winning',
     section: 'other',
+    version: 2,
     settings: { marginSd: MARGIN_SD },
   },
   {
@@ -167,30 +170,35 @@ const IDEAS: {
     key: 'wet',
     label: `Wet: ${WET_POINTS}`,
     section: 'other',
+    version: 2,
     settings: { wet: true },
   },
   {
     key: 'halfToPrice',
     label: 'Margins half way to line-up price',
     section: 'promising',
+    version: 2,
     settings: { halfToPrice: true },
   },
   {
     key: 'cards',
     label: 'First card forgiven',
     section: 'other',
+    version: 2,
     settings: { cards: true },
   },
   {
     key: 'referee',
     label: `Referee: +${REFEREE_POINTS}`,
     section: 'promising',
+    version: 2,
     settings: { referee: true },
   },
   {
     key: 'marginCap5',
     label: 'Margins capped at ±5',
     section: 'other',
+    version: 2,
     settings: { marginCap: 5 },
   },
   {
@@ -215,24 +223,28 @@ const IDEAS: {
     key: 'fade90',
     label: 'Fade 0.9',
     section: 'promising',
+    version: 2,
     settings: { fade: 0.9 },
   },
   {
     key: 'plateau',
     label: 'Fade: last 3 flat, then halving',
     section: 'promising',
+    version: 2,
     settings: { fade: PLATEAU_FADE },
   },
   {
     key: 'form50',
     label: 'Form: half last 3',
     section: 'other',
+    version: 2,
     settings: { form: { games: 3, weight: 0.5 } },
   },
   {
     key: 'form100',
     label: 'Form: only last 3',
     section: 'other',
+    version: 2,
     settings: { form: { games: 3, weight: 1 } },
   },
 ];
@@ -438,8 +450,8 @@ export const getHalfWayMargins = (
     }),
   );
 
-// The variant's starter parameters and ideas, on bookmaker margins, with the
-// bench as the team builder scores it (its try cap, starts, price pull and
+// The variant's parameters and ideas on starter scores, on bookmaker margins,
+// with the bench as the team builder scores it (its try cap, starts, price pull and
 // thin-record mix)
 export const predictVariant = ({
   players,
@@ -520,6 +532,8 @@ export const predictVariant = ({
           typical: getTypicalScores(players, round, { maxTries }),
         }
       : undefined,
+    // on the bookmakers' margins, whatever the column does to the starters'
+    bench: { margins },
     subPrice: {
       models: getPriceModels(players, round, {
         maxTries: benchMaxTries,
@@ -547,20 +561,36 @@ export const predictVariant = ({
       : undefined,
   });
   const rested = rest ? withRest(predictions, recentMinutes) : predictions;
-  // a column's flat points for everyone at the clubs concerned
+  // a column's flat points for every starter score at the clubs concerned
   const clubs = wet ? wetClubs : referee ? refereeClubs : [];
-  const points = wet ? WET_POINTS : REFEREE_POINTS;
-  if (!clubs.length) return rested;
+  return addClubPoints({
+    predictions: rested,
+    players,
+    clubs,
+    points: wet ? WET_POINTS : REFEREE_POINTS,
+    role: 'expectedStarterPoints',
+  });
+};
+
+// One role's score moved for everyone at the clubs listed
+export const addClubPoints = ({
+  predictions,
+  players,
+  clubs,
+  points,
+  role,
+}: {
+  predictions: Prediction[];
+  players: Parameters<typeof predictRound>[0]['players'];
+  clubs: string[];
+  points: number;
+  role: 'expectedStarterPoints' | 'expectedSubPoints';
+}): Prediction[] => {
+  if (!clubs.length) return predictions;
   const ids = new Set(
     players.filter((p) => clubs.includes(p.club)).map((p) => p.id),
   );
-  return rested.map((p) =>
-    ids.has(p.id)
-      ? {
-          ...p,
-          expectedStarterPoints: p.expectedStarterPoints + points,
-          expectedSubPoints: p.expectedSubPoints + points,
-        }
-      : p,
+  return predictions.map((p) =>
+    ids.has(p.id) ? { ...p, [role]: p[role] + points } : p,
   );
 };

@@ -121,6 +121,17 @@ export const blendAverage = ({
     ? (average * count + typical * weight) / (count + weight)
     : average;
 
+// what a bench score may be worked out with that a starter's is not, and the
+// other way round
+export type BenchOnly = {
+  // the starters' margins unless given
+  margins?: Margins;
+  fade?: Fade;
+  form?: Form;
+  marginSd?: number;
+  cardRelief?: boolean;
+};
+
 // Predicts every player who appeared in `round` using only earlier rounds.
 // Who started and who came off the bench stands in for the teamsheet.
 export const predictRound = ({
@@ -142,6 +153,7 @@ export const predictRound = ({
   lineup,
   marginSd,
   slump,
+  bench = {},
 }: {
   players: any[];
   matches: Match[];
@@ -167,7 +179,8 @@ export const predictRound = ({
     minutes: number,
     fixture: { isHome: boolean; margin: number },
   ) => number;
-  // experiments, see projectPlayer
+  // experiments, see projectPlayer: `fade`, `form`, `marginSd` and
+  // `cardRelief` here change starter scores only, those of `bench` bench ones
   maxTries?: number;
   // the cap for bench scores, the same as the starters' unless given
   benchMaxTries?: number;
@@ -200,6 +213,7 @@ export const predictRound = ({
   // experiment: added to the starter average of the players listed, before the
   // price pull (slump.ts)
   slump?: Map<number, number>;
+  bench?: BenchOnly;
 }): Prediction[] =>
   players.flatMap((p) => {
     const played = p.stats?.detail?.find((r: any) => r.numero === round);
@@ -210,29 +224,33 @@ export const predictRound = ({
     const actual = parseFloat(played.points);
     if (!match || Number.isNaN(actual)) return [];
 
-    const fixture = {
-      player: cardRelief ? relieveFirstCard(p, round) : p,
-      isMatchHome: match.clubdom === p.club,
-      // same default as the team builder for a fixture left empty
-      margin: margins[p.club] ?? 0,
-      maxRound: round - 1,
-      fade,
-      form,
-      marginSd,
-    };
-    const projection = projectPlayer({ ...fixture, maxTries });
-    // the bench score has its own cap on tries
-    const benchProjection =
-      benchMaxTries === maxTries
-        ? projection
-        : projectPlayer({ ...fixture, maxTries: benchMaxTries });
+    const isMatchHome = match.clubdom === p.club;
+    // each role's own projection: the bench has its own cap on tries, and an
+    // idea tried on one role leaves the other as it is
+    const project = (role: BenchOnly, roleMaxTries: number | undefined) =>
+      projectPlayer({
+        player: role.cardRelief ? relieveFirstCard(p, round) : p,
+        isMatchHome,
+        // same default as the team builder for a fixture left empty
+        margin: (role.margins ?? margins)[p.club] ?? 0,
+        maxRound: round - 1,
+        maxTries: roleMaxTries,
+        fade: role.fade,
+        form: role.form,
+        marginSd: role.marginSd,
+      });
+    const projection = project({ fade, form, marginSd, cardRelief }, maxTries);
+    const benchProjection = project(bench, benchMaxTries);
     const strength =
       lineup && played.titulaire ? getLineupAdjustment(lineup, p) : null;
     const expected = (role: Role) => {
       const isStarter = role === "starter";
       const mixes = isStarter ? blend?.starters : blend?.bench;
       const thin = mixes === false ? undefined : blend;
-      const roleCount = isStarter ? projection.startCount : projection.subCount;
+      const roleProjection = isStarter ? projection : benchProjection;
+      const roleCount = isStarter
+        ? roleProjection.startCount
+        : roleProjection.subCount;
       // only for those on the bench, as the team builder does
       const withStarts =
         benchStarts && !isStarter && !played.titulaire
@@ -285,16 +303,18 @@ export const predictRound = ({
           : average;
       const individual = mixed + (roleStrength?.coming ?? 0);
       const team = isStarter
-        ? projection.expectedStarterTeamPoints
-        : projection.expectedSubTeamPoints;
+        ? roleProjection.expectedStarterTeamPoints
+        : roleProjection.expectedSubTeamPoints;
       const typical = thin?.minutes?.[p.position];
       if (!typical) return individual + team;
       const minutes = getThinRecordMinutes({
-        minutes: isStarter ? projection.starterMinutes : projection.subMinutes,
+        minutes: isStarter
+          ? roleProjection.starterMinutes
+          : roleProjection.subMinutes,
         count: roleCount,
         typical: isStarter ? typical.starterMinutes : typical.subMinutes,
       });
-      return individual + (projection.expectedTeamPoints * minutes) / 80;
+      return individual + (roleProjection.expectedTeamPoints * minutes) / 80;
     };
     return [
       {
@@ -306,12 +326,12 @@ export const predictRound = ({
         isTeamsheetSub: !played.titulaire,
         hasTeamsheet: true as const,
         startCount: projection.startCount,
-        subCount: projection.subCount,
+        subCount: benchProjection.subCount,
         expectedStarterPoints:
           expected("starter") +
           (played.titulaire && !strength
             ? starterAdjustment?.(p, projection.starterMinutes, {
-                isHome: match.clubdom === p.club,
+                isHome: isMatchHome,
                 margin: margins[p.club] ?? 0,
               }) ?? 0
             : 0),

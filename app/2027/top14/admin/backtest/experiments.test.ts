@@ -20,6 +20,12 @@ import { predictRound } from './backtest.js';
 import { getBuilderPrediction } from '../../team-builder/builderPrediction.js';
 import { getVenueModel } from '../../team-builder/venueModifier.js';
 
+// the ideas that would move a bench score too if nothing held them to starters
+const BOTH_ROLES = [
+  'teamPointsSpread', 'wet', 'halfToPrice', 'cards', 'referee', 'marginCap5',
+  'fade90', 'plateau', 'form50', 'form100',
+];
+
 // a variant without what only names it
 const settingsOf = (variant: Variant) =>
   Object.fromEntries(
@@ -226,6 +232,60 @@ describe('predictVariant', () => {
     for (const variant of [PLAIN, ...columns]) {
       assert.deepEqual(bench(variant), bench(REFERENCE), variant.label);
     }
+  });
+});
+
+describe('starter ideas', () => {
+  // cards to forgive, a wet match, a high-scoring referee, line-up prices and
+  // some with more starts than "form" looks back on
+  const data = (() => {
+    const round = makeRound();
+    round.players.forEach((p, i) => {
+      if (i % 4 === 0) {
+        p.stats.detail[0]!.stats.push({ libelle: 'lib_carton_jaune', total: 1 });
+      }
+      if (i % 5 === 1) {
+        p.stats.detail.forEach((r) => {
+          r.titulaire = true;
+          r.remplacant = false;
+        });
+      }
+    });
+    return {
+      ...round,
+      wetClubs: ['Pau'],
+      refereeClubs: ['Pau'],
+      lineupModel: { rate: 0, usual: {}, next: { Pau: -3, Lyon: 3 } },
+    };
+  })();
+  const scores = (variant: Variant, role: 'Starter' | 'Sub') =>
+    predictVariant({ ...data, variant }).map(
+      (p) => p[`expected${role}Points`],
+    );
+
+  it('leave every bench score as the team builder has it', () => {
+    const bench = scores(REFERENCE, 'Sub');
+    for (const variant of VARIANTS) {
+      assert.deepEqual(scores(variant, 'Sub'), bench, variant.label);
+    }
+  });
+
+  it('still move starter scores, those that moved the bench too', () => {
+    const starters = scores(REFERENCE, 'Starter');
+    for (const key of BOTH_ROLES) {
+      const variant = VARIANTS.find((v) => v.key === key)!;
+      assert.notDeepEqual(scores(variant, 'Starter'), starters, key);
+    }
+  });
+
+  it('are solved again where they used to move bench scores', () => {
+    const bumped = VARIANTS.filter(
+      (v) => v.version === 2 && v.key !== 'uncapped',
+    ).map((v) => v.key);
+    assert.deepEqual(
+      bumped.sort(),
+      BOTH_ROLES.flatMap((key) => [key, `plain:${key}`]).sort(),
+    );
   });
 });
 

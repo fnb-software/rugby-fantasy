@@ -20,6 +20,8 @@ import {
   type BenchRow,
 } from './benchExperiments';
 import { getRemovalGain, getScoreGain, type Side } from './experiments';
+import { WET_POINTS } from '../../matchHints';
+import { REFEREE_POINTS } from '../../referees';
 import {
   comparePicks,
   getBestChosenPick,
@@ -73,6 +75,7 @@ const TEXTS: Record<
       '"Starts by minutes" replaces bench starts: a start is scaled by the player\'s bench minutes over their start minutes. Its green is on "Plain + it", where most of what it adds is counting starts at all.',
       '"Bench split" adds half a point to a forward on a bench of five forwards or fewer, and takes it off on a bench of six or more, from the saved lineups. Its green was only just above zero, on the top 15 of "Team builder + it". It comes from rounds 4 to 11, so judge it from round 12; 2025/26, under other substitution rules, did not show it.',
       '"Carries" adds a point for each standard deviation of carries per 80 minutes above the round\'s other bench players (and takes it off below). It was found among 25 stats on matches up to round 11, so judge it from round 12.',
+      `"Referee" adds ${REFEREE_POINTS} points to the bench score of everyone in a match refereed by Benoit Rousselet. It needs the referees saved from the admin page, and only rounds he refereed can differ. Its green is on "Plain + it", only just above zero, and he was picked on matches up to round 11, so judge it from round 12.`,
     ],
   },
   other: {
@@ -82,6 +85,8 @@ const TEXTS: Record<
       '"Try cap of one" counts up to one try a match in the average instead of half, as the builder did before.',
       '"Shirts #18-#20" picks only among bench players wearing shirts 18 to 20 (the second wave of forwards), a bench whose numbers the saved lineups do not give left as it is. "#16, #18-#20" keeps the hooker\'s shirt too. They change who may be picked, not any score, so they have no error or correlation. With #18 to #20 the builder\'s first pick finished in the round\'s top 10 more often in both seasons (2 to 4 of 10 rounds in 2026/27, 9 to 11 of 17 in 2025/26), but the numbers were picked after seeing them: judge them from round 12.',
       'The hooker\'s shirt has its own column because hookers often score a diamond, and without #16 the builder\'s top 8 held fewer of the round\'s top scorers, but its first pick finished lower with #16 in 2025/26. Compare the two from round 12.',
+      'The starters\' ideas of the same names, here on the bench score only. "Margins half way to line-up price", "Margins capped at ±5" and "Win bonus by chance of winning" change its team points. "Fade" and "Form" weigh a bench player\'s latest appearances more, the starts that bench starts count included.',
+      `"Wet" takes ${-WET_POINTS} points off the bench score of everyone in a wet match, where the round's weather is saved. "First card forgiven" is the team builder's "Forgive the first card (bench)". Both were chosen on matches up to round 11: judge them from round 12, and the margin cap from round 13.`,
       '"Checklist" picks the player passing the most checks of the supersub shortlist, then a back row, then the higher score: "Plain\'s" in "Plain + checklist", the team builder\'s in "Team builder + checklist", as the shortlist\'s "Checklist" order does. It is an order without points: its correlation, and the one it is compared with, are of the ranks within each round. The checklist was drawn up from rounds 2 to 10, which flatter it: judge it from round 11.',
     ],
   },
@@ -123,6 +128,8 @@ const BenchSections = ({
   myTeams,
   eachLeader,
   leagueTeams,
+  wetClubs,
+  refereeClubs,
 }: {
   players: Parameters<typeof predictBench>[0]['players'];
   rounds: number[];
@@ -133,6 +140,10 @@ const BenchSections = ({
   myTeams: MyTeams;
   eachLeader: LeaderTeamList[];
   leagueTeams: MyTeams[];
+  // by round; rounds without saved weather have none
+  wetClubs: Record<number, string[]>;
+  // clubs under a high-scoring referee, where referees are saved
+  refereeClubs: Record<number, string[]>;
 }) => {
   const [fromRound, setFromRound] = useState(4);
   const [groupKey, setGroupKey] = useState(BENCH_GROUPS[0]!.key);
@@ -148,10 +159,12 @@ const BenchSections = ({
         if (!roundMargins) return [];
         const predictions = predictBench({
           players,
-          matches: fixtures[round] ?? [],
+          fixtures,
           round,
           margins: roundMargins,
           lineups,
+          wetClubs: wetClubs[round],
+          refereeClubs: refereeClubs[round],
         });
         const picks = Object.fromEntries(
           BENCH_COLUMNS.map(({ key }) => [
@@ -161,7 +174,7 @@ const BenchSections = ({
         );
         return [{ round, predictions, picks }];
       }),
-    [players, rounds, fixtures, margins, lineups],
+    [players, rounds, fixtures, margins, lineups, wetClubs, refereeClubs],
   );
   const tested = useMemo(
     () => perRound.filter(({ round }) => round >= fromRound),

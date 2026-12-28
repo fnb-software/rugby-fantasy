@@ -15,7 +15,19 @@ import {
   type Group,
   type Pair,
 } from './accuracy';
-import type { Row, Side } from './experiments';
+import {
+  addClubPoints,
+  clipMargins,
+  getHalfWayMargins,
+  IDEAS as STARTER_IDEAS,
+  type Row,
+  type Settings,
+  type Side,
+} from './experiments';
+import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
+import { WET_POINTS } from '../../matchHints';
+import { REFEREE_POINTS } from '../../referees';
+import type { Fixtures } from '../../team-builder/venueModifier';
 import { getBenchChecks, getChecklistOrder } from './picks';
 import { withBenchCarries } from './benchCarries';
 import { withBenchSplit } from './benchSplitColumn';
@@ -38,7 +50,20 @@ export type BenchSettings = {
   thin?: boolean;
   // starts counted in a bench player's average, and how they are scaled
   starts?: StartsScale;
-};
+} & SharedSettings;
+
+// the starters' ideas that a bench score can take too, on the bench only
+type SharedSettings = Pick<
+  Settings,
+  | 'fade'
+  | 'form'
+  | 'marginSd'
+  | 'cards'
+  | 'marginCap'
+  | 'halfToPrice'
+  | 'wet'
+  | 'referee'
+>;
 
 // what an idea does to the scores once worked out
 type Adjustment =
@@ -116,6 +141,12 @@ type Idea = {
   picksOnly?: boolean;
 };
 
+// an idea also tried on starters, under the same name and settings
+const fromStarters = (key: string, section: IdeaSection): Idea => {
+  const { label, settings } = STARTER_IDEAS.find((idea) => idea.key === key)!;
+  return { key, label, section, settings: settings as SharedSettings };
+};
+
 const IDEAS: Idea[] = [
   {
     key: 'oneTry',
@@ -152,6 +183,16 @@ const IDEAS: Idea[] = [
     adjust: 'checklist',
     ordinal: true,
   },
+  fromStarters('halfToPrice', 'other'),
+  fromStarters('referee', 'promising'),
+  fromStarters('fade90', 'other'),
+  fromStarters('plateau', 'other'),
+  fromStarters('teamPointsSpread', 'other'),
+  fromStarters('wet', 'other'),
+  fromStarters('cards', 'other'),
+  fromStarters('marginCap5', 'other'),
+  fromStarters('form50', 'other'),
+  fromStarters('form100', 'other'),
 ];
 
 const combine = (parameters: Parameter[]): BenchSettings =>
@@ -260,36 +301,62 @@ export const BENCH_COLUMNS: BenchColumn[] = [
   ...BUILT.flatMap(({ built }) => built.flatMap(({ columns }) => columns)),
 ];
 
-// Every column's predictions of a round. Only their bench scores mean anything.
+// Every column's predictions of a round. Only their bench scores mean anything:
+// the starter ones are the same in every column.
 export const predictBench = ({
   players,
-  matches,
+  fixtures,
   round,
   margins,
   lineups,
+  wetClubs = [],
+  refereeClubs = [],
 }: {
   players: Players;
-  matches: Match[];
+  // every round's: the line-up price margins need the earlier ones
+  fixtures: Fixtures & Record<number, Match[]>;
   round: number;
   margins: Margins;
   lineups: Lineups;
+  wetClubs?: string[];
+  refereeClubs?: string[];
 }): Record<string, Prediction[]> => {
+  const matches = fixtures[round] ?? [];
+  const priceMargins = getPlayedLineupModel(players, fixtures, round).next;
   const baselines = getBaselines(getPlayersBefore(players, round));
   const worked = new Map<string, Prediction[]>();
   // columns that only differ by their adjustment share the scores
-  const score = ({ maxTries, price, thin, starts }: BenchSettings) => {
-    const id = [maxTries, price, thin, starts].join();
+  const score = (settings: BenchSettings) => {
+    // a fade may be a function, which JSON would leave out
+    const id = JSON.stringify(settings, (_key, value) =>
+      typeof value === 'function' ? String(value) : value,
+    );
     const known = worked.get(id);
     if (known) return known;
+    const { maxTries, price, thin, starts, cards, marginCap } = settings;
+    const { fade, form, marginSd, halfToPrice, wet, referee } = settings;
+    const usedMargins = halfToPrice
+      ? getHalfWayMargins(margins, priceMargins)
+      : margins;
     const typical = getRoleTypicalScores(players, round, {
       benchMaxTries: maxTries,
     });
-    const predictions = predictRound({
+    const scored = predictRound({
       players,
       matches,
       round,
       margins,
       benchMaxTries: maxTries,
+      bench: {
+        fade,
+        form,
+        marginSd,
+        cardRelief: cards,
+        margins:
+          marginCap === undefined
+            ? usedMargins
+            : clipMargins(usedMargins, marginCap),
+      },
       subPrice: price
         ? {
             models: getPriceModels(players, round, { maxTries, role: 'sub' }),
@@ -308,6 +375,13 @@ export const predictBench = ({
       benchStarts: starts
         ? { scale: starts, typical: typical.bench, minutes: baselines }
         : undefined,
+    });
+    const predictions = addClubPoints({
+      predictions: scored,
+      players,
+      clubs: wet ? wetClubs : referee ? refereeClubs : [],
+      points: wet ? WET_POINTS : REFEREE_POINTS,
+      role: 'expectedSubPoints',
     });
     worked.set(id, predictions);
     return predictions;
