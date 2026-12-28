@@ -23,7 +23,9 @@ In a fresh clone or worktree, `npm install` first (it also copies the MiniZinc w
 
 ## Full check
 
-Run by the lead, never listed by a reviewer as not verified. For a change to anything but Markdown: `npm install`, then `npm run lint`, `npx tsc --noEmit`, the tests and `npm run build` as above, and both extension builds and the extension's `npx tsc --noEmit` when `extension/` or an `app/` file it imports changed. It passes when nothing fails that does not also fail on the base.
+Never listed by a reviewer as not verified. A CI run stands in for the lead's: workflow `full-check.yml` (`.github/workflows/`), jobs `app` and `extension`, both of which have to pass. It compares lint, types and tests with the pull request's merge base (`scripts/fullCheck/`), so its pass also does not count for a pull request that changes that folder.
+
+Where there is no result to wait for, or a pass does not count, the lead runs it. For a change to anything but Markdown: `npm install`, then `npm run lint`, `npx tsc --noEmit`, the tests and `npm run build` as above, and both extension builds and the extension's `npx tsc --noEmit` when `extension/` or an `app/` file it imports changed. It passes when nothing fails that does not also fail on the base.
 
 ## Implementing
 
