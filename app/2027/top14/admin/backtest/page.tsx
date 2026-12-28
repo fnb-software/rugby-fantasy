@@ -54,10 +54,10 @@ const BacktestPage = async () => {
 
   const weather = Object.fromEntries(
     await Promise.all(
-      Array.from({ length: currentRound }, async (_, i) => [
-        i + 1,
-        await getSavedWeather(i + 1),
-      ]),
+      Array.from(
+        { length: currentRound },
+        async (_, i) => [i + 1, await getSavedWeather(i + 1)] as const,
+      ),
     ),
   );
   const wetClubs = Object.fromEntries(
@@ -69,10 +69,10 @@ const BacktestPage = async () => {
 
   const referees = Object.fromEntries(
     await Promise.all(
-      Array.from({ length: currentRound }, async (_, i) => [
-        i + 1,
-        await getSavedReferees(i + 1),
-      ]),
+      Array.from(
+        { length: currentRound },
+        async (_, i) => [i + 1, await getSavedReferees(i + 1)] as const,
+      ),
     ),
   );
   const refereeClubs = Object.fromEntries(

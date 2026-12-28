@@ -9,25 +9,42 @@ import type { Variant } from './experiments';
 
 // BUMP when you change a formula, an experiment or the model, or after
 // corrected past data (player stats, odds, weather, referees, imported
-// matches, a transfer or a change of position): every saved score then counts as missing and the next run
-// overwrites it. For one column only, bump that column's `version` instead
+// matches, a transfer or a change of position): every saved score then counts
+// as missing and the next run overwrites it. For one column only, bump that column's `version` instead
 // (`EXPERIMENTS` in experiments.ts, `METHODS` in BacktestRunner.tsx).
 export const RESULTS_VERSION = 1;
 
 // What a column is solved from that can come in after the round: until a round
-// has all of it, the column is solved every time
-export type Input = 'odds' | 'weather' | 'referees';
+// has all of it, the column is not saved
+export type Input = 'weather' | 'referees';
 
-export type Column = { id: string; version: number; needs: Input[] };
+export type Column = {
+  id: string;
+  version: number;
+  needs: Input[];
+  // solved from the bookmaker margins. A match without odds may never get them,
+  // so the score is saved with how many matches had theirs, and solved again
+  // once more have.
+  usesOdds: boolean;
+};
+
+// [the column's version, the points scored, and for a column using odds the
+// matches that had them]
+export type Entry = [number, number, number?];
 
 export type SavedResults = {
   version: number;
-  // round -> column id -> [the column's version, the points scored]
-  rounds: Record<string, Record<string, [number, number]>>;
+  // round -> column id -> score
+  rounds: Record<string, Record<string, Entry>>;
 };
 
 // hindsight only: the teams knowing the results need nothing else
-export const BEST_COLUMN: Column = { id: 'best', version: 1, needs: [] };
+export const BEST_COLUMN: Column = {
+  id: 'best',
+  version: 1,
+  needs: [],
+  usesOdds: false,
+};
 
 // min appearances changes the picks, so each value is saved on its own
 export const methodColumn = (
@@ -36,7 +53,8 @@ export const methodColumn = (
 ): Column => ({
   id: `run:${method}:min${Math.max(0, minAppearances)}`,
   version,
-  needs: ['odds'],
+  needs: [],
+  usesOdds: true,
 });
 
 export const experimentColumn = ({
@@ -48,19 +66,11 @@ export const experimentColumn = ({
   id: `exp:${key}`,
   version,
   needs: [
-    'odds',
     ...(wet ? ['weather' as const] : []),
     ...(referee ? ['referees' as const] : []),
   ],
+  usesOdds: true,
 });
-
-// what of the player snapshot tells whether a round is complete
-type SnapshotPlayer = {
-  club: string;
-  stats?: {
-    detail?: { numero: number; titulaire?: boolean; remplacant?: boolean }[];
-  };
-};
 
 // what of the player snapshot tells whether a round is complete
 type SnapshotPlayer = {
@@ -79,6 +89,9 @@ export type RoundStatus = {
   unsettled?: 'unplayed' | 'players' | 'teamsheets';
   // the inputs the round does not have in full
   missing: Input[];
+  matches: number;
+  // how many of them have bookmaker odds
+  withOdds: number;
 };
 
 // What may be saved of each fixture round. Nothing of a round until every match
@@ -131,7 +144,6 @@ export const getRoundStatuses = ({
   };
   const getMissing = (round: number): Input[] => {
     const has: Record<Input, (home: string) => boolean> = {
-      odds: (home) => bookMargins[String(round)]?.[home] !== undefined,
       // a saved forecast is not what the weather was
       weather: (home) => isSettled(weather[round]?.[home]),
       referees: (home) => !!referees[round]?.[home],
@@ -143,7 +155,14 @@ export const getRoundStatuses = ({
   return Object.fromEntries(
     rounds.map((round) => [
       round,
-      { unsettled: getUnsettled(round), missing: getMissing(round) },
+      {
+        unsettled: getUnsettled(round),
+        missing: getMissing(round),
+        matches: fixtures[round].length,
+        withOdds: fixtures[round].filter(
+          (m) => bookMargins[String(round)]?.[m.clubdom] !== undefined,
+        ).length,
+      },
     ]),
   );
 };
@@ -152,7 +171,9 @@ export const getRoundStatuses = ({
 export const parseSavedResults = (value: unknown): SavedResults | null => {
   const { version, rounds } = (value ?? {}) as Partial<SavedResults>;
   const isEntry = (e: unknown) =>
-    Array.isArray(e) && e.length === 2 && e.every(Number.isFinite);
+    Array.isArray(e) &&
+    (e.length === 2 || e.length === 3) &&
+    e.every(Number.isFinite);
   const isRecord = (v: unknown): v is object =>
     !!v && typeof v === 'object' && !Array.isArray(v);
   return Number.isInteger(version) &&
@@ -165,7 +186,8 @@ export const parseSavedResults = (value: unknown): SavedResults | null => {
 };
 
 // What to store when `incoming` is saved over `stored`. Columns only one side
-// has are kept; for both, the newer column version wins, then `incoming`.
+// has are kept; for both, the newer column version wins, then the one solved
+// with more odds, then `incoming`.
 // Null when `stored` is of newer code than `incoming`: nothing to write.
 export const mergeSavedResults = (
   stored: SavedResults | null,
@@ -177,12 +199,15 @@ export const mergeSavedResults = (
   for (const [round, columns] of Object.entries(incoming.rounds)) {
     const merged = { ...rounds[round] };
     for (const [id, entry] of Object.entries(columns)) {
-      if (!merged[id] || merged[id][0] <= entry[0]) merged[id] = entry;
+      if (!merged[id] || !isBetter(merged[id], entry)) merged[id] = entry;
     }
     rounds[round] = merged;
   }
   return { version: incoming.version, rounds };
 };
+
+const isBetter = (a: Entry, b: Entry) =>
+  a[0] !== b[0] ? a[0] > b[0] : (a[2] ?? 0) > (b[2] ?? 0);
 
 // a solved team's score, and whether the solver proved the team the best
 export type Solved = { points: number; optimal: boolean };
@@ -221,24 +246,30 @@ export const createResultsCache = ({
   const startRun = () => {
     let failed = false;
     return {
-      // the saved score, or else what `solve` gives
+      // the saved score, or else what `solve` gives. A saved score is reused
+      // even if the round could not be saved now: players leave the snapshot.
       score: async (
         round: number,
         column: Column,
         solve: () => Promise<Solved>,
       ): Promise<number> => {
-        if (!canSave(round, column)) return (await solve()).points;
-        const { id, version } = column;
+        const { id, version, usesOdds } = column;
+        const withOdds = statuses[round]?.withOdds ?? 0;
         const saved = results.rounds[round]?.[id];
-        if (saved?.[0] === version) return saved[1];
+        if (saved?.[0] === version && !(usesOdds && (saved[2] ?? 0) < withOdds)) {
+          return saved[1];
+        }
         const { points, optimal } = await solve();
-        // cut off by the time limit: another run may find a better team
-        if (!optimal) return points;
+        // not optimal: cut off by the time limit, another run may do better
+        if (!optimal || !canSave(round, column)) return points;
+        const entry: Entry = usesOdds
+          ? [version, points, withOdds]
+          : [version, points];
         results = {
           ...results,
           rounds: {
             ...results.rounds,
-            [round]: { ...results.rounds[round], [id]: [version, points] },
+            [round]: { ...results.rounds[round], [id]: entry },
           },
         };
         recorded++;

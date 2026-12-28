@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BEST_COLUMN,
+  type Column,
   createResultsCache,
   experimentColumn,
   getRoundStatuses,
@@ -101,11 +102,15 @@ describe('getRoundStatuses', () => {
   });
 
   it('misses every input a match lacks', () => {
-    assert.deepEqual(makeStatuses()[2].missing, [
-      'odds',
-      'weather',
-      'referees',
-    ]);
+    assert.deepEqual(makeStatuses()[2].missing, ['weather', 'referees']);
+  });
+
+  it('counts the matches with bookmaker odds', () => {
+    const fixtures = {
+      1: [makeMatch(), makeMatch({ clubdom: 'Lyon', clubext: 'Pau' })],
+    };
+    const status = makeStatuses({ fixtures })[1];
+    assert.deepEqual([status.withOdds, status.matches], [1, 2]);
   });
 
   it('does not count a forecast as weather', () => {
@@ -137,7 +142,7 @@ describe('experimentColumn', () => {
 
   it('needs the weather for the wet column', () => {
     const column = experimentColumn({ key: 'wet', label: 'Wet', wet: true });
-    assert.deepEqual(column.needs, ['odds', 'weather']);
+    assert.deepEqual(column.needs, ['weather']);
   });
 });
 
@@ -155,6 +160,12 @@ describe('mergeSavedResults', () => {
   it('keeps the newer version of a column', () => {
     const stored = makeSaved({ rounds: { '2': { best: [2, 100] } } });
     const incoming = makeSaved({ rounds: { '2': { best: [1, 50] } } });
+    assert.deepEqual(mergeSavedResults(stored, incoming), stored);
+  });
+
+  it('keeps the score solved with more odds', () => {
+    const stored = makeSaved({ rounds: { '2': { best: [1, 100, 7] } } });
+    const incoming = makeSaved({ rounds: { '2': { best: [1, 50, 6] } } });
     assert.deepEqual(mergeSavedResults(stored, incoming), stored);
   });
 
@@ -183,6 +194,14 @@ describe('parseSavedResults', () => {
   });
 });
 
+const makeColumn = (overrides: Partial<Column> = {}): Column => ({
+  id: 'exp:new',
+  version: 1,
+  needs: [],
+  usesOdds: false,
+  ...overrides,
+});
+
 describe('createResultsCache', () => {
   const setup = (
     overrides: Partial<Parameters<typeof createResultsCache>[0]> = {},
@@ -192,9 +211,9 @@ describe('createResultsCache', () => {
     const cache = createResultsCache({
       initial: makeSaved(),
       statuses: {
-        2: { missing: [] },
-        3: { missing: ['weather'] },
-        4: { unsettled: 'unplayed', missing: [] },
+        2: { missing: [], matches: 7, withOdds: 7 },
+        3: { missing: ['weather'], matches: 7, withOdds: 6 },
+        4: { unsettled: 'unplayed', missing: [], matches: 7, withOdds: 7 },
       },
       send: async (results) => {
         sent.push(results);
@@ -216,7 +235,7 @@ describe('createResultsCache', () => {
     const { cache, solve, solves } = setup();
     const run = cache.startRun();
     await run.score(2, BEST_COLUMN, solve);
-    await run.score(2, { id: 'exp:new', version: 1, needs: [] }, solve);
+    await run.score(2, makeColumn(), solve);
     assert.equal(solves(), 1);
   });
 
@@ -262,11 +281,34 @@ describe('createResultsCache', () => {
     assert.equal(sent.length, 0);
   });
 
+  const withOdds = (count: number) =>
+    makeSaved({ rounds: { '3': { 'exp:new': [1, 50, count] } } });
+
+  it('reuses a score solved with as many odds as there are', async () => {
+    const { cache, solve } = setup({ initial: withOdds(6) });
+    const column = makeColumn({ usesOdds: true });
+    assert.equal(await cache.startRun().score(3, column, solve), 50);
+  });
+
+  it('solves again once more matches have odds, and records how many', async () => {
+    const { cache, sent, solve } = setup({ initial: withOdds(5) });
+    const run = cache.startRun();
+    assert.equal(await run.score(3, makeColumn({ usesOdds: true }), solve), 1);
+    await run.save();
+    assert.deepEqual(sent[0].rounds['3']['exp:new'], [1, 1, 6]);
+  });
+
+  it('reuses a saved score of a round it could not save now', async () => {
+    const initial = makeSaved({ rounds: { '4': { best: [1, 70] } } });
+    const { cache, solve } = setup({ initial });
+    assert.equal(await cache.startRun().score(4, BEST_COLUMN, solve), 70);
+  });
+
   it('writes once for a round, keeping what was saved', async () => {
     const { cache, sent, solve } = setup();
     const run = cache.startRun();
     await run.score(3, BEST_COLUMN, solve);
-    await run.score(3, { id: 'exp:new', version: 1, needs: [] }, solve);
+    await run.score(3, makeColumn(), solve);
     await run.save();
     await run.save();
     assert.equal(sent.length, 1);

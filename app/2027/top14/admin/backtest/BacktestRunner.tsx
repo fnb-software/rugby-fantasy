@@ -559,7 +559,8 @@ const BacktestRunner = ({
         is not saved is solved on every run; the rounds concerned are listed
         below. A saved score stays as it is when player stats, odds, weather,
         referees or imported matches are corrected later, and after a transfer
-        or a change of position.
+        or a change of position. Only odds for a match that had none make its
+        round&apos;s scores be solved again.
       </p>
       <UnsavedRounds rounds={allRounds} statuses={roundStatuses} />
       {savedUnreadable && (

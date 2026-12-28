@@ -9,15 +9,23 @@ const UNSETTLED: Record<NonNullable<RoundStatus['unsettled']>, string> = {
 };
 
 const MISSING: Record<Input, string> = {
-  odds: 'only "Best possible" is saved, for lack of bookmaker odds: "Fetch bookmaker odds" on the admin page',
   weather:
-    '"Wet" is not saved, for lack of observed weather: "Save weather" on the admin page',
+    'a "Wet" score is not saved, for lack of observed weather: "Save weather" on the admin page',
   referees:
-    '"Referee" is not saved, for lack of a referee: "Save referees" on the admin page',
+    'a "Referee" score is not saved, for lack of a referee: "Save referees" on the admin page',
 };
 
-// Which rounds the solver tables solve again on every run, and what would let
-// them be saved
+const getOddsLine = ({ matches, withOdds }: RoundStatus) => {
+  if (withOdds === matches) return [];
+  const fetch = '"Fetch bookmaker odds" on the admin page';
+  return [
+    withOdds === 0
+      ? `no bookmaker odds, so only "Best possible" is solved: ${fetch}`
+      : `bookmaker odds for ${withOdds} of ${matches} matches, the others take the usual home margin. Scores are saved, and solved again once more odds are in: ${fetch}`,
+  ];
+};
+
+// Which rounds the solver tables do not save in full, and what would help
 const UnsavedRounds = ({
   rounds,
   statuses,
@@ -28,18 +36,23 @@ const UnsavedRounds = ({
   const lines = rounds.flatMap((round) => {
     const status = statuses[round];
     if (!status) return [];
-    if (status.unsettled) {
-      return [`Round ${round} is not saved: ${UNSETTLED[status.unsettled]}.`];
-    }
-    // without odds, the other two change nothing
-    const missing = status.missing.includes('odds')
-      ? ['odds' as const]
-      : status.missing;
-    return missing.map((input) => `Round ${round}: ${MISSING[input]}.`);
+    const notes = status.unsettled
+      ? [`new scores are not saved: ${UNSETTLED[status.unsettled]}`]
+      : [
+          ...getOddsLine(status),
+          // without any odds, neither column is solved
+          ...(status.withOdds
+            ? status.missing.map((input) => MISSING[input])
+            : []),
+        ];
+    return notes.map((note) => `Round ${round}: ${note}.`);
   });
   return (
     <div className="max-w-2xl text-gray-600">
-      <p>A team the solver did not finish within its time limit is not saved either.</p>
+      <p>
+        A team the solver did not finish within its time limit is not saved
+        either.
+      </p>
       {lines.length > 0 && (
         <ul className="list-disc pl-5">
           {lines.map((line) => (
