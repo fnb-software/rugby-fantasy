@@ -131,7 +131,7 @@ export const getSupersubChecker = ({
       teamPoints: p.expectedBenchTeamPoints,
       minutes:
         minutes[`sub:${p.id}`] ??
-        getDefaultMinutes(p, 'sub', baselines[p.position]),
+        getDefaultMinutes(p, 'sub'),
     });
   const bench = players
     .filter((p) => p.isTeamsheetSub)

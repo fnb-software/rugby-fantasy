@@ -4,14 +4,16 @@ export const DEFAULT_SWITCHES = {
   shirtModifier: false,
   // home and margin until line-up price has proved itself on later rounds
   matchModifier: 'venue' as 'off' | 'venue' | 'lineup',
-  // at most one try a match counted in a starter's average, half in a bench one
-  tryCap: true,
+  // at most one try a match counted in a starter's average, half in a bench one.
+  // Off for starters: no measurable difference in the backtest
+  tryCap: false,
   benchTryCap: true,
   // averages pulled toward what the price implies
   priceShrink: true,
   benchPrice: true,
-  // thin records mixed with the position's typical score
-  thinRecords: true,
+  // thin records mixed with the position's typical score. Off for starters:
+  // without it their correlation barely changed in either season
+  thinRecords: false,
   benchThinRecords: true,
   benchStarts: true,
   rest: false,

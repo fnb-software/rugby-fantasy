@@ -259,7 +259,11 @@ const PlayerCell = ({
     {found && <div className="text-violet-700">{describeBreak(found)}</div>}
     {player.slump && (
       <div>
-        <SlumpHint slump={player.slump} applied={!!player.slumpModifier} />
+        <SlumpHint
+          slump={player.slump}
+          applied={!!player.slumpModifier}
+          capped={player.slumpCapped}
+        />
       </div>
     )}
     {children}

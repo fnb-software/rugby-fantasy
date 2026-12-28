@@ -1,6 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { estimatePoints, getBaselines, getForm } from "./shortlist";
+import {
+  estimatePoints,
+  getBaselines,
+  getDefaultMinutes,
+  getForm,
+} from "./shortlist";
 
 const makeGame = (
   numero: number,
@@ -73,6 +78,18 @@ describe("getBaselines", () => {
       makePlayer([makeGame(1, { minutes: 30, titulaire: false })]),
     ])["lib_pilier"];
     assert.deepEqual([b.starterMinutes, b.subMinutes], [70, 30]);
+  });
+});
+
+describe("getDefaultMinutes", () => {
+  it("gives a player without a start the minutes he is scored on", () => {
+    const player = { startCount: 0, starterMinutes: 60, subMinutes: 20 };
+    assert.equal(getDefaultMinutes(player, "starter"), 60);
+  });
+
+  it("rounds the role's own minutes", () => {
+    const player = { starterMinutes: 60, subMinutes: 23.6 };
+    assert.equal(getDefaultMinutes(player, "sub"), 24);
   });
 });
 

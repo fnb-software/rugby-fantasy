@@ -11,7 +11,6 @@ import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
 import { getPlayedBackModel } from './unitStrength';
 import type { ShirtStart } from './shirtNumbers';
 import { getSlumpModifiers, SLUMP_GAMES } from '../../team-builder/slump';
-import { MAX_TRIES } from '../../team-builder/projectPlayer';
 import {
   PLAIN,
   predictVariant,
@@ -179,8 +178,9 @@ export const useAccuracy = ({
       const numbers = new Map(
         shirtStarts.filter((s) => s.round === round).map((s) => [s.playerId, s.number]),
       );
+      // as the "Slump" columns find them
       const slumping = getSlumpModifiers(players, round, {
-        maxTries: MAX_TRIES,
+        maxTries: REFERENCE.maxTries,
       });
       pairs[round] = Object.fromEntries(
         [...GROUPS, ...SLUMP_GROUPS, ...POSITION_GROUPS, ...SHIRT_GROUPS].flatMap((group) =>
