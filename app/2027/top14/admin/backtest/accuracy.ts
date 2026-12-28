@@ -100,9 +100,8 @@ export type Gap = {
   rounds: number;
 };
 
-// How much better `a` ranks players than `b`, and how far that could be luck:
-// the rounds are resampled with replacement, since a round is the unit that
-// repeats. `a` and `b` list each round's pairs, in the same round order.
+// How much better `a` ranks players than `b`, and how far that could be luck.
+// `a` and `b` list each round's pairs, in the same round order.
 export const getCorrelationGap = (
   a: Pair[][],
   b: Pair[][],
@@ -113,25 +112,42 @@ export const getCorrelationGap = (
   const all = a.map((_, i) => i);
   const base = [correlation(a, all), correlation(b, all)];
   if (base[0] == null || base[1] == null) return null;
-  // a fixed generator, so the same data gives the same range
-  let seed = 12345;
-  const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
-  const differences: number[] = [];
-  for (let i = 0; i < resamples; i++) {
-    const picks = all.map(() => Math.floor(random() * all.length));
-    const x = correlation(a, picks);
-    const y = correlation(b, picks);
-    if (x != null && y != null) differences.push(x - y);
-  }
-  if (differences.length < resamples / 2) return null;
-  differences.sort((p, q) => p - q);
-  const at = (share: number) => differences[Math.floor(share * (differences.length - 1))];
-  return {
-    difference: base[0] - base[1],
-    low: at(0.025),
-    high: at(0.975),
-    rounds: all.filter((i) => a[i].length || b[i]?.length).length,
-  };
+  const range = getResampledRange(
+    all.length,
+    (picks) => {
+      const x = correlation(a, picks);
+      const y = correlation(b, picks);
+      return x != null && y != null ? x - y : null;
+    },
+    resamples,
+  );
+  return (
+    range && {
+      difference: base[0] - base[1],
+      ...range,
+      rounds: all.filter((i) => a[i].length || b[i]?.length).length,
+    }
+  );
+};
+
+// The average of one difference a round, such as in points, and how far it
+// could be luck
+export const getMeanGap = (
+  differences: number[],
+  resamples = 500,
+): Gap | null => {
+  const average = (picks: number[]) =>
+    picks.reduce((sum, i) => sum + differences[i], 0) / picks.length;
+  const rounds = differences.length;
+  if (!rounds) return null;
+  const range = getResampledRange(rounds, average, resamples);
+  return (
+    range && {
+      difference: average(differences.map((_, i) => i)),
+      ...range,
+      rounds,
+    }
+  );
 };
 
 // The same gap the other way round: `b` minus `a`
@@ -161,4 +177,31 @@ export const getTopActual = (pairs: Pair[], n: number): number | null => {
   return top.length
     ? top.reduce((sum, p) => sum + p.actual, 0) / top.length
     : null;
+};
+
+// --- helpers ---
+
+// The 95% range of a figure over rounds, from resampling them with replacement,
+// since a round is the unit that repeats. Null when too few resamples give one.
+const getResampledRange = (
+  count: number,
+  figure: (picks: number[]) => number | null,
+  resamples: number,
+): { low: number; high: number } | null => {
+  // a fixed generator, so the same data gives the same range
+  let seed = 12345;
+  const random = () =>
+    (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  const values: number[] = [];
+  for (let i = 0; i < resamples; i++) {
+    const picks = Array.from({ length: count }, () =>
+      Math.floor(random() * count),
+    );
+    const value = figure(picks);
+    if (value != null) values.push(value);
+  }
+  if (values.length < resamples / 2) return null;
+  values.sort((p, q) => p - q);
+  const at = (share: number) => values[Math.floor(share * (values.length - 1))];
+  return { low: at(0.025), high: at(0.975) };
 };

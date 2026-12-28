@@ -3,6 +3,7 @@ import {
   formatDifference,
   GAP_DIGITS,
   getGapTone,
+  getRemovalRoundsTone,
   getToneClass,
 } from './tone';
 
@@ -61,26 +62,29 @@ export const AccuracyCells = ({ pairs }: { pairs: Pair[][] }) => {
   );
 };
 
-// One column's correlation minus the reference's, green or red when the whole
-// 95% range is on one side of zero (`getGapTone`)
+// A difference with its 95% range, such as one column's correlation minus the
+// reference's or points a round: green or red when the whole range is on one
+// side of zero (`getGapTone`)
 export const GapCell = ({
   gap,
   lowerIsBetter,
+  digits = GAP_DIGITS,
 }: {
   gap: Gap | null;
   // below zero is the good side
   lowerIsBetter?: boolean;
+  digits?: number;
 }) => {
   // the ends keep their sign at zero: it says on which side of zero they are
-  const sign = (x: number) => `${x >= 0 ? '+' : ''}${x.toFixed(GAP_DIGITS)}`;
+  const sign = (x: number) => `${x >= 0 ? '+' : ''}${x.toFixed(digits)}`;
   return (
     <td
-      className={gap ? getToneClass(getGapTone(gap, lowerIsBetter)) : undefined}
+      className={gap ? getToneClass(getGapTone(gap, lowerIsBetter, digits)) : undefined}
     >
       {gap ? (
         <>
           <span className="block">
-            {formatDifference(gap.difference, GAP_DIGITS)}
+            {formatDifference(gap.difference, digits)}
           </span>{' '}
           <span className="block text-xs opacity-60">
             [{sign(gap.low)}, {sign(gap.high)}]
@@ -92,3 +96,30 @@ export const GapCell = ({
     </td>
   );
 };
+
+// Rounds better out of those solved, and how many were worse: the rest scored
+// the same. Coloured on a removal only (`getRemovalRoundsTone`).
+export const RoundsCell = ({
+  gain,
+  removal,
+}: {
+  gain: { points: Gap; better: number; worse: number } | null;
+  removal?: boolean;
+}) => (
+  <td
+    className={
+      gain && removal ? getToneClass(getRemovalRoundsTone(gain)) : undefined
+    }
+  >
+    {gain ? (
+      <>
+        <span className="block">
+          {gain.better}/{gain.points.rounds}
+        </span>{' '}
+        <span className="block text-xs opacity-60">{gain.worse} worse</span>
+      </>
+    ) : (
+      '-'
+    )}
+  </td>
+);

@@ -39,13 +39,8 @@ import {
 } from './picks';
 import type { LeaderTeamList, MyTeams } from '../../myTeam';
 import type { Lineups } from './shirtNumbers';
-import {
-  formatDifference,
-  getRemovalPointsTone,
-  getRemovalRoundsTone,
-  getToneClass,
-} from './tone';
-import { GapCell } from './AccuracyCells';
+import { POINTS_DIGITS } from './tone';
+import { GapCell, RoundsCell } from './AccuracyCells';
 import Explanation from './Explanation';
 import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 
@@ -72,8 +67,8 @@ const TEXTS: Record<
       '"Blending for thin records" mixes the average and expected minutes of a player with 0 or 1 earlier appearance with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price.',
       '"Bench starts" takes a bench player\'s starts into the average too, each scaled by the position\'s typical bench score over its typical start score.',
       '"Error · correlation" is the column\'s own, over the players who came off the bench (who did stands in for the teamsheet), in the rounds from "From round" with bookmaker odds: the average gap in points between prediction and result (lower is better), and how well it orders players (higher is better). "Top 15 bench players" are each column\'s own best of each round.',
-      '"It adds" is with it minus without it: above zero, it helps. The "Team builder without it" side reads the other way, without minus with: below zero, it helps. Correlations come with a 95% range from resampling whole rounds: green or red when the whole range is on one side of zero, anything else could be luck. With fewer than three measured rounds, or a gap shown as 0.00, neither colour. The first row\'s "Team builder" side is what all four add together, against "Plain".',
-      '"Points a round" and "Rounds better" are about the supersub each column picks, multiplier included, over the same rounds. One pick a round is mostly luck, so they swing far more than the correlations. On the "without" side they are coloured as in the starters\' table: by sign and by count, with no test for luck.',
+      '"It adds" is with it minus without it: above zero, it helps. The "Team builder without it" side reads the other way, without minus with: below zero, it helps. Correlations and points a round come with a 95% range from resampling whole rounds: green or red when the whole range is on one side of zero, anything else could be luck. With fewer than three rounds, or a gap that shows as zero, neither colour. The first row\'s "Team builder" side is what all four add together, against "Plain".',
+      '"Points a round" and "Rounds better" are about the supersub each column picks, multiplier included, over the same rounds. One pick a round is mostly luck, so they swing far more than the correlations, and their ranges are wide. "Rounds better" also says how many rounds were worse (in the rest both picks scored the same); it is coloured on the "without" side only, as in the starters\' table: by count, with no test for luck.',
     ],
   },
   promising: {
@@ -229,32 +224,20 @@ const BenchSections = ({
     measured: Map<Side, Measure> | undefined,
     scores: ReturnType<typeof toScores>,
   ) => {
-    const removed = side.removal ? getRemovalGain(scores, side) : null;
-    const gain = side.removal ? removed : getScoreGain(scores, side);
-    const points = gain
-      ? formatDifference(gain.points, 1)
-      : '-';
+    const gain = side.removal
+      ? getRemovalGain(scores, side)
+      : getScoreGain(scores, side);
     const measure = measured?.get(side);
     return (
       <>
         <td className={COLUMN_GROUP}>{measure?.text ?? '-'}</td>
         <GapCell gap={measure?.gap ?? null} lowerIsBetter={side.removal} />
-        <td
-          className={
-            removed ? getToneClass(getRemovalPointsTone(points)) : undefined
-          }
-        >
-          {points}
-        </td>
-        <td
-          className={
-            removed
-              ? getToneClass(getRemovalRoundsTone(removed))
-              : undefined
-          }
-        >
-          {gain ? `${gain.better}/${gain.rounds}` : '-'}
-        </td>
+        <GapCell
+          gap={gain?.points ?? null}
+          lowerIsBetter={side.removal}
+          digits={POINTS_DIGITS}
+        />
+        <RoundsCell gain={gain} removal={side.removal} />
       </>
     );
   };
