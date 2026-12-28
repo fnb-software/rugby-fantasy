@@ -1,7 +1,7 @@
 import { getRankPairs, getTopActual } from './accuracy';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getAccuracy, getCorrelationGap, getPairs, type Group } from './accuracy';
+import { getAccuracy, getCorrelationGap, getMeanGap, getPairs, type Group } from './accuracy';
 
 const makePrediction = (id: number, overrides: any = {}) => ({
   id,
@@ -194,5 +194,26 @@ describe('getTopActual', () => {
 
   it('is empty without players', () => {
     assert.equal(getTopActual([], 5), null);
+  });
+});
+
+describe('getMeanGap', () => {
+  it('averages the rounds, inside its own range', () => {
+    const gap = getMeanGap([10, -4, 6, 0])!;
+    assert.equal(gap.difference, 3);
+    assert.ok(gap.low < 3 && gap.high > 3 && gap.rounds === 4);
+  });
+
+  it('stays above zero when every round gained', () => {
+    assert.ok(getMeanGap([5, 10, 15])!.low >= 5);
+  });
+
+  it('reaches both sides of zero when one round makes the gain', () => {
+    const gap = getMeanGap([100, -1, -1, -1, -1])!;
+    assert.ok(gap.low < 0 && gap.high > 0);
+  });
+
+  it('gives nothing without a round', () => {
+    assert.equal(getMeanGap([]), null);
   });
 });

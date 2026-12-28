@@ -6,6 +6,7 @@ import {
   type Match,
   type Prediction,
 } from './backtest';
+import { getMeanGap, reverseGap, type Gap } from './accuracy';
 import { getVenueModel, getVenueModifier } from '../../team-builder/venueModifier';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import { getPriceModels, PRICE_WEIGHT } from '../../team-builder/priceShrink';
@@ -390,43 +391,47 @@ export const DEFAULT_CHOICE: string[] = SECTIONS.flatMap(({ key, rows }) =>
   ),
 );
 
+// The difference in points a round between two columns' scores, with its
+// range, and the rounds that did better and worse (the others scored the same)
+export type ScoreGain = { points: Gap; better: number; worse: number };
+
 // What a parameter or idea adds to solved teams: points a round with it minus
-// without it, and the rounds it did better, over those that have both
+// without it, over the rounds that have both
 export const getScoreGain = (
   results: { scores: Record<string, number> }[],
   { having, lacking }: Side,
-): { points: number; better: number; rounds: number } | null => {
+): ScoreGain | null => {
   const gaps = results.flatMap(({ scores }) =>
     scores[having] === undefined || scores[lacking] === undefined
       ? []
-      : [scores[having] - scores[lacking]],
+      : // the same points added up in another order can differ by 1e-13
+        [Math.round((scores[having] - scores[lacking]) * 100) / 100],
   );
-  if (!gaps.length) return null;
-  return {
-    points: gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length,
-    better: gaps.filter((gap) => gap > 0).length,
-    rounds: gaps.length,
-  };
+  const points = getMeanGap(gaps);
+  return (
+    points && {
+      points,
+      better: gaps.filter((gap) => gap > 0).length,
+      worse: gaps.filter((gap) => gap < 0).length,
+    }
+  );
 };
 
-// What removing a parameter does to solved teams: points a round without it
-// minus with it, and the rounds it did better and worse without it
+// What removing a parameter does to solved teams: the same seen the other way,
+// points a round without it minus with it, and the rounds better and worse
+// without it
 export const getRemovalGain = (
   results: { scores: Record<string, number> }[],
   side: Side,
-): {
-  points: number;
-  better: number;
-  worse: number;
-  rounds: number;
-} | null => {
+): ScoreGain | null => {
   const kept = getScoreGain(results, side);
-  const removed = getScoreGain(results, {
-    ...side,
-    having: side.lacking,
-    lacking: side.having,
-  });
-  return kept && removed && { ...removed, worse: kept.better };
+  return (
+    kept && {
+      points: reverseGap(kept.points),
+      better: kept.worse,
+      worse: kept.better,
+    }
+  );
 };
 
 // Margins held within [-cap, cap]: the size of a big favourite's margin is the

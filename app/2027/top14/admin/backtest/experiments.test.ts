@@ -309,11 +309,20 @@ describe('getScoreGain', () => {
       { scores: { with: 90, without: 94 } },
       { scores: { with: 80 } },
     ];
-    assert.deepEqual(getScoreGain(results, side), {
-      points: 3,
-      better: 1,
-      rounds: 2,
-    });
+    const { points, better, worse } = getScoreGain(results, side)!;
+    assert.deepEqual(
+      [points.difference, points.rounds, better, worse],
+      [3, 2, 1, 1],
+    );
+  });
+
+  it('counts a round apart by floating-point noise as neither', () => {
+    const results = [
+      { scores: { with: 0.1 + 0.2, without: 0.3 } },
+      { scores: { with: 0.3, without: 0.1 + 0.2 } },
+    ];
+    const { points, better, worse } = getScoreGain(results, side)!;
+    assert.deepEqual([points.difference, better, worse], [0, 0, 0]);
   });
 
   it('gives nothing without a round that has both', () => {
@@ -330,12 +339,20 @@ describe('getRemovalGain', () => {
       { scores: { with: 90, without: 94 } },
       { scores: { with: 100, without: 100 } },
     ];
-    assert.deepEqual(getRemovalGain(results, side), {
-      points: -2,
-      better: 1,
-      worse: 1,
-      rounds: 3,
-    });
+    const { points, better, worse } = getRemovalGain(results, side)!;
+    assert.deepEqual(
+      [points.difference, points.rounds, better, worse],
+      [-2, 3, 1, 1],
+    );
+  });
+
+  it('turns the range round with the difference', () => {
+    const results = [10, 20, 30].map((gap) => ({
+      scores: { with: 100 + gap, without: 100 },
+    }));
+    const kept = getScoreGain(results, side)!.points;
+    const removed = getRemovalGain(results, side)!.points;
+    assert.deepEqual([removed.low, removed.high], [-kept.high, -kept.low]);
   });
 
   it('gives nothing without a round that has both', () => {

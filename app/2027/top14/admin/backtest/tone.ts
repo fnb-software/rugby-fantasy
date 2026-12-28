@@ -10,12 +10,8 @@ export const getToneClass = (tone: number) =>
     ? '!bg-red-100 text-red-900'
     : undefined;
 
-// What removing a parameter does, without minus with, has no range for points
-// and rounds: coloured by sign alone, below zero good for the parameter
-
-// by the figure as shown, so that "0.0" and "-0.0" have no colour
-export const getRemovalPointsTone = (shown: string) =>
-  -Math.sign(Number(shown)) || 0;
+// Rounds better and worse have no range: on a removal they are coloured by which
+// count is larger alone
 
 // good when the team did better without it in fewer rounds than it did worse
 export const getRemovalRoundsTone = ({
@@ -27,8 +23,9 @@ export const getRemovalRoundsTone = ({
   worse: number;
 }) => Math.sign(worse - better);
 
-// the decimals a correlation gap shows
+// the decimals a correlation gap and a points gap show
 export const GAP_DIGITS = 2;
+export const POINTS_DIGITS = 1;
 
 // A difference with its sign, none on one that shows as zero
 export const formatDifference = (value: number, digits: number) => {
@@ -45,9 +42,11 @@ const MIN_RANGE_ROUNDS = 3;
 export const getGapTone = (
   { difference, low, high, rounds }: Gap,
   lowerIsBetter = false,
+  // the decimals the difference shows
+  digits = GAP_DIGITS,
 ) => {
   if (rounds < MIN_RANGE_ROUNDS) return 0;
-  if (Number(difference.toFixed(GAP_DIGITS)) === 0) return 0;
+  if (Number(difference.toFixed(digits)) === 0) return 0;
   const tone = low > 0 ? 1 : high < 0 ? -1 : 0;
   return lowerIsBetter && tone ? -tone : tone;
 };

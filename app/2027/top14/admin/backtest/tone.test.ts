@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   formatDifference,
   getGapTone,
-  getRemovalPointsTone,
   getRemovalRoundsTone,
 } from './tone.js';
 import { reverseGap, type Gap } from './accuracy.js';
@@ -46,6 +45,15 @@ describe('getGapTone', () => {
     );
   });
 
+  it('judges zero at the decimals shown', () => {
+    assert.deepEqual(
+      [makeGap(0.01, 0.07), makeGap(0.2, 0.4)].map((gap) =>
+        getGapTone(gap, false, 1),
+      ),
+      [0, 1],
+    );
+  });
+
   it('keeps a parameter\'s colour when the gap is turned into its removal', () => {
     for (const gap of [makeGap(0.01, 0.03), makeGap(-0.03, -0.01)]) {
       assert.equal(getGapTone(reverseGap(gap), true), getGapTone(gap));
@@ -66,16 +74,6 @@ describe('formatDifference', () => {
       [-0.004, 0, 0.004].map((x) => formatDifference(x, 2)),
       ['0.00', '0.00', '0.00'],
     );
-  });
-});
-
-describe('getRemovalPointsTone', () => {
-  it('is good for points lost without the parameter, bad for points gained', () => {
-    assert.deepEqual(['-2.5', '+2.5'].map(getRemovalPointsTone), [1, -1]);
-  });
-
-  it('is neither for a figure shown as zero, or none', () => {
-    assert.deepEqual(['0.0', '-0.0', '-'].map(getRemovalPointsTone), [0, 0, 0]);
   });
 });
 
