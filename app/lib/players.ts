@@ -9,14 +9,27 @@ export const blobKey = (userId: string): string =>
 
 export const playersTag = (userId: string): string => `players:${userId}`;
 
-const fetchFromBlob = async (userId: string): Promise<unknown[]> => {
-  const result = await get(blobKey(userId), { access: 'public' });
-  if (!result || result.statusCode !== 200) return [];
-  const text = await new Response(result.stream).text();
-  return JSON.parse(text) as unknown[];
+type Snapshot = {
+  players: unknown[];
+  // when it was last written, which the extension does in one upload; not
+  // given when the store does not say
+  uploadedAt?: Date;
 };
 
-export const getPlayers = cache(fetchFromBlob);
+const fetchFromBlob = async (userId: string): Promise<Snapshot> => {
+  const result = await get(blobKey(userId), { access: 'public' });
+  if (!result || result.statusCode !== 200) return { players: [] };
+  const text = await new Response(result.stream).text();
+  return {
+    players: JSON.parse(text) as unknown[],
+    uploadedAt: result.uploadedAt,
+  };
+};
+
+export const getPlayerSnapshot = cache(fetchFromBlob);
+
+export const getPlayers = async (userId: string): Promise<unknown[]> =>
+  (await getPlayerSnapshot(userId)).players;
 
 // The snapshot of the season that ended in `year`, or null where none is stored
 export const getPastPlayers = async (

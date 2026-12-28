@@ -1,3 +1,4 @@
+import { formatDayTime } from '../../kickOff';
 import type { Input, RoundStatus } from './savedResults';
 
 const UNSETTLED: Record<NonNullable<RoundStatus['unsettled']>, string> = {
@@ -25,30 +26,53 @@ const getOddsLine = ({ matches, withOdds }: RoundStatus) => {
   ];
 };
 
+// of the last played round, while its scores are saved until the next upload
+const UNTIL_UPLOAD: Record<'players' | 'teamsheets', string> = {
+  players:
+    'players are missing from your snapshot: refresh "All players" with the extension',
+  teamsheets:
+    'it is the last played round: once the next round\'s teamsheets are saved on the admin page, a run made before the next update keeps them for good',
+};
+
 // Which rounds the solver tables do not save in full, and what would help
 const UnsavedRounds = ({
   rounds,
   statuses,
+  snapshotAt,
 }: {
   rounds: number[];
   statuses: Record<number, RoundStatus>;
+  snapshotAt?: number;
 }) => {
   const lines = rounds.flatMap((round) => {
     const status = statuses[round];
     if (!status) return [];
-    const notes = status.unsettled
-      ? [`new scores are not saved: ${UNSETTLED[status.unsettled]}`]
-      : [
-          ...getOddsLine(status),
-          // without any odds, neither column is solved
-          ...(status.withOdds
-            ? status.missing.map((input) => MISSING[input])
-            : []),
-        ];
+    const { unsettled, untilUpload } = status;
+    const inputNotes = [
+      ...getOddsLine(status),
+      // without any odds, neither column is solved
+      ...(status.withOdds
+        ? status.missing.map((input) => MISSING[input])
+        : []),
+    ];
+    const notes = !unsettled
+      ? inputNotes
+      : untilUpload && snapshotAt !== undefined && unsettled !== 'unplayed'
+        ? [
+            `scores are saved only until the extension next updates your snapshot, then solved again; ${UNTIL_UPLOAD[unsettled]}`,
+            ...inputNotes,
+          ]
+        : [`new scores are not saved: ${UNSETTLED[unsettled]}`];
     return notes.map((note) => `Round ${round}: ${note}.`);
   });
   return (
     <div className="max-w-2xl text-gray-600">
+      {snapshotAt !== undefined && (
+        <p>
+          The extension last updated your player snapshot on{' '}
+          {formatDayTime(snapshotAt)} (French time).
+        </p>
+      )}
       <p>
         A team the solver did not finish within its time limit is not saved
         either.

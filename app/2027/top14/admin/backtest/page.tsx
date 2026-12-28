@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
-import { getPlayers } from '@/app/lib/players';
+import { getPlayerSnapshot } from '@/app/lib/players';
 import { getExpectedResults } from '@/app/lib/expectedResults';
 import { getLeaders, getMyTeams } from '@/app/lib/myTeams';
 import { getAdminData } from '@/app/lib/adminData';
@@ -28,7 +28,8 @@ const BacktestPage = async () => {
   if (session.user.role !== 'admin') {
     return <div className="p-6">403 — admin only.</div>;
   }
-  const players = (await getPlayers(session.user.id)) as any[];
+  const snapshot = await getPlayerSnapshot(session.user.id);
+  const players = snapshot.players as any[];
   if (players.length === 0) return <NoPlayers />;
   const savedMargins = await getExpectedResults(session.user.id);
   const myTeams = await getMyTeams(session.user.id);
@@ -117,6 +118,7 @@ const BacktestPage = async () => {
       recentMinutes={recentMinutes}
       saved={saved}
       savedUnreadable={savedUnreadable}
+      snapshotAt={snapshot.uploadedAt?.getTime()}
       roundStatuses={getRoundStatuses({
         players,
         fixtures,

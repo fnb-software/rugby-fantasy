@@ -93,6 +93,7 @@ const BacktestRunner = ({
   recentMinutes = {},
   saved,
   savedUnreadable = false,
+  snapshotAt,
   roundStatuses,
 }: {
   players: any[];
@@ -117,6 +118,8 @@ const BacktestRunner = ({
   // solved scores from earlier runs, and what may be saved of each round
   saved: SavedResults | null;
   savedUnreadable?: boolean;
+  // when the player snapshot was last uploaded, in ms, where known
+  snapshotAt?: number;
   roundStatuses: Record<number, RoundStatus>;
 }) => {
   const [saveFailed, setSaveFailed] = useState(false);
@@ -125,6 +128,7 @@ const BacktestRunner = ({
     createResultsCache({
       initial: saved,
       statuses: roundStatuses,
+      snapshotAt,
       send: sendResults,
       onSaved: (ok) => setSaveFailed(!ok),
     }),
@@ -559,12 +563,18 @@ const BacktestRunner = ({
         The scores of the solved teams are saved, and &quot;Run backtest&quot;
         and &quot;Run experiments&quot; solve only what is not saved yet. What
         is not saved is solved on every run; the rounds concerned are listed
-        below. A saved score stays as it is when player stats, odds, weather,
-        referees or imported matches are corrected later, and after a transfer
-        or a change of position. Only odds for a match that had none make its
-        round&apos;s scores be solved again.
+        below. A score saved for a settled round stays as it is when player
+        stats, odds, weather, referees or imported matches are corrected later,
+        and after a transfer or a change of position: only odds for a match that
+        had none make its round&apos;s scores be solved again. The last played
+        round is settled once the next round has teamsheets; until then its
+        scores are saved only until the extension next updates your snapshot.
       </p>
-      <UnsavedRounds rounds={allRounds} statuses={roundStatuses} />
+      <UnsavedRounds
+        rounds={allRounds}
+        statuses={roundStatuses}
+        snapshotAt={snapshotAt}
+      />
       {savedUnreadable && (
         <p className="text-amber-800">
           Saved results could not be read, so a run solves them again.

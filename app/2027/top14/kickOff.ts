@@ -23,6 +23,10 @@ const TIME = new Intl.DateTimeFormat('en-GB', {
   minute: '2-digit',
 });
 
+// `at` in ms, as a French day and time
+export const formatDayTime = (at: number): string =>
+  `${DAY.format(at)}, ${TIME.format(at)}`;
+
 // Matches in kick-off order, one group per French day
 export const groupByDay = <T extends Scheduled>(
   matches: T[],
