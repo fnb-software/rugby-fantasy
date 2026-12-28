@@ -140,6 +140,19 @@ describe('team builder parameters', () => {
   });
 });
 
+describe('parameters the team builder has off for starters', () => {
+  const data = makeRound();
+  const starters = (variant: Variant) =>
+    predictVariant({ ...data, variant }).map((p) => p.expectedStarterPoints);
+
+  for (const key of ['tries', 'thin']) {
+    it(`are "it adds" rows that move starter scores: ${key}`, () => {
+      const variant = VARIANTS.find((v) => v.key === key)!;
+      assert.notDeepEqual(starters(variant), starters(REFERENCE));
+    });
+  }
+});
+
 describe('ideas', () => {
   const rows = ideaSections.flatMap((section) => section.rows);
 
@@ -171,7 +184,7 @@ describe('columns', () => {
   it('are all in the captain tables but the thin-record one', () => {
     const builderSide = SECTIONS.flatMap(({ rows }) =>
       rows.map((row) => row.builder.variant.key),
-    ).filter((key) => key !== 'noThin');
+    ).filter((key) => key !== 'thin');
     assert.deepEqual(
       CAPTAIN_VARIANTS.map((v) => v.key).sort(),
       builderSide.sort(),
@@ -279,9 +292,7 @@ describe('starter ideas', () => {
   });
 
   it('are solved again where they used to move bench scores', () => {
-    const bumped = VARIANTS.filter(
-      (v) => v.version === 2 && v.key !== 'uncapped',
-    ).map((v) => v.key);
+    const bumped = VARIANTS.filter((v) => v.version === 2).map((v) => v.key);
     assert.deepEqual(
       bumped.sort(),
       BOTH_ROLES.flatMap((key) => [key, `plain:${key}`]).sort(),

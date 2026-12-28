@@ -14,7 +14,7 @@ import type { Variant } from './experiments';
 // as missing and the next run overwrites it. For one column only, bump that column's `version` instead
 // (`BUILDER_PARAMETERS` and `IDEAS` in experiments.ts, `METHODS` in
 // BacktestRunner.tsx).
-export const RESULTS_VERSION = 1;
+export const RESULTS_VERSION = 2;
 
 // What a column is solved from that can come in after the round: until a round
 // has all of it, the column is not saved

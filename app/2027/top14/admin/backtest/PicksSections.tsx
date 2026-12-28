@@ -59,8 +59,8 @@ const ROLES: RoleSection[] = [
     read: [
       'Each cell is who that method would have picked from your own squad that round, and the points it brought, doubled.',
       '"You" is your real pick, "Best" the best there was in your squad, so the comparison with you is like for like.',
-      '"Plain" is the formula without adjustments. "Builder" is what the team builder does by default: home, thin records, at most one try a match and the average pulled toward the price.',
-      'The columns between "Builder" and "You" are the "Team builder" side of the parameter tables below, all of them whatever is ticked except thin records, each "Builder" with one change: "No try cap" and "No price pull" leave a setting out, "Wet" counts the rain, "Price pull, weight 8" counts the price for more, the "Fade" ones weigh older games less and the "Form" ones mix in the last three.',
+      '"Plain" is the formula without adjustments. "Builder" is what the team builder does by default: home and the average pulled toward the price.',
+      'The columns between "Builder" and "You" are the "Team builder" side of the parameter tables below, all of them whatever is ticked except thin records, each "Builder" with one change: "No home or margin" and "No price pull" leave a setting out, "Try cap" counts at most one try a match, "Wet" counts the rain, "Price pull, weight 8" counts the price for more, the "Fade" ones weigh older games less and the "Form" ones mix in the last three.',
       'These ideas were tried on the rounds shown: judge them on later ones.',
       'The safest source of captains is a starter from a side expected to win big.',
     ],

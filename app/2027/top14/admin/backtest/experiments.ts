@@ -95,23 +95,10 @@ export const BUILDER_PARAMETERS: {
     without: { key: 'noVenue', label: 'No home or margin' },
   },
   {
-    key: 'tries',
-    name: 'Try cap',
-    settings: { maxTries: MAX_TRIES },
-    // 2: the bench keeps its own cap since the parameters are starters' only
-    without: { key: 'uncapped', label: 'No try cap', version: 2 },
-  },
-  {
     key: 'price',
     name: 'Price pull',
     settings: { price: { weight: PRICE_WEIGHT } },
     without: { key: 'noPrice', label: 'No price pull' },
-  },
-  {
-    key: 'thin',
-    name: 'Blending for thin records',
-    settings: { thin: { maxCount: THIN_MAX_COUNT, weight: THIN_WEIGHT } },
-    without: { key: 'noThin', label: 'No thin-record mix' },
   },
 ];
 
@@ -127,6 +114,8 @@ export type SectionKey = 'builder' | 'promising' | 'other';
 // `section` is set by hand: "promising" when "It adds: correlation" is green
 // (its whole 95% range above zero) on either side, on all starters, the top 30
 // or the top 60 of 2026/27, else "other". Last sorted on rounds 4 to 13.
+// Blending for thin records is in "other" by choice, though green as "Plain +
+// it" on all starters: it was switched off for adding almost nothing to the rest.
 // Version 2: these also moved bench scores, and now change starters' only.
 export const IDEAS: {
   key: string;
@@ -140,6 +129,18 @@ export const IDEAS: {
     label: 'Line-up price',
     section: 'promising',
     settings: { lineup: true },
+  },
+  {
+    key: 'tries',
+    label: 'Try cap',
+    section: 'other',
+    settings: { maxTries: MAX_TRIES },
+  },
+  {
+    key: 'thin',
+    label: 'Blending for thin records',
+    section: 'other',
+    settings: { thin: { maxCount: THIN_MAX_COUNT, weight: THIN_WEIGHT } },
   },
   {
     key: 'teamPointsSpread',
@@ -352,7 +353,7 @@ export const VARIANTS: Variant[] = ROWS.flatMap(({ alone, builder }) => [
 
 // The captain picks tables' columns, in their order; one not listed comes last
 const CAPTAIN_ORDER = [
-  'uncapped', 'lineup', 'halfToPrice', 'noVenue', 'backUnits', 'wet',
+  'tries', 'lineup', 'halfToPrice', 'noVenue', 'backUnits', 'wet',
   'referee', 'cards', 'rest', 'marginCap5', 'teamPointsSpread', 'slump',
   'slump75', 'benchGames', 'noPrice', 'price8', 'fade90', 'plateau', 'form50',
   'form100',
@@ -367,7 +368,7 @@ const captainPlace = ({ key }: Variant) => {
 export const CAPTAIN_VARIANTS: Variant[] = ROWS.map(
   ({ builder }) => builder.variant,
 )
-  .filter(({ key }) => key !== 'noThin')
+  .filter(({ key }) => key !== 'thin')
   .sort((a, b) => captainPlace(a) - captainPlace(b));
 
 // The columns a run solves and compares: the team builder, Plain when a column

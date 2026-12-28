@@ -31,15 +31,15 @@ const makeSwitches = (
 });
 
 describe('builder defaults', () => {
-  it('are what the team builder did before the roles had their own', () => {
+  it('leave the try cap and the thin-record mix off for starters only', () => {
     assert.deepEqual(DEFAULT_SWITCHES, {
       shirtModifier: false,
       matchModifier: 'venue',
-      tryCap: true,
+      tryCap: false,
       benchTryCap: true,
       priceShrink: true,
       benchPrice: true,
-      thinRecords: true,
+      thinRecords: false,
       benchThinRecords: true,
       benchStarts: true,
       rest: false,
@@ -56,9 +56,9 @@ describe('builder defaults', () => {
   it('are the same on the main page', () => {
     assert.deepEqual(DEFAULT_OPTIONS, {
       venue: true,
-      tries: true,
+      tries: false,
       benchTries: true,
-      thin: true,
+      thin: false,
       benchThin: true,
       price: true,
       benchPrice: true,
@@ -72,7 +72,7 @@ describe('projectRoles', () => {
   const capped = (maxTries: number | undefined) =>
     projectPlayer({ player, isMatchHome: true, margin: 2, maxTries });
 
-  it('scores starters under one try and the bench under half by default', () => {
+  it('scores starters under one try and the bench under half, both caps on', () => {
     const { projection } = projectRoles({
       ...fixture,
       starter: makeSwitches(),
@@ -82,6 +82,21 @@ describe('projectRoles', () => {
       [projection.starterPlayerAverage, projection.subPlayerAverage],
       [
         capped(MAX_TRIES).starterPlayerAverage,
+        capped(MAX_BENCH_TRIES).subPlayerAverage,
+      ],
+    );
+  });
+
+  it('leaves starters uncapped and the bench under half on the defaults', () => {
+    const { projection } = projectRoles({
+      ...fixture,
+      starter: makeSwitches({ tryCap: DEFAULT_SWITCHES.tryCap }),
+      bench: makeSwitches({ tryCap: DEFAULT_SWITCHES.benchTryCap }),
+    });
+    assert.deepEqual(
+      [projection.starterPlayerAverage, projection.subPlayerAverage],
+      [
+        capped(undefined).starterPlayerAverage,
         capped(MAX_BENCH_TRIES).subPlayerAverage,
       ],
     );

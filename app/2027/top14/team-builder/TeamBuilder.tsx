@@ -283,7 +283,8 @@ const TeamBuilder = ({
   const [matchModifier, setMatchModifier] = useState(
     DEFAULT_SWITCHES.matchModifier,
   );
-  // each on: it ranked players better in the backtest
+  // on, where not said otherwise in builderSettings.ts: it ranked players better
+  // in the backtest
   const [useTryCap, setUseTryCap] = useState(DEFAULT_SWITCHES.tryCap);
   const [useBenchTryCap, setUseBenchTryCap] = useState(
     DEFAULT_SWITCHES.benchTryCap,
@@ -448,9 +449,10 @@ const TeamBuilder = ({
 
   const shownRound = maxRound ? maxRound + 1 : currentRound;
   // a hint unless "Slump" is ticked
+  // counted as the starters' averages are, as in the backtest's "Slump"
   const slumps = useMemo(
-    () => getSlumps(snapshot, shownRound, { maxTries: MAX_TRIES }),
-    [snapshot, shownRound],
+    () => getSlumps(snapshot, shownRound, { maxTries }),
+    [snapshot, shownRound, maxTries],
   );
   const roundInfo = rounds.find(
     (round) => parseInt(String(round.journee.numero)) === shownRound,
@@ -798,6 +800,8 @@ const TeamBuilder = ({
       ...getDisciplineRates(p.stats.detail, shownRound),
       slump: slumpHint,
       slumpModifier,
+      // whether the slump's averages count one try a match at most
+      slumpCapped: useTryCap,
       // a past round's budget goes by the prices of the time
       valeur:
         shownRound < adminRound

@@ -47,9 +47,7 @@ const TEXTS: Record<
     why: 'The parameters the team builder has on by default, each on its own: one can start doing worse while the others make up for it, and the "Team builder" column would not show it. "Team builder" is made of exactly these.',
     read: [
       '"Home and margin" adjusts a starter for playing at home or away and for the predicted margin, from their earlier starts.',
-      '"Try cap" counts at most one try a match in a starter\'s average. Team points and the game\'s real scores are untouched, and the bench keeps its own cap of half a try on both sides.',
       '"Price pull" pulls a starter\'s average toward what their price implies for their position, counted as 5 matches.',
-      '"Blending for thin records" mixes the average and expected minutes of a starter with 0 or 1 earlier start with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price, so expect small differences.',
       'On the "Team builder without it" side, the figures are what removing the parameter does, without minus with, like "Gain on reference" in the solved teams below: below zero is good for the parameter (green), above zero bad (red). "Without it: correlation" is coloured only when its whole 95% range is on one side of zero. "Without it: points a round" is coloured by its sign alone, and "Rounds better without it" green when the team did better without it in fewer rounds than it did worse, red when in more: neither is tested for luck, however small the gap.',
     ],
   },
@@ -68,8 +66,10 @@ const TEXTS: Record<
   },
   other: {
     builderHeading: 'Team builder + it',
-    why: 'Every other idea tried: none had a green "It adds: correlation" on rounds 4 to 13 of 2026/27. None is dropped: few have clearly failed.',
+    why: 'Every other idea tried: none had a green "It adds: correlation" on rounds 4 to 13 of 2026/27, except "Blending for thin records" on "Plain + it" for all starters, listed here because it adds almost nothing to the team builder. None is dropped: few have clearly failed.',
     read: [
+      '"Try cap" counts at most one try a match in a starter\'s average. Team points and the game\'s real scores are untouched, and the bench keeps its own cap of half a try on both sides. The team builder had it on until it showed no measurable difference here; it is its "Try cap (starters)".',
+      '"Blending for thin records" mixes the average and expected minutes of a starter with 0 or 1 earlier start with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price, so expect small differences. The team builder had it on until it was found to change the starters\' correlation by almost nothing; it is its "Blending for thin records (starters)".',
       '"Win bonus by chance of winning" averages a starter\'s team points over the likely spread of the result instead of taking them at the predicted margin.',
       '"Rest" takes a point from a starter for each 80 minutes above 120 played in the 28 days before the match, in all competitions, and gives it for fewer (Europe and internationals once "Import matches" has run on the admin page). It was drawn from matches up to round 11, so judge it from round 12.',
       '"Slump" changes only starters who are in the best tenth of their position by average (4 starts or more) and whose last 2 starts average 60% of it or less: their average becomes half the season and half those 2, before the price pull. "3/4" is the same players with three quarters on those 2 starts. It was chosen on matches up to round 12, so judge it from round 13, mostly on the "slumping outliers" accuracy table below.',

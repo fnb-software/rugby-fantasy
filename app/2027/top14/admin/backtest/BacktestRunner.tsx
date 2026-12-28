@@ -3,7 +3,6 @@ import { useMemo, useRef, useState } from 'react';
 import {
   applyMinAppearances,
   getTestableRounds,
-  getRoleTypicalScores,
   mean,
   predictRound,
   withHindsight,
@@ -18,13 +17,9 @@ import { PicksSections } from './PicksSections';
 import BenchSections from './BenchSections';
 import { useLastSeason } from './useLastSeason';
 import { getShirtStarts, type Lineups } from './shirtNumbers';
-import {
-  getVenueModel,
-  getVenueModifier,
-} from '../../team-builder/venueModifier';
-import { MAX_BENCH_TRIES, MAX_TRIES } from '../../team-builder/projectPlayer';
+import { getVenueModel } from '../../team-builder/venueModifier';
+import { predictVariant, REFERENCE } from './experiments';
 import { getMarginGap, getResultMargins, moveMargins } from './marginWhatIf';
-import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import type { MyTeams } from '../../myTeam';
 import { COMPARABLE, getTeamScores } from '../../myTeamScore';
 import type { LeaderTeamList } from '../../myTeam';
@@ -41,9 +36,6 @@ import {
 import UnsavedRounds from './UnsavedRounds';
 import { format, percent, solveAndScore } from './teamScore';
 import { toClubMargins } from '../../team-builder/builderPrediction';
-import { getBaselines } from '../../team-builder/shortlist';
-import { getPlayersBefore } from '../../team-builder/playersBefore';
-import { getPriceModels, PRICE_WEIGHT } from '../../team-builder/priceShrink';
 
 type Method = 'current' | 'all' | 'half';
 
@@ -51,9 +43,7 @@ type Method = 'current' | 'all' | 'half';
 // `version`: bump it to discard that column's saved scores (savedResults.ts)
 const METHODS: { method: Method; label: string; version?: number }[] = [
   { method: 'current', label: 'Plain' },
-  // what the team builder does by default: home, price, thin, at most one try a
-  // match
-  // and bench starts scaled by position, no shirt
+  // what the team builder does by default (`REFERENCE` of experiments.ts)
   { method: 'all', label: 'Team builder' },
   // hindsight: the builder with margins moved toward the real results, to see
   // what better margins would be worth
@@ -197,17 +187,6 @@ const BacktestRunner = ({
         const matches = fixtures[round] ?? [];
         const margins = clubMargins[String(round)];
         const venueModel = getVenueModel(players, fixtures, round);
-        const venueAdjustment = (
-          p: any,
-          _minutes: number,
-          fixture: { isHome: boolean; margin: number },
-        ) =>
-          getVenueModifier({ model: venueModel, playerId: p.id, ...fixture });
-        const adjustments = {
-          current: undefined,
-          all: venueAdjustment,
-          half: venueAdjustment,
-        };
         const results = getResultMargins(matches);
         // the margins a method predicts with; none for a what-if without results
         const marginsOf = (method: Method): Margins | null => {
@@ -215,56 +194,17 @@ const BacktestRunner = ({
           if (share === undefined) return margins ?? null;
           return margins && results ? moveMargins(margins, results, share) : null;
         };
-        // the builder's settings: its try cap, price pulls, thin records and bench
-        // starts
-        const likeBuilder = (method: Method) => method !== 'current';
-        const baselines = getBaselines(getPlayersBefore(players, round));
-        const typical = getRoleTypicalScores(players, round, {
-          maxTries: MAX_TRIES,
-          benchMaxTries: MAX_BENCH_TRIES,
-        });
-        const priceModels = getPriceModels(players, round, {
-          maxTries: MAX_TRIES,
-        });
-        // the same for every method, so worked out once a round
-        const subPriceModels = getPriceModels(players, round, {
-          maxTries: MAX_BENCH_TRIES,
-          role: 'sub',
-        });
+        // the builder's settings, as the experiments' "Team builder" has them
         const predict = (method: Method): Prediction[] | null => {
           const used = marginsOf(method);
           return used
-            ? predictRound({
+            ? predictVariant({
                 players,
                 matches,
                 round,
                 margins: used,
-                maxTries: likeBuilder(method) ? MAX_TRIES : undefined,
-                benchMaxTries: likeBuilder(method)
-                  ? MAX_BENCH_TRIES
-                  : undefined,
-                price: likeBuilder(method)
-                  ? { models: priceModels, weight: PRICE_WEIGHT }
-                  : undefined,
-                blend: likeBuilder(method)
-                  ? {
-                      typical: typical.thin,
-                      weight: THIN_WEIGHT,
-                      maxCount: THIN_MAX_COUNT,
-                      minutes: baselines,
-                    }
-                  : undefined,
-                subPrice: likeBuilder(method)
-                  ? { models: subPriceModels, weight: PRICE_WEIGHT }
-                  : undefined,
-                benchStarts: likeBuilder(method)
-                  ? {
-                      scale: 'position',
-                      typical: typical.bench,
-                      minutes: baselines,
-                    }
-                  : undefined,
-                starterAdjustment: adjustments[method],
+                venueModel,
+                variant: REFERENCE,
               })
             : null;
         };
@@ -586,7 +526,7 @@ const BacktestRunner = ({
             read={[
               'Each cell is the real score of the team solved for that round with that method, under the bookmakers\' margins.',
               '"Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings: no home adjustment, no price pull, no cap on tries, no mix for thin records, no bench starts.',
-              '"Team builder" is what the team builder does by default: "Plain" with the home adjustment, at most one try counted a match (half for bench scores), bench starts, and starters\' and bench averages pulled toward what the price implies (the thin-record mix is used where there is no price).',
+              '"Team builder" is what the team builder does by default: "Plain" with the home adjustment for starters, starters\' and bench averages pulled toward what the price implies and, for bench scores only, at most half a try counted a match, bench starts, and the thin-record mix where there is no price.',
               'Neither the supersub nor the captain\'s bonus is counted anywhere in this table, yours, the leaders\' and the league\'s included (the captain scores once): both are mostly luck, hid the rest, and have their own comparisons in the sections above. Scores are therefore lower than in the game.',
               '"Best possible" is the team the solver picks knowing the results, then scored the same way (the solver still weighs a supersub, so a slightly higher total may exist). "Your team", the leaders and the league are the teams saved by "Save my picks", scored in the same way on the stats of your last "Refresh players".',
               'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',

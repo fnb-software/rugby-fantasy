@@ -79,7 +79,7 @@ export const OPTION_LABELS: Record<keyof BuilderOptions, string> = {
 };
 
 // A short name for a set of options, e.g.
-// "starters: home, try cap · bench: try cap" ("plain" for none)
+// "starters: home, price · bench: try cap" ("plain" for none)
 export const describeOptions = (o: BuilderOptions): string => {
   const list = (names: (string | false)[]) => names.filter(Boolean).join(', ');
   const starters = list([

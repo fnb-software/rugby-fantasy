@@ -437,7 +437,11 @@ const Player = ({
       )}
       {player?.slump && (
         <span className="ml-1">
-          <SlumpHint slump={player.slump} applied={!!player.slumpModifier} />
+          <SlumpHint
+            slump={player.slump}
+            applied={!!player.slumpModifier}
+            capped={player.slumpCapped}
+          />
         </span>
       )}
       {player?.isProbableSheet && (
