@@ -4,8 +4,7 @@ import Explanation from './Explanation';
 import { getUnavailable, LAST_SEASON } from './lastSeason';
 import type { LastSeason } from './useLastSeason';
 
-// The buttons for last season's columns of the parameter tables; the bench
-// tables show theirs once it is read
+// The buttons for last season's columns of the parameter tables
 const LastSeasonControls = ({
   season,
   variants,
@@ -31,8 +30,8 @@ const LastSeasonControls = ({
       <Explanation
         why="The same parameters and ideas on a whole other season, beside this season's: one that holds in both is less likely to be luck."
         read={[
-          'The columns appear in the three tables below, one total per parameter: no round by round. They fill as soon as they are shown, from every score saved so far, whether its column is ticked or not: "Measure accuracy", "Run experiments" and "From round" above do not affect them. They follow the same "Accuracy on" choice.',
-          'The figures tables of the bench sections above show them too, once "Compute predictions" has been pressed. They need no solving, and follow the bench\'s own "Accuracy on" choice.',
+          'The columns appear in the three tables above, one total per parameter: no round by round. They fill as soon as they are shown, from every score saved so far, whether its column is ticked or not: "Measure accuracy", "Run experiments" and "From round" above do not affect them. They follow the same "Accuracy on" choice.',
+          `"Show ${LAST_SEASON}" reads it once for the whole page: the Supersub and Captain sections, once computed, show it too. They need no solving.`,
           'There were no bookmaker margins then: every column uses the margin the line-up prices imply (a match without one takes the usual home margin). This season\'s columns use bookmaker margins, so compare what a parameter adds, not the errors and correlations.',
           'Who started or came off the bench stands in for the teamsheet, and a player\'s club and position are those of the end of that season.',
           '"Not available" means the season has nothing to measure it with, not that it has no effect.',

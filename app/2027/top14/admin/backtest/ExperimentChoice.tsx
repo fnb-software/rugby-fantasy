@@ -11,19 +11,14 @@ const PRESETS = [
   { label: 'None', keys: [] },
 ];
 
-// From which round, on which players the parameter tables measure accuracy, and
-// shortcuts for the tables' "Solve" boxes
+// On which players the parameter tables measure accuracy, and shortcuts for the tables' "Solve" boxes
 const ExperimentChoice = ({
-  fromRound,
-  setFromRound,
   group,
   setGroup,
   chosen,
   setChosen,
   disabled,
 }: {
-  fromRound: number;
-  setFromRound: (round: number) => void;
   group: string;
   setGroup: (group: string) => void;
   chosen: string[];
@@ -31,17 +26,6 @@ const ExperimentChoice = ({
   disabled: boolean;
 }) => (
   <div className="flex max-w-4xl flex-wrap items-center gap-x-4 gap-y-1">
-    <label>
-      From round{' '}
-      <input
-        type="number"
-        min={2}
-        value={fromRound}
-        disabled={disabled}
-        onChange={(e) => setFromRound(parseInt(e.target.value) || 2)}
-        className="border rounded px-2 py-1 w-16"
-      />
-    </label>
     <label>
       Parameter tables&apos; accuracy on{' '}
       <select

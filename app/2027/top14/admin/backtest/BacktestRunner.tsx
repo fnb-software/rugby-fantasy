@@ -1,5 +1,5 @@
 'use client';
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   applyMinAppearances,
   getTestableRounds,
@@ -10,14 +10,16 @@ import {
   type Match,
   type Prediction,
 } from './backtest';
-import { formatReport } from './formatReport';
+import ComputeButton from './ComputeButton';
+import { formatReport, getCopyNotes } from './formatReport';
 import { MarginsSections } from './MarginsSections';
 import { getMarginCalls, getUsualHomeMargin } from './margins';
 import { PicksSections } from './PicksSections';
 import BenchSections from './BenchSections';
 import { useLastSeason } from './useLastSeason';
-import { getShirtStarts, type Lineups } from './shirtNumbers';
+import type { Lineups } from './shirtNumbers';
 import { getVenueModel } from '../../team-builder/venueModifier';
+import { getPlayedPriceMargins } from '../../team-builder/priceMargin';
 import { predictVariant, REFERENCE } from './experiments';
 import { getMarginGap, getResultMargins, moveMargins } from './marginWhatIf';
 import type { MyTeams } from '../../myTeam';
@@ -69,7 +71,6 @@ const BacktestRunner = ({
   eachLeader = [],
   leagueTeams = [],
   bookMargins = {},
-  priceMargins = {},
   wetClubs = {},
   refereeClubs = {},
   recentMinutes = {},
@@ -92,7 +93,6 @@ const BacktestRunner = ({
   // the teams of the friends' league's top players
   leagueTeams?: MyTeams[];
   bookMargins?: Record<string, Margins>;
-  priceMargins?: Record<string, Margins>;
   wetClubs?: Record<number, string[]>;
   refereeClubs?: Record<number, string[]>;
   // by round and player id
@@ -118,8 +118,7 @@ const BacktestRunner = ({
   const [minAppearances, setMinAppearances] = useState(0);
   const [scores, setScores] = useState<TeamScores[]>([]);
   const [scoredWith, setScoredWith] = useState(0);
-  // one for the parameter tables and the solver table; starts at 4, as the
-  // experiments did before the two shared it
+  // one for the starters, supersub and captain sections
   const [fromRound, setFromRound] = useState(4);
   const [running, setRunning] = useState(false);
   // held here so that "Run backtest" and last season's solve exclude each other
@@ -128,17 +127,23 @@ const BacktestRunner = ({
     running: solvingPast,
     setRunning: setSolvingPast,
   });
-  // the predictions of every round take seconds: worked out on request, so the
-  // page opens at once
-  const [ready, setReady] = useState(false);
-  const [computing, setComputing] = useState(false);
+  // nothing is worked out until a section's button asks for it
+  const [computed, setComputed] = useState({
+    margins: false,
+    supersub: false,
+    captain: false,
+  });
+  const show = (section: keyof typeof computed) =>
+    setComputed((previous) => ({ ...previous, [section]: true }));
+  // the experiments are measuring or solving
+  const [experimentsBusy, setExperimentsBusy] = useState(false);
+  const onExperimentsBusy = useCallback(
+    (busy: boolean) => setExperimentsBusy(busy),
+    [],
+  );
   const [copyStatus, setCopyStatus] = useState('');
   const pageRef = useRef<HTMLDivElement>(null);
 
-  const shirtStarts = useMemo(
-    () => getShirtStarts(players, lineups).starts,
-    [players, lineups],
-  );
   // every replay uses the bookmakers' margins, by club
   const clubMargins = useMemo(
     () =>
@@ -154,33 +159,9 @@ const BacktestRunner = ({
       ) as Record<string, Margins>,
     [players, fixtures, bookMargins],
   );
-  // The plain prediction of each round (null without odds): all the experiments
-  // need, so they work before "Compute predictions"
-  const proven = useMemo(
-    () =>
-      Object.fromEntries(
-        getTestableRounds(players).map((round) => {
-          const margins = clubMargins[String(round)];
-          return [
-            round,
-            {
-              current: margins
-                ? predictRound({
-                    players,
-                    matches: fixtures[round] ?? [],
-                    round,
-                    margins,
-                  })
-                : null,
-            },
-          ];
-        }),
-      ),
-    [players, fixtures, clubMargins],
-  );
   // For each round, the predictions of each method (null without odds)
-  // worked out one round at a time and kept, so the solver table (which runs
-  // on its own) and "Compute predictions" share the work
+  // worked out one round at a time and kept, so the solver table and the
+  // captain section share the work
   const testRound = useMemo(() => {
     const cache = new Map<number, ReturnType<typeof predictAllMethods>>();
     const predictAllMethods = (round: number) => {
@@ -219,7 +200,9 @@ const BacktestRunner = ({
           round,
           // results don't depend on margins, so none are needed here
           everyone: predictRound({ players, matches, round, margins: {} }),
-          current: proven[round].current,
+          current: margins
+            ? predictRound({ players, matches, round, margins })
+            : null,
           all: predict('all'),
           half: predict('half'),
           gaps: { half: marginGap('half') } as Partial<
@@ -231,31 +214,28 @@ const BacktestRunner = ({
       if (!cache.has(round)) cache.set(round, predictAllMethods(round));
       return cache.get(round)!;
     };
-  }, [players, fixtures, clubMargins, proven]);
+  }, [players, fixtures, clubMargins]);
   const allRounds = useMemo(() => getTestableRounds(players), [players]);
-  const tested = useMemo(
-    () => (ready ? allRounds.map(testRound) : []),
-    [ready, allRounds, testRound],
-  );
-
-  const compute = async () => {
-    setComputing(true);
-    // lets the browser show "Computing…" before the work blocks it
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    setReady(true);
-    setComputing(false);
-  };
-
-  // stable, so the sections below keep their own memos between renders
-  const testedRounds = useMemo(() => tested.map((t) => t.round), [tested]);
   const adjusted = useMemo(
     () =>
-      Object.fromEntries(tested.map((t) => [t.round, { all: t.all }])),
-    [tested],
+      computed.captain
+        ? Object.fromEntries(
+            allRounds.map((round) => [round, { all: testRound(round).all }]),
+          )
+        : {},
+    [computed.captain, allRounds, testRound],
   );
   const marginCalls = useMemo(
-    () => getMarginCalls(fixtures, savedMargins, bookMargins, priceMargins),
-    [fixtures, savedMargins, bookMargins, priceMargins],
+    () =>
+      computed.margins
+        ? getMarginCalls(
+            fixtures,
+            savedMargins,
+            bookMargins,
+            getPlayedPriceMargins(players, fixtures),
+          )
+        : [],
+    [computed.margins, players, fixtures, savedMargins, bookMargins],
   );
 
   // a round needs at least as much history as the minimum asks for
@@ -315,18 +295,15 @@ const BacktestRunner = ({
         ),
       }),
     );
-    const notes: string[] = [];
-    if (!ready) {
-      notes.push(
-        'Predictions not computed: only the margin tables are included.',
-      );
-    }
-    if (scores.length) {
-      notes.push(`Team scores: min appearances ${scoredWith}.`);
-    }
-    if (running) {
-      notes.push('Team scores are incomplete: the run had not finished.');
-    }
+    const notes = getCopyNotes({
+      computed: {
+        Margins: computed.margins,
+        Supersub: computed.supersub,
+        Captain: computed.captain,
+      },
+      scoredWith: scores.length ? scoredWith : undefined,
+      running,
+    });
     try {
       await navigator.clipboard.writeText(formatReport(notes, tables));
       setCopyStatus(running ? 'Copied (run not finished)' : 'Copied');
@@ -336,11 +313,7 @@ const BacktestRunner = ({
     }
   };
 
-  const missingBook = allRounds
-    .filter((round) => !proven[round]?.current)
-    .map((round) => ({ round }));
-  const roundList = (list: { round: number }[]) =>
-    list.map((t) => t.round).join(', ');
+  const missingBook = allRounds.filter((round) => !clubMargins[String(round)]);
 
   // averages use the rounds every column has, so they compare like with like
   const filled = METHODS.filter(({ method }) =>
@@ -369,7 +342,9 @@ const BacktestRunner = ({
       ),
     );
 
-  const yourScores = getTeamScores(myTeams, players, COMPARABLE);
+  const yourScores = scores.length
+    ? getTeamScores(myTeams, players, COMPARABLE)
+    : {};
   const yourPoints = (round: number) => yourScores[String(round)];
 
   return (
@@ -390,7 +365,8 @@ const BacktestRunner = ({
         </p>
         <p className="text-gray-600">
           Read it from top to bottom: margins first, since they matter most,
-          then the two deciding picks, then whole teams. Early in a season
+          then the starters and whole teams, then the two deciding picks.
+          Nothing is worked out until you press a button. Early in a season
           there are few rounds, so treat small differences as luck and look
           again after more rounds.
         </p>
@@ -411,68 +387,42 @@ const BacktestRunner = ({
         <span role="status">{copyStatus}</span>
       </div>
 
-      {ready && tested.length === 0 && <p>No round to test yet.</p>}
+      {allRounds.length === 0 && <p>No round to test yet.</p>}
       {missingBook.length > 0 && (
         <p className="text-amber-800">
-          No bookmaker odds for round {roundList(missingBook)}. Fetch them on
+          No bookmaker odds for round {missingBook.join(', ')}. Fetch them on
           the admin page.
         </p>
       )}
 
-      <MarginsSections calls={marginCalls} />
-
-      <h2 className="text-lg font-bold border-t pt-4">Predictions</h2>
-      <p className="max-w-2xl text-gray-600">
-        &quot;Compute predictions&quot; predicts every round with each method,
-        for the captain and bench sections below, and takes a few seconds.
-      </p>
-      {!ready && (
-        <div className="flex items-center gap-2">
-          <button
-            onClick={compute}
-            disabled={computing}
-            className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
-          >
-            {computing ? 'Computing…' : 'Compute predictions'}
-          </button>
-        </div>
+      <h2 className="text-lg font-bold border-t pt-4">Margins</h2>
+      {computed.margins ? (
+        <MarginsSections calls={marginCalls} />
+      ) : (
+        <ComputeButton
+          label="Compute margins"
+          onCompute={() => show('margins')}
+        />
       )}
 
-      {ready && (
-      <>
-      <PicksSections
-        players={players}
-        rounds={testedRounds}
-        fixtures={fixtures}
-        margins={clubMargins}
-        myTeams={myTeams}
-        eachLeader={eachLeader}
-        leagueTeams={leagueTeams}
-        wetClubs={wetClubs}
-        refereeClubs={refereeClubs}
-        recentMinutes={recentMinutes}
-        adjusted={adjusted}
-      />
-      <BenchSections
-        players={players}
-        rounds={testedRounds}
-        fixtures={fixtures}
-        margins={clubMargins}
-        lineups={lineups}
-        myTeams={myTeams}
-        eachLeader={eachLeader}
-        leagueTeams={leagueTeams}
-        wetClubs={wetClubs}
-        refereeClubs={refereeClubs}
-        past={lastSeason.inputs}
-        pastProgress={lastSeason.progress}
-        pastMessage={lastSeason.message}
-        onShowPast={lastSeason.load}
-      />
-      </>
-      )}
+      <div className="flex flex-wrap items-center gap-x-4 border-t pt-4">
+        <label className="font-bold">
+          From round{' '}
+          <input
+            type="number"
+            min={2}
+            value={fromRound}
+            disabled={running || experimentsBusy}
+            onChange={(e) => setFromRound(parseInt(e.target.value) || 2)}
+            className="border rounded px-2 py-1 w-16 font-normal"
+          />
+        </label>
+        <span className="text-gray-600">
+          For the Starters, Supersub and Captain sections below.
+        </span>
+      </div>
 
-      <h2 className="text-lg font-bold border-t pt-4">Team scores</h2>
+      <h2 className="text-lg font-bold border-t pt-4">Starters</h2>
       <p className="max-w-2xl text-gray-600">
         The scores of the solved teams are saved, and &quot;Run backtest&quot;
         and &quot;Run experiments&quot; solve only what is not saved yet. What
@@ -508,8 +458,7 @@ const BacktestRunner = ({
         clubMargins={clubMargins}
         leaders={leaders}
         league={league}
-        shirtStarts={shirtStarts}
-        proven={proven}
+        lineups={lineups}
         wetClubs={wetClubs}
         refereeClubs={refereeClubs}
         recentMinutes={recentMinutes}
@@ -517,7 +466,7 @@ const BacktestRunner = ({
         backtestRunning={running}
         lastSeason={lastSeason}
         fromRound={fromRound}
-        setFromRound={setFromRound}
+        onBusy={onExperimentsBusy}
       >
         <section className="flex flex-col gap-2 items-start">
           <h2 className="font-bold">Solver team score (proven methods)</h2>
@@ -527,7 +476,7 @@ const BacktestRunner = ({
               'Each cell is the real score of the team solved for that round with that method, under the bookmakers\' margins.',
               '"Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings: no home adjustment, no price pull, no cap on tries, no mix for thin records, no bench starts.',
               '"Team builder" is what the team builder does by default: "Plain" with the home adjustment for starters, starters\' and bench averages pulled toward what the price implies and, for bench scores only, at most half a try counted a match, bench starts, and the thin-record mix where there is no price.',
-              'Neither the supersub nor the captain\'s bonus is counted anywhere in this table, yours, the leaders\' and the league\'s included (the captain scores once): both are mostly luck, hid the rest, and have their own comparisons in the sections above. Scores are therefore lower than in the game.',
+              'Neither the supersub nor the captain\'s bonus is counted anywhere in this table, yours, the leaders\' and the league\'s included (the captain scores once): both are mostly luck, hid the rest, and have their own sections below. Scores are therefore lower than in the game.',
               '"Best possible" is the team the solver picks knowing the results, then scored the same way (the solver still weighs a supersub, so a slightly higher total may exist). "Your team", the leaders and the league are the teams saved by "Save my picks", scored in the same way on the stats of your last "Refresh players".',
               'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',
               'Where one match of a round has no bookmaker odds, it takes the usual home margin.',
@@ -547,7 +496,7 @@ const BacktestRunner = ({
             />
           </label>
           <p className="max-w-2xl text-gray-600">
-            It starts at the &quot;From round&quot; set above the parameter tables.
+            It starts at the &quot;From round&quot; set above the Starters section.
             To compare two settings, start both from the same round. A round not
             saved yet needs up to {METHODS.length + 1} solves, so this can take a
             while.
@@ -640,6 +589,59 @@ const BacktestRunner = ({
           )}
         </section>
       </ExperimentRunner>
+
+      <h2 className="text-lg font-bold border-t pt-4">Supersub</h2>
+      {computed.supersub ? (
+        <BenchSections
+          players={players}
+          rounds={allRounds}
+          fixtures={fixtures}
+          margins={clubMargins}
+          fromRound={fromRound}
+          lineups={lineups}
+          myTeams={myTeams}
+          eachLeader={eachLeader}
+          leagueTeams={leagueTeams}
+          wetClubs={wetClubs}
+          refereeClubs={refereeClubs}
+          past={lastSeason.inputs}
+          pastProgress={lastSeason.progress}
+          pastMessage={lastSeason.message}
+          onShowPast={lastSeason.load}
+        />
+      ) : (
+        <ComputeButton
+          label="Compute supersub"
+          onCompute={() => show('supersub')}
+        />
+      )}
+
+      <h2 className="text-lg font-bold border-t pt-4">Captain</h2>
+      {computed.captain ? (
+        <PicksSections
+          players={players}
+          rounds={allRounds}
+          fixtures={fixtures}
+          margins={clubMargins}
+          myTeams={myTeams}
+          eachLeader={eachLeader}
+          leagueTeams={leagueTeams}
+          wetClubs={wetClubs}
+          refereeClubs={refereeClubs}
+          recentMinutes={recentMinutes}
+          adjusted={adjusted}
+          fromRound={fromRound}
+          past={lastSeason.inputs}
+          pastProgress={lastSeason.progress}
+          pastMessage={lastSeason.message}
+          onShowPast={lastSeason.load}
+        />
+      ) : (
+        <ComputeButton
+          label="Compute captain"
+          onCompute={() => show('captain')}
+        />
+      )}
     </div>
   );
 };

@@ -12,7 +12,6 @@ import { mergeLineups } from './shirtNumbers';
 import { getRoundStatuses, type SavedResults } from './savedResults';
 import { getSavedBacktest } from '@/app/lib/backtestStore';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
-import { getPlayedPriceMargins } from '../../team-builder/priceMargin';
 import { getSavedWeather } from '@/app/lib/weatherStore';
 import { getWetClubs } from '../../matchHints';
 import { getSavedReferees } from '@/app/lib/refereeStore';
@@ -112,7 +111,6 @@ const BacktestPage = async () => {
       eachLeader={each}
       leagueTeams={leagueTeams}
       bookMargins={bookMargins}
-      priceMargins={getPlayedPriceMargins(players, fixtures)}
       wetClubs={wetClubs}
       refereeClubs={refereeClubs}
       recentMinutes={recentMinutes}

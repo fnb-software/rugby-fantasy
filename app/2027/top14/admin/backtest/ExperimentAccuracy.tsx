@@ -2,6 +2,7 @@
 import { memo, useState } from 'react';
 import {
   mean,
+  predictRound,
   type Prediction,
   type Margins,
   type Match,
@@ -9,7 +10,7 @@ import {
 import { getVenueModel } from '../../team-builder/venueModifier';
 import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
 import { getPlayedBackModel } from './unitStrength';
-import type { ShirtStart } from './shirtNumbers';
+import { getShirtStarts, type Lineups } from './shirtNumbers';
 import { getSlumpModifiers, SLUMP_GAMES } from '../../team-builder/slump';
 import {
   PLAIN,
@@ -87,17 +88,9 @@ const SLUMP_GROUPS: Group[] = [
   { key: 'slump', label: 'Slumping outliers', role: 'starter', slump: true },
 ];
 
-// The full backtest's methods, predicted there, shown first in the accuracy
-// tables to see what the experiments are compared with
-const PROVEN: { key: string; label: string }[] = [
-  { key: 'current', label: 'Plain' },
-];
-export type ProvenPredictions = Record<
-  number,
-  Record<string, Prediction[] | null>
->;
-
-
+// The full backtest's "Plain", shown first in the accuracy tables to see what
+// the experiments are compared with
+const PROVEN = { key: 'current', label: 'Plain' };
 
 type Accuracy = Record<number, Record<string, Pair[]>>;
 
@@ -115,8 +108,7 @@ export const useAccuracy = ({
   players,
   fixtures,
   clubMargins,
-  shirtStarts,
-  proven,
+  lineups,
   wetClubs,
   refereeClubs,
   recentMinutes,
@@ -126,9 +118,8 @@ export const useAccuracy = ({
   players: any[];
   fixtures: Record<number, Match[]>;
   clubMargins: Record<string, Margins>;
-  shirtStarts: ShirtStart[];
-  // the full backtest's predictions per round, by method
-  proven: ProvenPredictions;
+  // for the shirt numbers worn
+  lineups: Lineups;
   wetClubs: Record<number, string[]>;
   refereeClubs: Record<number, string[]>;
   recentMinutes: Record<number, Record<number, number>>;
@@ -145,6 +136,7 @@ export const useAccuracy = ({
     setMeasured(undefined);
     const everything = [REFERENCE, PLAIN, ...VARIANTS];
     const pairs: Accuracy = {};
+    const shirtStarts = getShirtStarts(players, lineups).starts;
     for (const round of rounds) {
       // lets the page breathe between rounds
       await new Promise((resolve) => setTimeout(resolve));
@@ -171,9 +163,13 @@ export const useAccuracy = ({
           }),
         ]),
       );
-      for (const { key } of PROVEN) {
-        const predictions = proven[round]?.[key];
-        if (predictions) byVariant[key] = predictions;
+      if (margins) {
+        byVariant[PROVEN.key] = predictRound({
+          players,
+          matches,
+          round,
+          margins,
+        });
       }
       const numbers = new Map(
         shirtStarts.filter((s) => s.round === round).map((s) => [s.playerId, s.number]),
@@ -211,7 +207,7 @@ export const AccuracyTables = memo(function AccuracyTables({
   measured: Measured;
 }) {
   const { pairs: accuracy, rounds } = measured;
-  const accuracyColumns = [...PROVEN, ...measured.columns];
+  const accuracyColumns = [PROVEN, ...measured.columns];
   return (
     <div className="flex flex-col gap-2 items-start w-full border-t pt-4 mt-4">
       <h3 className="font-bold">Experiments: prediction accuracy</h3>

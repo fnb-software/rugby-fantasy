@@ -83,6 +83,10 @@ const TEXTS: Record<
   },
 };
 
+// on each side of every table, whose first row has no name
+const FIRST_ROW =
+  'The first row has no name: its figures are "Plain"\'s on the left and "Team builder"\'s on the right.';
+
 type RoundScores = { scores: Record<string, number> };
 // last season beside this one: its accuracy and its solved scores
 export type PastSeason = {
@@ -245,7 +249,7 @@ const ParameterSections = ({
         const heading = <h2 className="font-bold inline">{title}</h2>;
         const content = (
           <div className="flex flex-col gap-2 items-start w-full pt-2">
-            <Explanation why={why} read={read} />
+            <Explanation why={why} read={[...read, FIRST_ROW]} />
             <TableScroll>
               <table className="text-right">
                 <thead>
