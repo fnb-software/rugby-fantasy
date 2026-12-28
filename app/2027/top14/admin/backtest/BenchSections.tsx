@@ -221,7 +221,8 @@ const BenchSections = ({
           <thead>
             <tr>
               <th className="text-left">
-                {group.label}, rounds {tested.map((t) => t.round).join(', ')}
+                {group.label} ({measures.players}), rounds{' '}
+                {tested.map((t) => t.round).join(', ')}
               </th>
               <th className={`${COLUMN_GROUP} text-left`} colSpan={4}>
                 Plain + it
@@ -455,7 +456,9 @@ const BenchSections = ({
                 round, and the points he brought, multiplier included. Under
                 them is where he finished among that round&apos;s bench players
                 who came on: #1 is the best, #10 or better (in green) a good
-                result.
+                result. A real pick who did not come off the bench has no
+                place. Every round is listed: &quot;From round&quot; changes only
+                the figures and the second average line.
                 {key === 'builder' &&
                   ' "You" is your real pick, from a much smaller choice, and "Leader #1" to "#3" those of the top of the general ranking at your last "Save my picks", you left out: not like for like. "League best" is the pick that paid most that round among your friends\' league\'s saved top players, chosen after the fact, so it flatters.'}
               </p>
@@ -533,7 +536,13 @@ const getMeasures = (tested: RoundBench[], group: Group) => {
     sides.set(row.alone, measure(row.alone, row));
     sides.set(row.builder, measure(row.builder, row));
   }
-  return { sides, all, plain: text(BENCH_PLAIN.key, {}) };
+  return {
+    sides,
+    all,
+    plain: text(BENCH_PLAIN.key, {}),
+    // the group's players measured, over the rounds in the header
+    players: pairs(BENCH_REFERENCE.key).flat().length,
+  };
 };
 
 // What every column, the checklist included, can be measured by: the order of

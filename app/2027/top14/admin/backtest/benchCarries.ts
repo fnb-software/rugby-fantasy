@@ -1,6 +1,6 @@
 // An idea for the supersub pick: bench players who carry the ball often have
 // scored a little more than the builder expected (2025/26 and to round 11 of
-// 2026/27). Only the bench tables\' "Carries" columns use it.
+// 2026/27). Only the bench tables' "Carries" columns use it.
 import type { Prediction } from './backtest';
 
 // points for one standard deviation above the round's bench players
