@@ -20,7 +20,7 @@ import {
 } from './picks';
 import type { LeaderTeamList, MyTeam, MyTeams } from '../../myTeam';
 import Explanation from './Explanation';
-import { EXPERIMENTS, predictVariant } from './experiments';
+import { CAPTAIN_VARIANTS, predictVariant } from './experiments';
 import { getVenueModel } from '../../team-builder/venueModifier';
 import { withBenchCarries } from './benchCarries';
 import { withBenchSplit } from './benchSplitColumn';
@@ -43,7 +43,7 @@ const getTeamPick = (team: MyTeam | undefined, role: PickRole) =>
 const CAPTAIN_COLUMNS: Column[] = [
   { key: 'current', label: 'Plain' },
   { key: 'all', label: 'Builder' },
-  ...EXPERIMENTS.map(({ key, label }) => ({
+  ...CAPTAIN_VARIANTS.map(({ key, label }) => ({
     key: `exp:${key}` as const,
     label,
   })),
@@ -88,7 +88,7 @@ const ROLES: RoleSection[] = [
       'Each cell is who that method would have picked from your own squad that round, and the points it brought, doubled.',
       '"You" is your real pick, "Best" the best there was in your squad, so the comparison with you is like for like.',
       '"Plain" is the formula without adjustments. "Builder" is what the team builder does by default: home, thin records, at most one try a match and the average pulled toward the price.',
-      'The columns after "Builder" are those of the experiments\' solver table below, each "Builder" with one change: "No try cap" and "No price pull" leave a setting out, "Wet" counts the rain, "Price pull, weight 8" counts the price for more, the "Fade" ones weigh older games less and the "Form" ones mix in the last three.',
+      'The columns between "Builder" and "You" are the "Team builder" side of the parameter tables below, all of them whatever is ticked except thin records, each "Builder" with one change: "No try cap" and "No price pull" leave a setting out, "Wet" counts the rain, "Price pull, weight 8" counts the price for more, the "Fade" ones weigh older games less and the "Form" ones mix in the last three.',
       'These ideas were tried on the rounds shown: judge them on later ones.',
       'The safest source of captains is a starter from a side expected to win big.',
     ],
@@ -442,7 +442,7 @@ const predictExperiments = ({
   const lineupModel = getPlayedLineupModel(players, fixtures, round);
   const backModel = getPlayedBackModel(players, fixtures, round);
   return Object.fromEntries(
-    EXPERIMENTS.map((variant) => [
+    CAPTAIN_VARIANTS.map((variant) => [
       variant.key,
       predictVariant({
         players,

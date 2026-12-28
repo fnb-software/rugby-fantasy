@@ -24,26 +24,29 @@ import { withRest } from './rest';
 import { getSlumpModifiers } from '../../team-builder/slump';
 import type { LineupModel } from '../../team-builder/lineupStrength';
 
-// New ideas are tried here against the settled strategy: in the experiments'
-// solver and accuracy tables, and in the captain picks. Once an idea has proved
-// itself, move it to the team builder's defaults and drop it from this list.
+// The backtest's parameters and ideas: the three parameter tables, the
+// experiments' solver and accuracy tables, and the captain picks. A new idea
+// goes in IDEAS. Once it has proved itself, make it a team builder parameter
+// (BUILDER_PARAMETERS, and the team builder's defaults) and drop it from IDEAS.
 export type Variant = {
   key: string;
   label: string;
   // bump it when this column's formula changes, so that its saved scores are
   // solved again (savedResults.ts); 1 if not given
   version?: number;
-  // the team builder's cap unless a column sets its own (0 or more) or `uncapped`
+  // The team builder's parameters, each off unless given. They change starter
+  // scores only: every variant scores the bench as the team builder does.
+  // home and margin modifier
+  venue?: boolean;
+  // the most tries a match counted in a starter's average
   maxTries?: number;
-  uncapped?: boolean;
-  fade?: Fade;
-  form?: Form;
+  // starters pulled toward their price, counted as `weight` matches
+  price?: { weight: number };
   // thin records: how many earlier appearances still blend, and the weight
   thin?: { maxCount: number; weight: number };
-  // the team builder's price pull for starters (PRICE_WEIGHT matches) unless a
-  // column sets its own weight or `noPrice`
-  price?: { weight: number };
-  noPrice?: boolean;
+  // The ideas
+  fade?: Fade;
+  form?: Form;
   // the fixture card's rain hint, applied as points (WET_POINTS)
   wet?: boolean;
   // points added in a high-scoring referee's match (referees.ts)
@@ -52,14 +55,14 @@ export type Variant = {
   cards?: boolean;
   // bench games counted in a starter's average, each as this much of a game
   benchGames?: number;
-  // the team builder's other match modifiers: line-up strength instead of home
-  // and margin, or none
+  // line-up strength for starters, instead of home and margin where a match
+  // has line-up prices
   lineup?: boolean;
   // the bookmaker margins moved half way to the line-up price margins, where a
-  // match has both (home and margin modifier as usual)
+  // match has both
   halfToPrice?: boolean;
-  noVenue?: boolean;
-  // backs by what both units are worth (unitStrength.ts), forwards as usual
+  // backs by what both units are worth (unitStrength.ts), instead of home and
+  // margin
   backUnits?: boolean;
   // starters moved by their recent minutes in all competitions (rest.ts)
   rest?: boolean;
@@ -73,48 +76,310 @@ export type Variant = {
   slump?: boolean | { ratio?: number; weight?: number };
 };
 
+export type Settings = Omit<Variant, 'key' | 'label' | 'version'>;
+
+// The team builder's parameters. "Team builder" is built from this list, so a
+// parameter on by default has its own row in the backtest.
+export const BUILDER_PARAMETERS: {
+  key: string;
+  name: string;
+  settings: Settings;
+  // the team builder without it
+  without: { key: string; label: string; version?: number };
+}[] = [
+  {
+    key: 'venue',
+    name: 'Home and margin',
+    settings: { venue: true },
+    without: { key: 'noVenue', label: 'No home or margin' },
+  },
+  {
+    key: 'tries',
+    name: 'Try cap',
+    settings: { maxTries: MAX_TRIES },
+    // 2: the bench keeps its own cap since the parameters are starters' only
+    without: { key: 'uncapped', label: 'No try cap', version: 2 },
+  },
+  {
+    key: 'price',
+    name: 'Price pull',
+    settings: { price: { weight: PRICE_WEIGHT } },
+    without: { key: 'noPrice', label: 'No price pull' },
+  },
+  {
+    key: 'thin',
+    name: 'Blending for thin records',
+    settings: { thin: { maxCount: THIN_MAX_COUNT, weight: THIN_WEIGHT } },
+    without: { key: 'noThin', label: 'No thin-record mix' },
+  },
+];
+
 // The latest three results weigh almost the same, then each older one halves:
 // 1, .98, .95, .48, .24, .12 (the sixth back counts a ninth of the latest)
 const PLATEAU_FADE: Fade = (ago) =>
   ago < 3 ? 1 - 0.025 * ago : 0.95 * 0.5 ** (ago - 2);
 
-export const REFERENCE: Variant = { key: 'reference', label: 'Team builder' };
-export const EXPERIMENTS: Variant[] = [
-  // the team builder counts one try a match: this is how it did without
-  { key: 'uncapped', label: 'No try cap', uncapped: true },
-  { key: 'lineup', label: 'Line-up price', lineup: true },
+export type SectionKey = 'builder' | 'promising' | 'other';
+
+// The ideas tried against the team builder. A setting a parameter also has
+// (`price`) replaces the parameter's.
+const IDEAS: {
+  key: string;
+  label: string;
+  section: Exclude<SectionKey, 'builder'>;
+  version?: number;
+  settings: Settings;
+}[] = [
   {
-    key: 'halfToPrice',
-    label: 'Margins half way to line-up price',
-    halfToPrice: true,
+    key: 'lineup',
+    label: 'Line-up price',
+    section: 'promising',
+    settings: { lineup: true },
   },
-  { key: 'noVenue', label: 'No home or margin', noVenue: true },
-  { key: 'backUnits', label: 'Backs: pack and backline', backUnits: true },
-  { key: 'wet', label: `Wet: ${WET_POINTS}`, wet: true },
-  { key: 'referee', label: `Referee: +${REFEREE_POINTS}`, referee: true },
-  { key: 'cards', label: 'First card forgiven', cards: true },
-  { key: 'rest', label: 'Rest: minutes in 28 days', rest: true },
-  { key: 'marginCap5', label: 'Margins capped at ±5', marginCap: 5 },
   {
     key: 'teamPointsSpread',
     label: 'Win bonus by chance of winning',
-    marginSd: MARGIN_SD,
+    section: 'promising',
+    settings: { marginSd: MARGIN_SD },
   },
-  { key: 'slump', label: 'Slump: half last 2 starts', slump: true },
+  {
+    key: 'rest',
+    label: 'Rest: minutes in 28 days',
+    section: 'promising',
+    settings: { rest: true },
+  },
+  {
+    key: 'slump',
+    label: 'Slump: half last 2 starts',
+    section: 'promising',
+    settings: { slump: true },
+  },
   {
     key: 'slump75',
     label: 'Slump: 3/4 last 2 starts',
-    slump: { weight: 0.75 },
+    section: 'promising',
+    settings: { slump: { weight: 0.75 } },
   },
-  { key: 'benchGames', label: 'Bench games at half', benchGames: 0.5 },
-  // the team builder pulls toward the price: this is how it did without
-  { key: 'noPrice', label: 'No price pull', noPrice: true },
-  { key: 'price8', label: 'Price pull, weight 8', price: { weight: 8 } },
-  { key: 'fade90', label: 'Fade 0.9', fade: 0.9 },
-  { key: 'plateau', label: 'Fade: last 3 flat, then halving', fade: PLATEAU_FADE },
-  { key: 'form50', label: 'Form: half last 3', form: { games: 3, weight: 0.5 } },
-  { key: 'form100', label: 'Form: only last 3', form: { games: 3, weight: 1 } },
+  {
+    key: 'wet',
+    label: `Wet: ${WET_POINTS}`,
+    section: 'promising',
+    settings: { wet: true },
+  },
+  {
+    key: 'halfToPrice',
+    label: 'Margins half way to line-up price',
+    section: 'other',
+    settings: { halfToPrice: true },
+  },
+  {
+    key: 'cards',
+    label: 'First card forgiven',
+    section: 'other',
+    settings: { cards: true },
+  },
+  {
+    key: 'referee',
+    label: `Referee: +${REFEREE_POINTS}`,
+    section: 'other',
+    settings: { referee: true },
+  },
+  {
+    key: 'marginCap5',
+    label: 'Margins capped at ±5',
+    section: 'other',
+    settings: { marginCap: 5 },
+  },
+  {
+    key: 'backUnits',
+    label: 'Backs: pack and backline',
+    section: 'other',
+    settings: { backUnits: true },
+  },
+  {
+    key: 'benchGames',
+    label: 'Bench games at half',
+    section: 'other',
+    settings: { benchGames: 0.5 },
+  },
+  {
+    key: 'price8',
+    label: 'Price pull, weight 8',
+    section: 'other',
+    settings: { price: { weight: 8 } },
+  },
+  {
+    key: 'fade90',
+    label: 'Fade 0.9',
+    section: 'other',
+    settings: { fade: 0.9 },
+  },
+  {
+    key: 'plateau',
+    label: 'Fade: last 3 flat, then halving',
+    section: 'other',
+    settings: { fade: PLATEAU_FADE },
+  },
+  {
+    key: 'form50',
+    label: 'Form: half last 3',
+    section: 'other',
+    settings: { form: { games: 3, weight: 0.5 } },
+  },
+  {
+    key: 'form100',
+    label: 'Form: only last 3',
+    section: 'other',
+    settings: { form: { games: 3, weight: 1 } },
+  },
 ];
+
+const combine = (parameters: typeof BUILDER_PARAMETERS): Settings =>
+  Object.assign({}, ...parameters.map(({ settings }) => settings));
+
+const BUILDER_SETTINGS = combine(BUILDER_PARAMETERS);
+
+export const REFERENCE: Variant = {
+  key: 'reference',
+  label: 'Team builder',
+  ...BUILDER_SETTINGS,
+};
+
+// none of the team builder's parameters; the bench is still the team builder's
+export const PLAIN: Variant = { key: 'plain', label: "Plain, builder's bench" };
+
+// one parameter or idea seen from one side: the column measured and solved, and
+// the two whose difference is what the parameter or idea adds
+export type Side = { variant: Variant; having: string; lacking: string };
+
+export type Row = {
+  name: string;
+  // Plain with it alone
+  alone: Side;
+  // the team builder without it (its parameters) or with it (the ideas)
+  builder: Side;
+};
+
+const aloneSide = (
+  key: string,
+  name: string,
+  settings: Settings,
+  version?: number,
+): Side => {
+  const variant = {
+    key: `plain:${key}`,
+    label: `Plain + ${name.toLowerCase()}`,
+    version,
+    ...settings,
+  };
+  return { variant, having: variant.key, lacking: PLAIN.key };
+};
+
+const getParameterRows = (): Row[] =>
+  BUILDER_PARAMETERS.map((parameter) => ({
+    name: parameter.name,
+    alone: aloneSide(parameter.key, parameter.name, parameter.settings),
+    builder: {
+      variant: {
+        ...combine(BUILDER_PARAMETERS.filter((p) => p !== parameter)),
+        ...parameter.without,
+      },
+      having: REFERENCE.key,
+      lacking: parameter.without.key,
+    },
+  }));
+
+const getIdeaRows = (section: SectionKey): Row[] =>
+  IDEAS.filter((idea) => idea.section === section).map(
+    ({ key, label, version, settings }) => ({
+      name: label,
+      alone: aloneSide(key, label, settings, version),
+      builder: {
+        variant: { key, label, version, ...BUILDER_SETTINGS, ...settings },
+        having: key,
+        lacking: REFERENCE.key,
+      },
+    }),
+  );
+
+export const SECTIONS: { key: SectionKey; title: string; rows: Row[] }[] = [
+  {
+    key: 'builder',
+    title: 'Team builder parameters',
+    rows: getParameterRows(),
+  },
+  {
+    key: 'promising',
+    title: 'Promising parameters',
+    rows: getIdeaRows('promising'),
+  },
+  { key: 'other', title: 'Other parameters', rows: getIdeaRows('other') },
+];
+
+const ROWS = SECTIONS.flatMap((section) => section.rows);
+
+// every column but the two references
+export const VARIANTS: Variant[] = ROWS.flatMap(({ alone, builder }) => [
+  alone.variant,
+  builder.variant,
+]);
+
+// The captain picks tables' columns, in their order; one not listed comes last
+const CAPTAIN_ORDER = [
+  'uncapped', 'lineup', 'halfToPrice', 'noVenue', 'backUnits', 'wet',
+  'referee', 'cards', 'rest', 'marginCap5', 'teamPointsSpread', 'slump',
+  'slump75', 'benchGames', 'noPrice', 'price8', 'fade90', 'plateau', 'form50',
+  'form100',
+];
+const captainPlace = ({ key }: Variant) => {
+  const place = CAPTAIN_ORDER.indexOf(key);
+  return place < 0 ? CAPTAIN_ORDER.length : place;
+};
+
+// The captain picks tables: each the team builder with one change. Thin records
+// are left out, too few appearances to make a captain.
+export const CAPTAIN_VARIANTS: Variant[] = ROWS.map(
+  ({ builder }) => builder.variant,
+)
+  .filter(({ key }) => key !== 'noThin')
+  .sort((a, b) => captainPlace(a) - captainPlace(b));
+
+// The columns a run solves and compares: the team builder, Plain when a column
+// of it alone is chosen, and the chosen ones
+export const getVariants = (chosen: string[]): Variant[] => {
+  const picked = VARIANTS.filter(({ key }) => chosen.includes(key));
+  const needsPlain = ROWS.some(({ alone }) => picked.includes(alone.variant));
+  return [REFERENCE, ...(needsPlain ? [PLAIN] : []), ...picked];
+};
+
+// Ticked to start: everything against the team builder, and both sides of its
+// parameters
+export const DEFAULT_CHOICE: string[] = SECTIONS.flatMap(({ key, rows }) =>
+  rows.flatMap(({ alone, builder }) =>
+    key === 'builder'
+      ? [alone.variant.key, builder.variant.key]
+      : [builder.variant.key],
+  ),
+);
+
+// What a parameter or idea adds to solved teams: points a round with it minus
+// without it, and the rounds it did better, over those that have both
+export const getScoreGain = (
+  results: { scores: Record<string, number> }[],
+  { having, lacking }: Side,
+): { points: number; better: number; rounds: number } | null => {
+  const gaps = results.flatMap(({ scores }) =>
+    scores[having] === undefined || scores[lacking] === undefined
+      ? []
+      : [scores[having] - scores[lacking]],
+  );
+  if (!gaps.length) return null;
+  return {
+    points: gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length,
+    better: gaps.filter((gap) => gap > 0).length,
+    rounds: gaps.length,
+  };
+};
 
 // Margins held within [-cap, cap]: the size of a big favourite's margin is the
 // least reliable part of it, and the squads built on it fell together on an upset
@@ -139,8 +404,9 @@ export const getHalfWayMargins = (
     }),
   );
 
-// Same settings as the team builder (bookmaker margins, home adjustment, max 1 try, thin
-// records, bench starts) plus the variant's change
+// The variant's starter parameters and ideas, on bookmaker margins, with the
+// bench as the team builder scores it (its try cap, starts, price pull and
+// thin-record mix)
 export const predictVariant = ({
   players,
   matches,
@@ -148,20 +414,18 @@ export const predictVariant = ({
   margins,
   venueModel,
   variant: {
-    maxTries: variantTries,
-    uncapped,
+    venue,
+    maxTries,
     fade,
     form,
     thin,
     price,
-    noPrice,
     wet,
     referee,
     cards,
     benchGames,
     lineup,
     halfToPrice,
-    noVenue,
     backUnits,
     rest,
     marginCap,
@@ -189,9 +453,7 @@ export const predictVariant = ({
   // by player id, for the "Rest" column
   recentMinutes?: Record<number, number>;
 }): Prediction[] => {
-  const maxTries = uncapped ? undefined : variantTries ?? MAX_TRIES;
-  // bench scores keep their own cap, unless the column has none
-  const benchMaxTries = uncapped ? undefined : MAX_BENCH_TRIES;
+  const benchMaxTries = MAX_BENCH_TRIES;
   const typical = getRoleTypicalScores(players, round, {
     maxTries,
     benchMaxTries,
@@ -231,23 +493,24 @@ export const predictVariant = ({
       }),
       weight: PRICE_WEIGHT,
     },
-    price: noPrice
-      ? undefined
-      : {
+    price: price
+      ? {
           models: getPriceModels(players, round, { maxTries }),
-          weight: price?.weight ?? PRICE_WEIGHT,
-        },
+          weight: price.weight,
+        }
+      : undefined,
     blend: {
       typical: typical.thin,
       weight: thin?.weight ?? THIN_WEIGHT,
       maxCount: thin?.maxCount ?? THIN_MAX_COUNT,
       minutes: baselines,
+      starters: !!thin,
     },
     lineup: lineup ? lineupModel : backUnits ? backModel : undefined,
-    starterAdjustment: noVenue
-      ? undefined
-      : (p, _minutes, fixture) =>
-          getVenueModifier({ model: venueModel, playerId: p.id, ...fixture }),
+    starterAdjustment: venue
+      ? (p, _minutes, fixture) =>
+          getVenueModifier({ model: venueModel, playerId: p.id, ...fixture })
+      : undefined,
   });
   const rested = rest ? withRest(predictions, recentMinutes) : predictions;
   // a column's flat points for everyone at the clubs concerned

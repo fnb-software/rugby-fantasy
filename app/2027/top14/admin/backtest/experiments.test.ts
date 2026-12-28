@@ -1,6 +1,253 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { clipMargins, getHalfWayMargins } from './experiments.js';
+import {
+  BUILDER_PARAMETERS,
+  CAPTAIN_VARIANTS,
+  clipMargins,
+  DEFAULT_CHOICE,
+  getHalfWayMargins,
+  getScoreGain,
+  getVariants,
+  PLAIN,
+  predictVariant,
+  REFERENCE,
+  SECTIONS,
+  VARIANTS,
+  type Variant,
+} from './experiments.js';
+import { predictRound } from './backtest.js';
+import { getBuilderPrediction } from '../../team-builder/builderPrediction.js';
+import { getVenueModel } from '../../team-builder/venueModifier.js';
+
+// a variant without what only names it
+const settingsOf = (variant: Variant) =>
+  Object.fromEntries(
+    Object.entries(variant).filter(
+      ([field]) => !['key', 'label', 'version'].includes(field),
+    ),
+  );
+
+const [builderSection, ...ideaSections] = SECTIONS;
+
+// two clubs over five rounds: some start often, one has a single start (a thin
+// record), and everyone on the bench changes places now and then
+const makePlayers = () =>
+  ['Pau', 'Lyon'].flatMap((club, c) =>
+    Array.from({ length: 30 }, (_, i) => ({
+      id: c * 100 + i + 1,
+      id_club: c,
+      club,
+      nom: `P${c}-${i}`,
+      position: ['lib_arriere', 'lib_34aile', 'lib_demi_melee'][i % 3],
+      id_position: 5 + (i % 3),
+      valeur: 5 + (i % 10),
+      stats: {
+        detail: [1, 2, 3, 4, 5]
+          .filter((numero) => (i === 0 ? numero >= 4 : true))
+          .map((numero) => {
+            const titulaire = (i + numero) % 4 !== 0;
+            return {
+              numero,
+              titulaire,
+              remplacant: !titulaire,
+              minutes: titulaire ? 70 - (i % 5) : 20 + (i % 3),
+              points: String((i * numero) % 37),
+              valeuravant: 5 + (i % 10),
+              stats: [
+                { libelle: 'lib_essai', total: (i + numero) % 3 },
+                { libelle: 'lib_placages', total: (i * 3 + numero) % 11 },
+              ],
+            };
+          }),
+      },
+    })),
+  );
+
+const makeMatch = (numero: number) => ({
+  clubdom: numero % 2 ? 'Pau' : 'Lyon',
+  clubext: numero % 2 ? 'Lyon' : 'Pau',
+  but_dom: 20 + numero,
+  but_ext: 10,
+  statut: 'lib_match_gagnant',
+});
+
+const makeRound = () => {
+  const players = makePlayers();
+  const fixtures = Object.fromEntries(
+    [1, 2, 3, 4, 5].map((numero) => [numero, [makeMatch(numero)]]),
+  );
+  return {
+    players,
+    fixtures,
+    matches: fixtures[5]!,
+    round: 5,
+    margins: { Pau: 8, Lyon: -8 },
+    venueModel: getVenueModel(players, fixtures, 5),
+  };
+};
+
+describe('team builder parameters', () => {
+  it('make up the "Team builder" column', () => {
+    assert.deepEqual(
+      settingsOf(REFERENCE),
+      Object.assign({}, ...BUILDER_PARAMETERS.map((p) => p.settings)),
+    );
+  });
+
+  it('each have a row in the first section', () => {
+    assert.deepEqual(
+      builderSection!.rows.map((row) => row.name),
+      BUILDER_PARAMETERS.map((p) => p.name),
+    );
+  });
+
+  it('are left out one at a time by the "without" columns', () => {
+    builderSection!.rows.forEach(({ builder }, i) => {
+      assert.deepEqual(
+        { ...settingsOf(builder.variant), ...BUILDER_PARAMETERS[i]!.settings },
+        settingsOf(REFERENCE),
+      );
+      assert.equal(
+        Object.keys(settingsOf(builder.variant)).length,
+        BUILDER_PARAMETERS.length - 1,
+      );
+    });
+  });
+
+  it('are on one at a time in the "Plain + it" columns', () => {
+    builderSection!.rows.forEach(({ alone }, i) => {
+      assert.deepEqual(
+        settingsOf(alone.variant),
+        BUILDER_PARAMETERS[i]!.settings,
+      );
+    });
+  });
+
+  it('are compared as with minus without', () => {
+    for (const { alone, builder } of builderSection!.rows) {
+      assert.deepEqual(
+        [alone.having, alone.lacking, builder.having, builder.lacking],
+        [alone.variant.key, PLAIN.key, REFERENCE.key, builder.variant.key],
+      );
+    }
+  });
+});
+
+describe('ideas', () => {
+  const rows = ideaSections.flatMap((section) => section.rows);
+
+  it('keep every team builder parameter they do not replace', () => {
+    for (const { alone, builder } of rows) {
+      assert.deepEqual(settingsOf(builder.variant), {
+        ...settingsOf(REFERENCE),
+        ...settingsOf(alone.variant),
+      });
+    }
+  });
+
+  it('are compared as with minus without', () => {
+    for (const { alone, builder } of rows) {
+      assert.deepEqual(
+        [alone.having, alone.lacking, builder.having, builder.lacking],
+        [alone.variant.key, PLAIN.key, builder.variant.key, REFERENCE.key],
+      );
+    }
+  });
+});
+
+describe('columns', () => {
+  it('have a key each, the references included', () => {
+    const keys = [REFERENCE, PLAIN, ...VARIANTS].map((v) => v.key);
+    assert.equal(new Set(keys).size, keys.length);
+  });
+
+  it('are all in the captain tables but the thin-record one', () => {
+    const builderSide = SECTIONS.flatMap(({ rows }) =>
+      rows.map((row) => row.builder.variant.key),
+    ).filter((key) => key !== 'noThin');
+    assert.deepEqual(
+      CAPTAIN_VARIANTS.map((v) => v.key).sort(),
+      builderSide.sort(),
+    );
+  });
+
+  it('solve Plain only when it is compared with', () => {
+    assert.deepEqual(
+      getVariants(['noPrice']).map((v) => v.key),
+      ['reference', 'noPrice'],
+    );
+    assert.deepEqual(
+      getVariants(['plain:price']).map((v) => v.key),
+      ['reference', 'plain', 'plain:price'],
+    );
+  });
+
+  it('start with both sides of the team builder parameters ticked', () => {
+    for (const { alone, builder } of builderSection!.rows) {
+      assert.ok(DEFAULT_CHOICE.includes(alone.variant.key));
+      assert.ok(DEFAULT_CHOICE.includes(builder.variant.key));
+    }
+  });
+});
+
+describe('predictVariant', () => {
+  it('predicts "Team builder" as the team builder does', () => {
+    const data = makeRound();
+    assert.deepEqual(
+      predictVariant({ ...data, variant: REFERENCE }),
+      getBuilderPrediction({
+        players: data.players,
+        fixtures: data.fixtures,
+        round: data.round,
+        bookMargins: { [data.matches[0]!.clubdom]: 8 },
+      }),
+    );
+  });
+
+  it('gives Plain the starter scores of the basic formula', () => {
+    const data = makeRound();
+    assert.deepEqual(
+      predictVariant({ ...data, variant: PLAIN }).map(
+        (p) => p.expectedStarterPoints,
+      ),
+      predictRound(data).map((p) => p.expectedStarterPoints),
+    );
+  });
+
+  it('scores the bench the same with and without each parameter', () => {
+    const data = makeRound();
+    const bench = (variant: Variant) =>
+      predictVariant({ ...data, variant }).map((p) => p.expectedSubPoints);
+    const columns = builderSection!.rows.flatMap(({ alone, builder }) => [
+      alone.variant,
+      builder.variant,
+    ]);
+    for (const variant of [PLAIN, ...columns]) {
+      assert.deepEqual(bench(variant), bench(REFERENCE), variant.label);
+    }
+  });
+});
+
+describe('getScoreGain', () => {
+  const side = { variant: REFERENCE, having: 'with', lacking: 'without' };
+
+  it('averages with minus without and counts the rounds it did better', () => {
+    const results: { scores: Record<string, number> }[] = [
+      { scores: { with: 110, without: 100 } },
+      { scores: { with: 90, without: 94 } },
+      { scores: { with: 80 } },
+    ];
+    assert.deepEqual(getScoreGain(results, side), {
+      points: 3,
+      better: 1,
+      rounds: 2,
+    });
+  });
+
+  it('gives nothing without a round that has both', () => {
+    assert.equal(getScoreGain([{ scores: { with: 1 } }], side), null);
+  });
+});
 
 describe('getHalfWayMargins', () => {
   it('moves each side half way to the price margin', () => {

@@ -14,23 +14,17 @@ import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
 import { getPlayedBackModel } from './unitStrength';
 import type { ShirtStart } from './shirtNumbers';
 import {
-  EXPERIMENTS,
+  DEFAULT_CHOICE,
+  getVariants,
   predictVariant,
   REFERENCE,
   type Variant,
 } from './experiments';
-import {
-  getAccuracy,
-  getCorrelationGap,
-  getPairs,
-  type Group,
-  type Pair,
-} from './accuracy';
 import Explanation from './Explanation';
-import { AccuracyCells, GapCell } from './AccuracyCells';
 import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 import { format, percent, solveAndScore } from './teamScore';
-import ExperimentChoice, { ALL_KEYS, getVariants } from './ExperimentChoice';
+import ExperimentChoice from './ExperimentChoice';
+import ParameterSections from './ParameterSections';
 import {
   AccuracyTables,
   useAccuracy,
@@ -83,7 +77,9 @@ const ExperimentRunner = ({
   results: ResultsCache;
 }) => {
   const [fromRound, setFromRound] = useState(4);
-  const [chosen, setChosen] = useState<string[]>(ALL_KEYS);
+  // the columns ticked under "Solve"
+  const [chosen, setChosen] = useState<string[]>(DEFAULT_CHOICE);
+  const [group, setGroup] = useState('starters');
   const [results, setResults] = useState<Result[]>([]);
   const [running, setRunning] = useState(false);
   // the solve under way: a row only appears once its whole round is done
@@ -180,51 +176,69 @@ const ExperimentRunner = ({
 
   return (
     <section className="flex flex-col gap-2 items-start">
-      <h2 className="font-bold">Experiments: solver team score</h2>
+      <h2 className="font-bold">Experiments: parameters and ideas</h2>
       <Explanation
-        why="Tries new ideas against the settled strategy without running the whole backtest. Only the ideas listed here are replayed, each with the team builder's defaults (bookmaker margins, home adjustment, price pull for starters, thin records, max 1 try a match (half for bench scores), bench starts scaled by position, the bench price pull) underneath."
+        why="Shows what each of the team builder's parameters is still worth, and whether another idea would add to them, without running the whole backtest. Three tables, one row per parameter: the team builder's own, the promising ones, and the others."
         read={[
-          '"Team builder" is the reference, the same column as in the full backtest above. Each other column changes one thing about the individual points projected.',
-          'The team builder counts no more than one try per match when averaging a player\'s points, as does every column here except "No try cap", which shows what that setting adds. Team points and the game\'s real scores are untouched.',
-          '"No price pull" leaves starters\' averages as they are (thin records still mixed), to show what the pull adds. "Weight 8" counts the price as 8 matches instead of 5.',
-          '"Wet" takes the fixture card\'s rain hint off the expected points of everyone in a wet match. It needs the round\'s weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.',
-          '"Referee" adds a few points to everyone in a match refereed by Benoit Rousselet, whose matches produced more points than projected (more carries and tackles, fewer penalties). It needs the referees saved from the admin page, and only rounds he refereed can differ. He was picked on matches up to round 11, so judge it from round 12.',
-          '"Backs: pack and backline" changes backs only: instead of home and margin, each earlier start is corrected for what their back line and their pack were worth against the other side\'s (average price) and home or away, and the coming match\'s is added back; who played stands in for the teamsheets. It was chosen on matches up to round 11, so judge it from round 12.',
-          '"First card forgiven" is the team builder\'s "Forgive the first card" setting: with a red or orange card earlier in the season, the first such match is left out of the player\'s average; otherwise the first yellow card\'s 10 points are given back. It was chosen on matches up to round 11, so judge it from round 12.',
-          '"Slump" changes only starters who are in the best tenth of their position by average (4 starts or more) and whose last 2 starts average 60% of it or less: their average becomes half the season and half those 2, before the price pull. It was chosen on matches up to round 12, so judge it from round 13, mostly on the "slumping outliers" accuracy table below. "3/4" is the same players with three quarters on those 2 starts.',
-          '"Bench games at half" adds a starter\'s bench games to their average, scaled up by the position\'s typical start score over its typical bench score, each counted as half a game. Bench scores are as the team builder\'s, so only starter rows can differ. It was chosen on matches up to round 11, so judge it from round 12.',
-          `"Line-up price" and "No home or margin" are the other two choices of the team builder's match modifier; "Team builder" has home and margin. "Line-up price" corrects each earlier start for what the two line-ups of that match were worth, and adds back the coming match's, for starters only; who played stands in for the teamsheets. It was chosen on matches up to round 11, so judge it from round 12.`,
-          '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
-          '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
-          '"Rest" takes a point from a starter for each 80 minutes above 120 played in the 28 days before the match, in all competitions, and gives it for fewer (Europe and internationals once "Import matches" has run on the admin page). It was drawn from matches up to round 11, so judge it from round 12.',
-          'Neither the supersub nor the captain\'s bonus is counted anywhere in this table, the leaders\' and the league\'s scores included (the captain scores once): both are mostly luck and hid the rest. Captain picks have their own table.',
-          '"Best possible" is the team the solver picks knowing the results, then scored the same way.',
-          '"Gain" is the average points per round against the reference, and "Rounds won" how many rounds beat it. A gain that comes from one round, or flips sign, is luck.',
+          '"Team builder" is the same column as in the full backtest above: bookmaker margins, the parameters of the first table, and its bench settings (half a try a match at most, bench starts scaled by position, the bench price pull, the thin-record mix).',
+          '"Plain" here is the projection with none of the first table\'s parameters: average individual points, plus the team points of the predicted margin. The bench is still scored as the team builder does, so it differs from the full backtest\'s "Plain" in bench scores only. The first table\'s parameters change starters\' scores only, and no column changes the bench settings; some ideas (fades, form, first card, wet, referee, margins, win bonus) do move bench scores.',
+          '"Plain + it" is the parameter on its own, against "Plain". "Team builder without it" (first table) or "Team builder + it" (the others) is what it does among the rest, against "Team builder". A replacement (line-up price, another weight) takes the place of what it replaces.',
+          'On both sides, "It adds" is with it minus without it: above zero, it helps. "Error · correlation" is the column\'s own: the average gap in points between prediction and result (lower is better), and how well it orders players (higher is better). "It adds: correlation" comes with a 95% range from resampling whole rounds: green or red when the whole range is on one side of zero, anything else could be luck.',
+          '"Measure accuracy" solves nothing and measures every column. "Run experiments" solves only the columns ticked under "Solve", with "Team builder", and "Plain" when a "Plain + it" is ticked. "It adds: points a round" is the solved teams\' real score with it minus without it, and "Rounds better with it" how many rounds it beat, over the rounds of the last run.',
+          'Choose on past rounds, judge on later ones: set "From round" after the rounds an idea was drawn from, then press the buttons again. The tables show what you last measured and ran. A gain that comes from one round, or flips sign, is luck.',
+          'Neither the supersub nor the captain\'s bonus is counted in any team score, the leaders\' and the league\'s included (the captain scores once): both are mostly luck and hid the rest. Supersub, bench and captain picks have their own tables.',
           'Nothing here changes the team builder or the round solver. An idea that proves itself still has to be switched on there.',
         ]}
       />
       <ExperimentChoice
         fromRound={fromRound}
         setFromRound={setFromRound}
+        group={group}
+        setGroup={setGroup}
         chosen={chosen}
         setChosen={setChosen}
         disabled={running || accuracyState.measuring}
       />
       <p className="max-w-2xl text-gray-600">
         A round needs {variants.length + 1} scores, and only those not saved
-        yet are solved; the accuracy check below solves nothing.
+        yet are solved; measuring accuracy solves nothing.
       </p>
       {progress && <p className="text-gray-600">{progress}</p>}
-      <button
-        onClick={run}
-        disabled={running || rounds.length === 0}
-        className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
-      >
-        {running
-          ? `Solving round ${results.length + 1}/${rounds.length}…`
-          : 'Run experiments'}
-      </button>
+      <div className="flex gap-2">
+        <button
+          onClick={accuracyState.measure}
+          disabled={accuracyState.measuring || rounds.length === 0}
+          className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
+        >
+          {accuracyState.measuring ? 'Measuring…' : 'Measure accuracy'}
+        </button>
+        <button
+          onClick={run}
+          disabled={running || rounds.length === 0}
+          className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
+        >
+          {running
+            ? `Solving round ${results.length + 1}/${rounds.length}…`
+            : 'Run experiments'}
+        </button>
+      </div>
+      <ParameterSections
+        measured={accuracyState.measured}
+        group={group}
+        results={results}
+        chosen={chosen}
+        setChosen={setChosen}
+        disabled={running || accuracyState.measuring}
+      />
       {results.length > 0 && (
+        <>
+          <h3 className="font-bold mt-4">Solved teams, round by round</h3>
+          <p className="max-w-2xl text-gray-600">
+            The real score of each column&apos;s solved team. &quot;Best
+            possible&quot; is the team the solver picks knowing the results,
+            scored the same way. &quot;Gain&quot; and &quot;Rounds won&quot; are
+            against &quot;Team builder&quot;.
+          </p>
         <TableScroll>
           <table className="text-right">
             <thead>
@@ -320,17 +334,12 @@ const ExperimentRunner = ({
             </tbody>
           </table>
         </TableScroll>
+        </>
       )}
 
-      <AccuracyTables
-        accuracy={accuracyState.accuracy}
-        measured={accuracyState.measured}
-        rounds={rounds}
-        measure={accuracyState.measure}
-        measuring={accuracyState.measuring}
-        variants={variants}
-        fromRound={fromRound}
-      />
+      {accuracyState.measured && (
+        <AccuracyTables measured={accuracyState.measured} />
+      )}
     </section>
   );
 };
