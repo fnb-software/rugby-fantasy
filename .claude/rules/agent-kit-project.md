@@ -14,6 +14,7 @@ In a fresh clone or worktree, `npm install` first (it also copies the MiniZinc w
 | --- | --- | --- |
 | `npx tsc --noEmit` | TypeScript or JavaScript outside `extension/`, or dependencies | Errors already exist on the base: compare with the base, add none. Delete `tsconfig.tsbuildinfo` afterwards. |
 | `npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts"` | `app/`, `2027/`, or dependencies | Three tests of `getDzn.test.ts` already fail on the base: no other may. |
+| `npx tsx --test "scripts/fullCheck/*.test.ts"` | `scripts/fullCheck/` | All pass. |
 | `npm run lint` | TypeScript or JavaScript, `eslint.config.mjs`, or dependencies | Errors and warnings already exist on the base, so it exits non-zero: compare with the base by file and rule, add none. |
 | `npm run build` | app code, models, configuration, dependencies | Passes without secrets. It ignores type errors, so it says nothing about types. It can rewrite `next-env.d.ts`: `git restore next-env.d.ts`. |
 | `cd extension && npm ci && npm run build:chrome && npm run build:firefox` | `extension/`, or `app/` files it imports | Both build. A build does not type-check. |
@@ -23,7 +24,11 @@ In a fresh clone or worktree, `npm install` first (it also copies the MiniZinc w
 
 ## Full check
 
-Run by the lead, never listed by a reviewer as not verified. For a change to anything but Markdown: `npm install`, then `npm run lint`, `npx tsc --noEmit`, the tests and `npm run build` as above, and both extension builds and the extension's `npx tsc --noEmit` when `extension/` or an `app/` file it imports changed. It passes when nothing fails that does not also fail on the base.
+A change to anything but Markdown needs the full check. A pull request that only changes Markdown needs none, and no CI pass, though the workflow runs on it too. A reviewer never lists it as not verified.
+
+A CI run stands in for the lead's: workflow `full-check.yml` (`.github/workflows/`), jobs `app` and `extension`, both of which have to pass. It compares lint, types and tests with the pull request's merge base (`scripts/fullCheck/`), so its pass also does not count for a pull request that changes that folder.
+
+Where there is no result to wait for, or a pass does not count, the lead runs it: `npm install`, then `npm run lint`, `npx tsc --noEmit`, the tests and `npm run build` as above, the comparison tests when `scripts/fullCheck/` changed, and both extension builds and the extension's `npx tsc --noEmit` when `extension/` or an `app/` file it imports changed. It passes when nothing fails that does not also fail on the base.
 
 ## Implementing
 
@@ -64,4 +69,4 @@ No documentation besides Markdown.
 - No pull request reports.
 - Merging to `main` deploys to Vercel production: a merged change is live at once.
 - Queue changes that both bump the extension version, or both regenerate a data file (`data/rounds.js`, `data/lineups.js`).
-- The GitHub App is `fnb-gh-agents`.
+- The GitHub App is `fnb-gh-agents`. It lacks the `workflows` permission: a branch that changes `.github/workflows/` is pushed by the user.

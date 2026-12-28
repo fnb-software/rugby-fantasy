@@ -1,0 +1,58 @@
+# The full check of .claude/rules/agent-kit-project.md, which names these jobs.
+# Lint, types and tests already fail in places, so they are compared with the
+# pull request's merge base; the builds must pass. The jobs run scripts/fullCheck/ci.sh.
+name: Full check
+
+# pull_request, never pull_request_target: it runs the pull request's code, with
+# no secret. Its runs are listed under the head commit.
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-check-${{ github.event.pull_request.number }}
+  # A newer head replaces the run; a cancelled run of the same head would count as failed
+  cancel-in-progress: ${{ github.event.action == 'synchronize' }}
+
+jobs:
+  app:
+    name: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The head itself, not the merge with the base: it is what is compared and recorded
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: head/.nvmrc
+      - name: Check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash head/scripts/fullCheck/ci.sh app "$BASE_SHA"
+
+  extension:
+    name: extension
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      # The head itself, not the merge with the base: it is what is compared and recorded
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: head/.nvmrc
+      - name: Check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash head/scripts/fullCheck/ci.sh extension "$BASE_SHA"
