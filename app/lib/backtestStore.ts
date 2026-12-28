@@ -1,5 +1,5 @@
-// The solved backtest scores, one blob per user as the player snapshot they are
-// solved from (admin/backtest/savedResults.ts).
+// The solved backtest scores, one blob per user and season as the player
+// snapshot they are solved from (admin/backtest/savedResults.ts).
 import 'server-only';
 import { get } from './blob';
 import {
@@ -11,14 +11,20 @@ import { putIfChanged } from './putIfChanged';
 
 const PREFIX = process.env.BLOB_PREFIX ?? '';
 
-const backtestBlobKey = (userId: string): string =>
-  `backtest/2027/${PREFIX}${userId}.json`; // TODO dynamic year
+// `year` is the one the season ends in
+const backtestBlobKey = (userId: string, year: number): string =>
+  `backtest/${year}/${PREFIX}${userId}.json`;
+
+const SEASON = 2027; // TODO dynamic year
 
 // Null when nothing is saved; throws when the store cannot be read
 export const getSavedBacktest = async (
   userId: string,
+  year = SEASON,
 ): Promise<SavedResults | null> => {
-  const result = await get(backtestBlobKey(userId), { access: 'public' });
+  const result = await get(backtestBlobKey(userId, year), {
+    access: 'public',
+  });
   if (!result) return null;
   if (result.statusCode !== 200) {
     throw new Error(`Backtest results: status ${result.statusCode}`);
@@ -34,9 +40,13 @@ export const getSavedBacktest = async (
 export const saveBacktest = async (
   userId: string,
   results: SavedResults,
+  year = SEASON,
 ): Promise<boolean> => {
-  const merged = mergeSavedResults(await getSavedBacktest(userId), results);
+  const merged = mergeSavedResults(
+    await getSavedBacktest(userId, year),
+    results,
+  );
   if (!merged) return false;
-  await putIfChanged(backtestBlobKey(userId), merged);
+  await putIfChanged(backtestBlobKey(userId, year), merged);
   return true;
 };

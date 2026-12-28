@@ -1,5 +1,10 @@
 'use client';
-import { useMemo, type Dispatch, type SetStateAction } from 'react';
+import {
+  Fragment,
+  useMemo,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import {
   getScoreGain,
   PLAIN,
@@ -14,6 +19,11 @@ import { SECTION_GROUPS, type Measured } from './ExperimentAccuracy';
 import { GapCell } from './AccuracyCells';
 import Explanation from './Explanation';
 import TableScroll, { COLUMN_GROUP } from './TableScroll';
+import {
+  getUnavailable,
+  LAST_SEASON,
+  type RoundScores as SeasonScores,
+} from './lastSeason';
 import { WET_POINTS } from '../../matchHints';
 import { REFEREE_POINTS } from '../../referees';
 
@@ -61,6 +71,11 @@ const TEXTS: Record<
 };
 
 type RoundScores = { scores: Record<string, number> };
+// last season beside this one: its accuracy and its solved scores
+export type PastSeason = {
+  measured: Pick<Measured, 'pairs' | 'rounds'>;
+  results: SeasonScores[];
+};
 type Measure = { text: string; gaps: Map<Side, Gap | null> };
 
 // The three parameter tables: one row per parameter or idea, seen from Plain and
@@ -72,6 +87,7 @@ const ParameterSections = ({
   chosen,
   setChosen,
   disabled,
+  past,
 }: {
   measured?: Measured;
   group: string;
@@ -80,12 +96,21 @@ const ParameterSections = ({
   chosen: string[];
   setChosen: Dispatch<SetStateAction<string[]>>;
   disabled: boolean;
+  past?: PastSeason;
 }) => {
   // resampling takes a moment: not on every solve
   const accuracy = useMemo(
     () => (measured ? getSideAccuracy(measured, group) : undefined),
     [measured, group],
   );
+  const pastMeasured = past?.measured;
+  const pastAccuracy = useMemo(
+    () =>
+      pastMeasured ? getSideAccuracy(pastMeasured, group) : undefined,
+    [pastMeasured, group],
+  );
+  // columns under one side's heading: this season's, then last season's
+  const span = past ? 9 : 5;
   const groupLabel = SECTION_GROUPS.find(({ key }) => key === group)!.label;
   const caption = measured
     ? `Accuracy on ${groupLabel.toLowerCase()}, rounds ${measured.rounds.join(', ')}`
@@ -98,8 +123,42 @@ const ParameterSections = ({
         : [...keys, key],
     );
 
+  // the four figures of a season, after the "Solve" box
+  const figures = (
+    side: Side,
+    measures: Map<string, Measure> | undefined,
+    scores: RoundScores[],
+    first?: string,
+  ) => {
+    const gain = getScoreGain(scores, side);
+    const { key } = side.variant;
+    return (
+      <>
+        <td className={first}>{measures?.get(key)?.text ?? '-'}</td>
+        <GapCell gap={measures?.get(key)?.gaps.get(side) ?? null} />
+        <td>
+          {gain
+            ? `${gain.points > 0 ? '+' : ''}${gain.points.toFixed(1)}`
+            : '-'}
+        </td>
+        <td>{gain ? `${gain.better}/${gain.rounds}` : '-'}</td>
+      </>
+    );
+  };
+
+  const pastCells = (side: Side) => {
+    if (!past) return null;
+    const reason = getUnavailable(side.variant);
+    return reason ? (
+      <td className={`${COLUMN_GROUP} !text-center text-gray-500`} colSpan={4}>
+        Not available: {reason}
+      </td>
+    ) : (
+      figures(side, pastAccuracy, past.results, COLUMN_GROUP)
+    );
+  };
+
   const sideCells = (side: Side) => {
-    const gain = getScoreGain(results, side);
     const { key, label } = side.variant;
     return (
       <>
@@ -112,14 +171,8 @@ const ParameterSections = ({
             onChange={() => toggle(key)}
           />
         </td>
-        <td>{accuracy?.get(key)?.text ?? '-'}</td>
-        <GapCell gap={accuracy?.get(key)?.gaps.get(side) ?? null} />
-        <td>
-          {gain
-            ? `${gain.points > 0 ? '+' : ''}${gain.points.toFixed(1)}`
-            : '-'}
-        </td>
-        <td>{gain ? `${gain.better}/${gain.rounds}` : '-'}</td>
+        {figures(side, accuracy, results)}
+        {pastCells(side)}
       </>
     );
   };
@@ -131,6 +184,16 @@ const ParameterSections = ({
       <td></td>
       <td></td>
       <td></td>
+      {past && (
+        <>
+          <td className={COLUMN_GROUP}>
+            {pastAccuracy?.get(key)?.text ?? '-'}
+          </td>
+          <td></td>
+          <td></td>
+          <td></td>
+        </>
+      )}
     </>
   );
 
@@ -155,17 +218,40 @@ const ParameterSections = ({
                 <thead>
                   <tr>
                     <th className="text-left">{caption}</th>
-                    <th className={`${COLUMN_GROUP} text-left`} colSpan={5}>
+                    <th className={`${COLUMN_GROUP} text-left`} colSpan={span}>
                       Plain + it
                     </th>
-                    <th className={`${COLUMN_GROUP} text-left`} colSpan={5}>
+                    <th className={`${COLUMN_GROUP} text-left`} colSpan={span}>
                       {builderHeading}
                     </th>
                   </tr>
+                  {past && (
+                    <tr>
+                      <th></th>
+                      {[0, 1].map((side) => (
+                        <Fragment key={side}>
+                          <th
+                            className={`${COLUMN_GROUP} text-left`}
+                            colSpan={5}
+                          >
+                            This season
+                          </th>
+                          <th
+                            className={`${COLUMN_GROUP} text-left`}
+                            colSpan={4}
+                          >
+                            {LAST_SEASON}, rounds{' '}
+                            {past.measured.rounds[0]} to{' '}
+                            {past.measured.rounds.at(-1)}
+                          </th>
+                        </Fragment>
+                      ))}
+                    </tr>
+                  )}
                   <tr>
                     <th className="text-left">Parameter</th>
                     {[0, 1].map((side) => (
-                      <SideHeadings key={side} />
+                      <SideHeadings key={side} past={!!past} />
                     ))}
                   </tr>
                 </thead>
@@ -192,10 +278,17 @@ export default ParameterSections;
 
 // --- helpers ---
 
-const SideHeadings = () => (
+const SideHeadings = ({ past }: { past: boolean }) => (
   <>
     <th className={COLUMN_GROUP}>Solve</th>
-    <th>Error · correlation</th>
+    <FigureHeadings />
+    {past && <FigureHeadings first={COLUMN_GROUP} />}
+  </>
+);
+
+const FigureHeadings = ({ first }: { first?: string }) => (
+  <>
+    <th className={first}>Error · correlation</th>
     <th>It adds: correlation</th>
     <th>It adds: points a round</th>
     <th>Rounds better with it</th>
@@ -205,7 +298,7 @@ const SideHeadings = () => (
 // Each column's "error · correlation" on the group, all rounds together, and
 // the correlation each side's parameter adds
 const getSideAccuracy = (
-  { pairs, rounds }: Measured,
+  { pairs, rounds }: Pick<Measured, 'pairs' | 'rounds'>,
   group: string,
 ): Map<string, Measure> => {
   const byRound = (key: string) =>

@@ -25,6 +25,8 @@ import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 import { format, percent, solveAndScore } from './teamScore';
 import ExperimentChoice from './ExperimentChoice';
 import ParameterSections from './ParameterSections';
+import LastSeasonControls from './LastSeasonControls';
+import { useLastSeason } from './useLastSeason';
 import {
   AccuracyTables,
   useAccuracy,
@@ -88,6 +90,7 @@ const ExperimentRunner = ({
   const [ran, setRan] = useState<Variant[]>([]);
   // the reference always runs, to compare with
   const variants = getVariants(chosen);
+  const lastSeason = useLastSeason();
 
   const rounds = getTestableRounds(players).filter(
     (round) => round >= fromRound && clubMargins[String(round)],
@@ -214,7 +217,7 @@ const ExperimentRunner = ({
         </button>
         <button
           onClick={run}
-          disabled={running || rounds.length === 0}
+          disabled={running || lastSeason.running || rounds.length === 0}
           className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
         >
           {running
@@ -222,6 +225,7 @@ const ExperimentRunner = ({
             : 'Run experiments'}
         </button>
       </div>
+      <LastSeasonControls season={lastSeason} variants={variants} busy={running} />
       <ParameterSections
         measured={accuracyState.measured}
         group={group}
@@ -229,6 +233,7 @@ const ExperimentRunner = ({
         chosen={chosen}
         setChosen={setChosen}
         disabled={running || accuracyState.measuring}
+        past={lastSeason.past}
       />
       {results.length > 0 && (
         <>

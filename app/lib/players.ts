@@ -17,3 +17,18 @@ const fetchFromBlob = async (userId: string): Promise<unknown[]> => {
 };
 
 export const getPlayers = cache(fetchFromBlob);
+
+// The snapshot of the season that ended in `year`, or null where none is stored
+export const getPastPlayers = async (
+  userId: string,
+  year: number,
+): Promise<unknown[] | null> => {
+  const result = await get(`players/${year}/${PREFIX}${userId}.json`, {
+    access: 'public',
+  });
+  if (!result) return null;
+  if (result.statusCode !== 200) {
+    throw new Error(`Players of ${year}: status ${result.statusCode}`);
+  }
+  return JSON.parse(await new Response(result.stream).text()) as unknown[];
+};
