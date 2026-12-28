@@ -44,10 +44,18 @@ The implementer and the reviewers open the app's pages when a change needs it.
 **The server is the implementer's.** It copies `.local-data/` (`cp -rp`) and runs `dev:local` as in "Implementing". When a review may need the pages, it starts the server so that it outlives its run, from PowerShell, leaves it running, and reports the URL, the port, the process id and the path of the script below:
 
 ```powershell
-(Start-Process cmd.exe -ArgumentList '/c','npm run dev:local -- -p 3107' -WorkingDirectory '<worktree>' -RedirectStandardOutput "$env:TEMP\dev-3107.log" -WindowStyle Hidden -PassThru).Id
+if (Get-NetTCPConnection -LocalPort 3107 -State Listen -ErrorAction SilentlyContinue) { throw 'port 3107 is taken' }
+$id = (Start-Process cmd.exe -ArgumentList '/c','npm run dev:local -- -p 3107' -WorkingDirectory '<worktree>' -RedirectStandardOutput "$env:TEMP\dev-3107.log" -WindowStyle Hidden -PassThru).Id
+Start-Sleep 10; Get-Content "$env:TEMP\dev-3107.log"; $id   # the log has to say "Ready"
 ```
 
-Once the review is over, the lead asks the implementer to stop it: `taskkill /PID <id> /T /F` (in Git Bash, `//PID`, `//T`, `//F`), which also stops the processes the server started. A reviewer starts no server and copies no data: if it needs the pages and none is running, it says so under "Not verified", and the lead asks the implementer for one.
+Once the review is over, the lead asks the implementer to stop it. The id is checked first, as Windows reuses them; `/T` also stops the processes the server started:
+
+```powershell
+if ((Get-CimInstance Win32_Process -Filter 'ProcessId=<id>').CommandLine -like '*dev:local -- -p 3107*') { taskkill /PID <id> /T /F } else { 'not my server: nothing stopped' }
+```
+
+A reviewer starts no server and copies no data: if it needs the pages and none is running, it says so under "Not verified", and the lead asks the implementer for one.
 
 **The browser** is a headless Chrome with a new, empty profile each time, never Edge ("Browsers" in the workflow). The implementer saves this script as `page.mjs` in a new temporary folder outside the tree; a reviewer runs that file. It needs Node 22 or later and no package:
 
@@ -65,70 +73,83 @@ It signs in as local admin, opens the page, prints the console's errors and warn
 })()
 ```
 
-A console error saying that `dev:local` blocks a request is expected. Do not press what saves ("Save ...", "Run backtest", "Run experiments") unless the change is about it: it writes to the local copy. The screenshots show personal data: they stay in the temporary folder, and neither they nor figures from them go into a commit, a pull request or a comment; give their paths instead.
+A console error saying that `dev:local` blocks a request is expected. What saves writes to the local copy, which all share: "Save ...", "Run backtest", "Run experiments", "Solve 2025/26". Only the implementer presses it, when the change is about it; a reviewer never does, and lists what it could not see under "Not verified". Nobody follows the allrugby links, reviewers included (`AGENTS.md`, "allrugby.com"). The screenshots show personal data: they stay in the temporary folder, and neither they nor figures from them go into a commit, a pull request or a comment; give their paths instead.
 
 ```js
 // node page.mjs <url> [JavaScript to run in the page] [screenshot.png]
 import { spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const [url, code, shot] = process.argv.slice(2);
 const profile = mkdtempSync(join(tmpdir(), 'chrome-'));
-spawn('C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', [
+const chrome = spawn('C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', [
   '--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
   '--disable-sync', '--no-first-run', '--window-size=1400,1000', 'about:blank',
 ]);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const portFile = join(profile, 'DevToolsActivePort');
-while (!existsSync(portFile) || !readFileSync(portFile, 'utf8').includes('\n')) await sleep(200);
-const port = readFileSync(portFile, 'utf8').split('\n')[0];
-const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
-const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
-await new Promise((r) => (ws.onopen = r));
+const exited = new Promise((r) => chrome.once('exit', r));
+let ws;
 let id = 0;
 const pending = new Map();
+// a command Chrome never answers fails the run, so that it still cleans up
 const send = (method, params = {}) =>
-  new Promise((r) => {
-    pending.set(++id, r);
+  new Promise((resolve, reject) => {
+    const limit = method === 'Runtime.evaluate' ? 600000 : 120000;
+    const timer = setTimeout(() => reject(new Error(`${method}: no answer`)), limit);
+    pending.set(++id, (result) => resolve(result, clearTimeout(timer)));
     ws.send(JSON.stringify({ id, method, params }));
   });
-ws.onmessage = ({ data }) => {
-  const { id, method, params, result } = JSON.parse(data);
-  if (id) pending.get(id)(result);
-  if (method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(params.type))
-    console.log(params.type, params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 300));
-  if (method === 'Runtime.exceptionThrown')
-    console.log('exception', params.exceptionDetails.exception?.description?.slice(0, 300));
-};
-const open = async (to) => {
-  await send('Page.navigate', { url: to });
-  await sleep(8000);
-};
-const run = async (expression) => {
-  const { result, exceptionDetails } = await send('Runtime.evaluate',
-    { expression, awaitPromise: true, returnByValue: true, userGesture: true });
-  return exceptionDetails?.exception?.description ?? result.value;
-};
-await send('Page.enable');
-await open(new URL('/signin', url).href);
-await run(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Continue as local admin'))?.click()`);
-await sleep(5000);
-await send('Runtime.enable');
-await open(url);
-if (code) {
-  console.log(await run(code));
-  await sleep(3000);
+try {
+  const portFile = join(profile, 'DevToolsActivePort');
+  while (!existsSync(portFile) || !readFileSync(portFile, 'utf8').includes('\n')) await sleep(200);
+  const port = readFileSync(portFile, 'utf8').split('\n')[0];
+  const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+  await new Promise((r) => (ws.onopen = r));
+  ws.onmessage = ({ data }) => {
+    const { id, method, params, result } = JSON.parse(data);
+    if (id) pending.get(id)?.(result);
+    if (method === 'Runtime.consoleAPICalled' && ['error', 'warning'].includes(params.type))
+      console.log(params.type, params.args.map((a) => a.value ?? a.description).join(' ').slice(0, 300));
+    if (method === 'Runtime.exceptionThrown')
+      console.log('exception', params.exceptionDetails.exception?.description?.slice(0, 300));
+  };
+  const open = async (to) => {
+    const { errorText } = await send('Page.navigate', { url: to });
+    if (errorText) throw new Error(`${to}: ${errorText}`);
+    await sleep(8000);
+  };
+  const run = async (expression) => {
+    const { result, exceptionDetails } = await send('Runtime.evaluate',
+      { expression, awaitPromise: true, returnByValue: true, userGesture: true });
+    return exceptionDetails?.exception?.description ?? result.value;
+  };
+  await send('Page.enable');
+  await open(new URL('/signin', url).href);
+  await run(`[...document.querySelectorAll('button')].find((b) => b.textContent.includes('Continue as local admin'))?.click()`);
+  await sleep(5000);
+  await send('Runtime.enable');
+  await open(url);
+  if (code) {
+    console.log(await run(code));
+    await sleep(3000);
+  }
+  if (shot) {
+    const { data } = await send('Page.captureScreenshot', { captureBeyondViewport: true });
+    writeFileSync(shot, Buffer.from(data, 'base64'));
+  }
+} finally {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
+  await Promise.race([exited, sleep(5000)]);
+  chrome.kill();
+  await exited;
+  ws?.close();
+  await sleep(2000); // Chrome's other processes let go of the profile
+  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 }
-if (shot) {
-  const { data } = await send('Page.captureScreenshot', { captureBeyondViewport: true });
-  writeFileSync(shot, Buffer.from(data, 'base64'));
-}
-await send('Browser.close');
-ws.close();
-await sleep(2000);
-rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
 ```
 
 ## Correctness review
