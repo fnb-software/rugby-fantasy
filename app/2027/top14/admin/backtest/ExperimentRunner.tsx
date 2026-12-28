@@ -23,6 +23,7 @@ import {
 import Explanation from './Explanation';
 import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 import { format, percent, solveAndScore } from './teamScore';
+import { formatDifference } from './tone';
 import ExperimentChoice from './ExperimentChoice';
 import ParameterSections from './ParameterSections';
 import LastSeasonControls from './LastSeasonControls';
