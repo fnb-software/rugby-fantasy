@@ -8,6 +8,7 @@
   ],
   "scripts": {
     "dev": "next dev",
+    "dev:local": "tsx scripts/devLocal.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
