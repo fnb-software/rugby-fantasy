@@ -21,7 +21,7 @@ A wrong number here costs real game points and usually looks plausible on screen
 | `app/lib/`, `app/api/`, `auth.ts` | Vercel Blob storage, API routes, Google sign-in (and a local one for development), teamsheet extraction by LLM |
 | `extension/` | Browser extension (WXT) that refreshes the user's player snapshot |
 | `.github/workflows/full-check.yml`, `scripts/fullCheck/` | The full check of each pull request: lint, types and tests compared with the merge base, and the builds |
-| `2023/`, `2026/`, `app/2023/`, `app/2026/` | Past competitions. Leave alone unless asked. |
+| `2023/`, `2026/`, `app/2023/`, `app/2026/` | Past competitions. Leave alone unless asked. The current backtest reads `2026/top14/data/rounds.js`. |
 
 The flow for the weekly pick is [TeamBuilder.tsx](app/2027/top14/team-builder/TeamBuilder.tsx) → [getDznFromStats.js](2027/top14/minizinc/getDznFromStats.js) → [fantasy_total.mzn](2027/top14/minizinc/fantasy_total.mzn).
 
@@ -80,7 +80,8 @@ Ideas to improve scores, with the evidence so far: [docs/next-steps.md](docs/nex
 
 ## Data
 
-- Everything lives in one **public** Vercel Blob store: per-user player snapshot, per-user expected results, per-user solved backtest scores, one global admin file (current round, teamsheets, best teams).
+- Everything lives in one **public** Vercel Blob store: per-user player snapshot, per-user expected results, per-user solved backtest scores (per season), one global admin file (current round, teamsheets, best teams).
+- The backtest page also reads last season's snapshot, `players/2026/{BLOB_PREFIX}<userId>.json` (nothing in the app writes it), and saves its scores apart, under `backtest/2026/`.
 - A user's real fantasy teams are saved there too (`app/lib/myTeams.ts`), by the extension's "Save my picks". Personal data never goes in the repository.
 - Bookmaker margins come from OddsPapi (`ODDSPAPI_KEY`) through the admin page and live in the same store, one blob per round. The key is sent in the URL: never log request URLs. Do not commit downloaded odds.
 - Local development must set `BLOB_PREFIX=dev/`. The admin file key ignores the prefix, so **local admin saves overwrite production**.
@@ -107,7 +108,7 @@ Remove an entry when you fix it.
 **Look in `.local-data/` before reading the blob store.** Player snapshots:
 
 - This season (26/27): `.local-data/players/2027/dev/<userId>.json`.
-- Last season (25/26): `.local-data/players/2026/dev/<userId>.json`, rounds 1–21, stat labels already translated to the `lib_` keys. Fixtures are in `2026/top14/data/rounds.js`. Test ideas on both seasons; see "Using last season's data" in [docs/next-steps.md](docs/next-steps.md).
+- Last season (25/26): `.local-data/players/2026/dev/<userId>.json`, rounds 1–21, stat labels already translated to the `lib_` keys. Fixtures are in `2026/top14/data/rounds.js`. The backtest page replays it from this file under `npm run dev:local`. Test ideas on both seasons; see "Using last season's data" in [docs/next-steps.md](docs/next-steps.md).
 
 With `LOCAL_DATA_DIR=.local-data` in `.env.development.local`, `npm run dev` keeps all data in that gitignored folder instead of the store (`app/lib/blob.ts`; import `get` and `put` from there, never from `@vercel/blob`). To refresh players into it, load the extension built by `cd extension && npm run build:firefox:local` (or `build:chrome:local`), in `extension/.output/*-localapp`. Remove the line, and use the usual build, to go back.
 

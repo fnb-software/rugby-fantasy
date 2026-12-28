@@ -25,6 +25,8 @@ import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 import { format, percent, solveAndScore } from './teamScore';
 import ExperimentChoice from './ExperimentChoice';
 import ParameterSections from './ParameterSections';
+import LastSeasonControls from './LastSeasonControls';
+import { useLastSeason } from './useLastSeason';
 import {
   AccuracyTables,
   useAccuracy,
@@ -55,6 +57,9 @@ const ExperimentRunner = ({
   refereeClubs,
   recentMinutes,
   results: cache,
+  backtestRunning,
+  solvingPast,
+  setSolvingPast,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
@@ -75,6 +80,11 @@ const ExperimentRunner = ({
   recentMinutes: Record<number, Record<number, number>>;
   // saved scores, shared with the full backtest
   results: ResultsCache;
+  // the full backtest is solving
+  backtestRunning: boolean;
+  // last season is being solved
+  solvingPast: boolean;
+  setSolvingPast: (solving: boolean) => void;
 }) => {
   const [fromRound, setFromRound] = useState(4);
   // the columns ticked under "Solve"
@@ -88,6 +98,10 @@ const ExperimentRunner = ({
   const [ran, setRan] = useState<Variant[]>([]);
   // the reference always runs, to compare with
   const variants = getVariants(chosen);
+  const lastSeason = useLastSeason({
+    running: solvingPast,
+    setRunning: setSolvingPast,
+  });
 
   const rounds = getTestableRounds(players).filter(
     (round) => round >= fromRound && clubMargins[String(round)],
@@ -214,7 +228,7 @@ const ExperimentRunner = ({
         </button>
         <button
           onClick={run}
-          disabled={running || rounds.length === 0}
+          disabled={running || lastSeason.running || rounds.length === 0}
           className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
         >
           {running
@@ -222,6 +236,11 @@ const ExperimentRunner = ({
             : 'Run experiments'}
         </button>
       </div>
+      <LastSeasonControls
+        season={lastSeason}
+        variants={variants}
+        busy={running || backtestRunning}
+      />
       <ParameterSections
         measured={accuracyState.measured}
         group={group}
@@ -229,6 +248,7 @@ const ExperimentRunner = ({
         chosen={chosen}
         setChosen={setChosen}
         disabled={running || accuracyState.measuring}
+        past={lastSeason.past}
       />
       {results.length > 0 && (
         <>
