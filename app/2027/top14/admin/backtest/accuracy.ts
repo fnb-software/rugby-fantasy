@@ -96,6 +96,8 @@ export type Gap = {
   // 95% range from resampling whole rounds
   low: number;
   high: number;
+  // rounds with someone to measure on either side
+  rounds: number;
 };
 
 // How much better `a` ranks players than `b`, and how far that could be luck:
@@ -124,11 +126,17 @@ export const getCorrelationGap = (
   if (differences.length < resamples / 2) return null;
   differences.sort((p, q) => p - q);
   const at = (share: number) => differences[Math.floor(share * (differences.length - 1))];
-  return { difference: base[0] - base[1], low: at(0.025), high: at(0.975) };
+  return {
+    difference: base[0] - base[1],
+    low: at(0.025),
+    high: at(0.975),
+    rounds: all.filter((i) => a[i].length || b[i]?.length).length,
+  };
 };
 
 // The same gap the other way round: `b` minus `a`
-export const reverseGap = ({ difference, low, high }: Gap): Gap => ({
+export const reverseGap = ({ difference, low, high, rounds }: Gap): Gap => ({
+  rounds,
   difference: -difference,
   low: -high,
   high: -low,

@@ -38,6 +38,7 @@ import {
 import type { LeaderTeamList, MyTeams } from '../../myTeam';
 import type { Lineups } from './shirtNumbers';
 import {
+  formatDifference,
   getRemovalPointsTone,
   getRemovalRoundsTone,
   getToneClass,
@@ -69,7 +70,7 @@ const TEXTS: Record<
       '"Blending for thin records" mixes the average and expected minutes of a player with 0 or 1 earlier appearance with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price.',
       '"Bench starts" takes a bench player\'s starts into the average too, each scaled by the position\'s typical bench score over its typical start score.',
       '"Error · correlation" is the column\'s own, over the players who came off the bench (who did stands in for the teamsheet), in the rounds from "From round" with bookmaker odds: the average gap in points between prediction and result (lower is better), and how well it orders players (higher is better). "Top 15 bench players" are each column\'s own best of each round.',
-      '"It adds" is with it minus without it: above zero, it helps. The "Team builder without it" side reads the other way, without minus with: below zero, it helps. Correlations come with a 95% range from resampling whole rounds: green or red when the whole range is on one side of zero, anything else could be luck. The first row\'s "Team builder" side is what all four add together, against "Plain".',
+      '"It adds" is with it minus without it: above zero, it helps. The "Team builder without it" side reads the other way, without minus with: below zero, it helps. Correlations come with a 95% range from resampling whole rounds: green or red when the whole range is on one side of zero, anything else could be luck. With fewer than three measured rounds, or a gap shown as 0.00, neither colour. The first row\'s "Team builder" side is what all four add together, against "Plain".',
       '"Points a round" and "Rounds better" are about the supersub each column picks, multiplier included, over the same rounds. One pick a round is mostly luck, so they swing far more than the correlations. On the "without" side they are coloured as in the starters\' table: by sign and by count, with no test for luck.',
     ],
   },
@@ -223,7 +224,7 @@ const BenchSections = ({
     const removed = side.removal ? getRemovalGain(scores, side) : null;
     const gain = side.removal ? removed : getScoreGain(scores, side);
     const points = gain
-      ? `${gain.points > 0 ? '+' : ''}${gain.points.toFixed(1)}`
+      ? formatDifference(gain.points, 1)
       : '-';
     const measure = measured?.get(side);
     return (
@@ -739,7 +740,7 @@ const OrderingSection = ({ tested }: { tested: RoundBench[] }) => {
             why="What every column can be measured by, the checklist included: it orders players without predicting points."
             read={[
               '"Ordering within each round" ranks each round\'s bench players and measures how well the ranks follow the real points, over the rounds from "From round". Its figures are not those of "Error · correlation" above.',
-              'The "against Team builder" row is each column\'s figure minus the Team builder\'s, with the 95% range from resampling whole rounds: anything not green or red could be luck.',
+              'The "against Team builder" row is each column\'s figure minus the Team builder\'s, with the 95% range from resampling whole rounds: anything not green or red could be luck. With fewer than three measured rounds, or a gap shown as 0.00, neither colour.',
               '"As supersub" is the average of what each column\'s first choices of a round would have brought, tripled. It is steadier than one pick a round, but still noisy.',
             ]}
           />
