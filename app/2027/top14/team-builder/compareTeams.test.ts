@@ -19,23 +19,12 @@ const makeSettings = (
   overrides: Partial<PickSettings> = {},
 ): PickSettings => ({
   filterByTeamsheet: true,
-  shirtModifier: false,
   matchModifier: 'venue',
-  tryCap: true,
   benchTryCap: true,
   priceShrink: true,
   benchPrice: true,
-  thinRecords: true,
   benchThinRecords: true,
   benchStarts: true,
-  rest: false,
-  wet: false,
-  benchWet: false,
-  cardRelief: false,
-  benchCardRelief: false,
-  slump: false,
-  winChance: false,
-  benchWinChance: false,
   owner: '',
   maxRound: 0,
   budget: undefined,
@@ -125,17 +114,14 @@ describe('describeSettings', () => {
   });
 
   it("gives the saved team's value of a switch", () => {
-    assert.deepEqual(describeChange({}, { wet: true }), [
-      'Rain (starters) off',
-    ]);
-    assert.deepEqual(describeChange({}, { winChance: true }), [
-      'Win bonus by chance of winning (starters) off',
+    assert.deepEqual(describeChange({}, { benchStarts: false }), [
+      'Bench starts on',
     ]);
   });
 
   it('tells a bench switch from the starters one', () => {
-    assert.deepEqual(describeChange({}, { benchTryCap: false }), [
-      'Try cap (bench) on',
+    assert.deepEqual(describeChange({}, { benchPrice: false }), [
+      'Price pull (bench) on',
     ]);
   });
 

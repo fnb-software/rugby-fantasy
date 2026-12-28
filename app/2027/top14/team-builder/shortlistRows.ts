@@ -51,7 +51,7 @@ export const useShortlistRow = ({
     const count: number = isSub ? p.subCount : p.startCount;
     const defaultMinutes = getDefaultMinutes(p, role);
     // bench players have none
-    const modifiers: number = isSub ? 0 : p.shirtModifier + p.venueModifier;
+    const modifiers: number = isSub ? 0 : p.venueModifier;
     // already part of "Blended", so only added to "Current"
     const thin: number = p.thinModifier;
     // a bench player's starts, counted in "Current" only
@@ -74,20 +74,12 @@ export const useShortlistRow = ({
     const typed = minutes[`${role}:${p.id}`];
     // typed minutes move "current" and "blended" as they do the solver's score
     const factor: number = isSub ? p.subFactor : p.starterFactor;
-    // zero unless "Rest", "Slump" or "Rain" is ticked
     const current = isSub
-      ? p.subPlayerAverage +
-        p.expectedSubTeamPoints +
-        thin +
-        starts +
-        p.benchWetModifier
+      ? p.subPlayerAverage + p.expectedSubTeamPoints + thin + starts
       : p.starterPlayerAverage +
         p.expectedStarterTeamPoints +
         modifiers +
-        thin +
-        p.restModifier +
-        p.slumpModifier +
-        p.wetModifier;
+        thin;
     // "current" without any adjustment
     const plain = isSub
       ? p.subPlayerAverage + p.expectedSubTeamPoints

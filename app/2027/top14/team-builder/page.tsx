@@ -3,15 +3,9 @@ import { auth } from '@/auth';
 import { getPlayers } from '@/app/lib/players';
 import { getAdminData } from '@/app/lib/adminData';
 import { getExpectedResults } from '@/app/lib/expectedResults';
-import lineups from '@/2027/top14/data/lineups';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
 import { getFixtures } from '@/app/lib/resultsStore';
 import NoPlayers from '../NoPlayers';
-import {
-  getShirtStarts,
-  mergeLineups,
-} from '../admin/backtest/shirtNumbers';
-import { getShirtModel } from './shirtModifier';
 import { getVenueModel } from './venueModifier';
 import { getPriceMargins } from './priceMargin';
 import { getLineupModel } from './lineupStrength';
@@ -25,8 +19,6 @@ import { getRoundWeather } from '@/app/lib/weather';
 import { getMatchInfo } from '@/app/lib/matchInfoStore';
 import { getSavedWeather } from '@/app/lib/weatherStore';
 import { getSavedReferees } from '@/app/lib/refereeStore';
-import { getSavedOutside } from '@/app/lib/outsideStore';
-import { getRecentMinutes } from '../outside';
 
 const Fantasy = async ({
   searchParams,
@@ -50,14 +42,6 @@ const Fantasy = async ({
   const expected = await getExpectedResults(session.user.id);
   const initialResultsForRound = expected[String(currentRound)] ?? null;
   const teamsheets = admin.teamsheets[String(currentRound)] ?? {};
-  const shirtModel = getShirtModel(
-    getShirtStarts(
-      players,
-      mergeLineups(lineups as any, admin.teamsheets),
-    ).starts.filter(
-      (s) => s.round < currentRound,
-    ),
-  );
   const venueModel = getVenueModel(players, fixtures, currentRound);
   const priceMargins = getPriceMargins({
     players,
@@ -102,14 +86,7 @@ const Fantasy = async ({
       adminRound={admin.currentRound}
       initialResultsForRound={initialResultsForRound}
       teamsheets={teamsheets}
-      shirtModel={shirtModel}
       venueModel={venueModel}
-      recentMinutes={getRecentMinutes({
-        players,
-        fixtures,
-        round: currentRound,
-        outside: await getSavedOutside(),
-      })}
       usualHomeMargin={getUsualHomeMargin(fixtures, currentRound)}
       bookmakerOdds={await getRoundOdds(currentRound)}
       weather={weather}

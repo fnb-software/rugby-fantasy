@@ -188,25 +188,15 @@ export const describeSettings = ({
   return lines;
 };
 
-// named as the team builder's controls are
+// named as the team builder's controls are, with their group where the name
+// is not enough
 const TOGGLES = [
   ['filterByTeamsheet', 'Filter by teamsheet'],
-  ['shirtModifier', 'Shirt number modifier (starters)'],
-  ['tryCap', 'Try cap (starters)'],
   ['benchTryCap', 'Try cap (bench)'],
   ['priceShrink', 'Price pull (starters)'],
   ['benchPrice', 'Price pull (bench)'],
-  ['thinRecords', 'Blending for thin records (starters)'],
   ['benchThinRecords', 'Blending for thin records (bench)'],
   ['benchStarts', 'Bench starts'],
-  ['rest', 'Rest (starters)'],
-  ['wet', 'Rain (starters)'],
-  ['benchWet', 'Rain (bench)'],
-  ['cardRelief', 'Forgive the first card (starters)'],
-  ['benchCardRelief', 'Forgive the first card (bench)'],
-  ['slump', 'Slump (starters)'],
-  ['winChance', 'Win bonus by chance of winning (starters)'],
-  ['benchWinChance', 'Win bonus by chance of winning (bench)'],
 ] as const;
 
 const MATCH_MODIFIERS = {

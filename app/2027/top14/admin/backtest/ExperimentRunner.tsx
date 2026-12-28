@@ -199,7 +199,7 @@ const ExperimentRunner = ({
           '"Measure accuracy" solves nothing and measures every column. "Run experiments" solves only the columns ticked under "Solve", with "Team builder", and "Plain" when a "Plain + it" is ticked. "It adds: points a round" is the solved teams\' real score with it minus without it, and "Rounds better with it" how many rounds it beat ("Without it: points a round" and "Rounds better without it" say the same of removing it), over the rounds of the last run; under it is how many rounds it did worse, the rest scoring the same.',
           'Choose on past rounds, judge on later ones: set "From round" after the rounds an idea was drawn from, then press the buttons again. The tables show what you last measured and ran. A gain that comes from one round, or flips sign, is luck.',
           'Neither the supersub nor the captain\'s bonus is counted in any team score, the leaders\' and the league\'s included (the captain scores once): both are mostly luck and hid the rest. The supersub and captain picks have their own sections.',
-          'Nothing here changes the team builder or the round solver. An idea that proves itself still has to be switched on there.',
+          'Nothing here changes the team builder or the round solver. An idea that proves itself still has to be added there.',
         ]}
       />
       <ExperimentChoice

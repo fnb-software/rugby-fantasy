@@ -65,7 +65,7 @@ export const getStartsWithBench = ({
     startCount: number;
   };
   weight: number;
-  // individual points of the position, both under the starters' try cap setting
+  // individual points of the position, both under the starters' try cap, where one is set (the backtest)
   typicalSub: number;
   typicalStarter: number;
 }): { average: number; count: number } => {
