@@ -315,15 +315,19 @@ const getIdeaRows = (section: SectionKey): Row[] =>
 export const SECTIONS: { key: SectionKey; title: string; rows: Row[] }[] = [
   {
     key: 'builder',
-    title: 'Team builder parameters',
+    title: 'Starters: team builder parameters',
     rows: getParameterRows(),
   },
   {
     key: 'promising',
-    title: 'Promising parameters',
+    title: 'Starters: promising parameters',
     rows: getIdeaRows('promising'),
   },
-  { key: 'other', title: 'Other parameters', rows: getIdeaRows('other') },
+  {
+    key: 'other',
+    title: 'Starters: other parameters',
+    rows: getIdeaRows('other'),
+  },
 ];
 
 const ROWS = SECTIONS.flatMap((section) => section.rows);

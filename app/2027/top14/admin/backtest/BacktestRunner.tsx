@@ -15,7 +15,7 @@ import { formatReport } from './formatReport';
 import { MarginsSections } from './MarginsSections';
 import { getMarginCalls, getUsualHomeMargin } from './margins';
 import { PicksSections } from './PicksSections';
-import BenchAccuracy from './BenchAccuracy';
+import BenchSections from './BenchSections';
 import { getShirtStarts, type Lineups } from './shirtNumbers';
 import {
   getVenueModel,
@@ -44,18 +44,9 @@ import { getBaselines } from '../../team-builder/shortlist';
 import { getPlayersBefore } from '../../team-builder/playersBefore';
 import { getPriceModels, PRICE_WEIGHT } from '../../team-builder/priceShrink';
 
-type Method =
-  | 'current'
-  | 'all'
-  // predicted for the supersub picks only: they only change bench scores
-  | 'minutes'
-  | 'noStarts'
-  | 'noBenchPrice'
-  | 'oneTry'
-  | 'half';
+type Method = 'current' | 'all' | 'half';
 
-// The other methods are still predicted (the bench sections compare them) but
-// only these are solved
+// The solved methods
 // `version`: bump it to discard that column's saved scores (savedResults.ts)
 const METHODS: { method: Method; label: string; version?: number }[] = [
   { method: 'current', label: 'Plain' },
@@ -210,10 +201,6 @@ const BacktestRunner = ({
         const adjustments = {
           current: undefined,
           all: venueAdjustment,
-          minutes: venueAdjustment,
-          noStarts: venueAdjustment,
-          noBenchPrice: venueAdjustment,
-          oneTry: venueAdjustment,
           half: venueAdjustment,
         };
         const results = getResultMargins(matches);
@@ -225,26 +212,12 @@ const BacktestRunner = ({
         };
         // the builder's settings: its try cap, price pulls, thin records and bench
         // starts
-        const likeBuilder = (method: Method) =>
-          method === 'all' ||
-          method === 'minutes' ||
-          method === 'noStarts' ||
-          method === 'noBenchPrice' ||
-          method === 'oneTry' ||
-          method === 'half';
+        const likeBuilder = (method: Method) => method !== 'current';
         const baselines = getBaselines(getPlayersBefore(players, round));
-        // "oneTry" caps bench tries as the starters', every other the bench's own
-        const benchCap = (method: Method) =>
-          method === 'oneTry' ? MAX_TRIES : MAX_BENCH_TRIES;
-        const capped = (benchMaxTries: number) =>
-          getRoleTypicalScores(players, round, {
-            maxTries: MAX_TRIES,
-            benchMaxTries,
-          });
-        const cappedTypicals = {
-          [MAX_TRIES]: capped(MAX_TRIES),
-          [MAX_BENCH_TRIES]: capped(MAX_BENCH_TRIES),
-        };
+        const typical = getRoleTypicalScores(players, round, {
+          maxTries: MAX_TRIES,
+          benchMaxTries: MAX_BENCH_TRIES,
+        });
         const priceModels = getPriceModels(players, round, {
           maxTries: MAX_TRIES,
         });
@@ -263,31 +236,26 @@ const BacktestRunner = ({
                 margins: used,
                 maxTries: likeBuilder(method) ? MAX_TRIES : undefined,
                 benchMaxTries: likeBuilder(method)
-                  ? benchCap(method)
+                  ? MAX_BENCH_TRIES
                   : undefined,
                 price: likeBuilder(method)
                   ? { models: priceModels, weight: PRICE_WEIGHT }
                   : undefined,
                 blend: likeBuilder(method)
                   ? {
-                      typical: cappedTypicals[benchCap(method)].thin,
+                      typical: typical.thin,
                       weight: THIN_WEIGHT,
                       maxCount: THIN_MAX_COUNT,
                       minutes: baselines,
                     }
                   : undefined,
-                subPrice:
-                  likeBuilder(method) && method !== 'noBenchPrice'
-                    ? {
-                        models: subPriceModels,
-                        weight: PRICE_WEIGHT,
-                      }
-                    : undefined,
-                benchStarts:
-                  likeBuilder(method) && method !== 'noStarts'
+                subPrice: likeBuilder(method)
+                  ? { models: subPriceModels, weight: PRICE_WEIGHT }
+                  : undefined,
+                benchStarts: likeBuilder(method)
                   ? {
-                      scale: method === 'minutes' ? 'minutes' : 'position',
-                      typical: cappedTypicals[benchCap(method)].bench,
+                      scale: 'position',
+                      typical: typical.bench,
                       minutes: baselines,
                     }
                   : undefined,
@@ -308,10 +276,6 @@ const BacktestRunner = ({
           everyone: predictRound({ players, matches, round, margins: {} }),
           current: proven[round].current,
           all: predict('all'),
-          minutes: predict('minutes'),
-          noStarts: predict('noStarts'),
-          noBenchPrice: predict('noBenchPrice'),
-          oneTry: predict('oneTry'),
           half: predict('half'),
           gaps: { half: marginGap('half') } as Partial<
             Record<Method, number>
@@ -341,12 +305,7 @@ const BacktestRunner = ({
   const testedRounds = useMemo(() => tested.map((t) => t.round), [tested]);
   const adjusted = useMemo(
     () =>
-      Object.fromEntries(
-        tested.map((t) => [
-          t.round,
-          { all: t.all, oneTry: t.oneTry, noBenchPrice: t.noBenchPrice },
-        ]),
-      ),
+      Object.fromEntries(tested.map((t) => [t.round, { all: t.all }])),
     [tested],
   );
   const marginCalls = useMemo(
@@ -520,7 +479,7 @@ const BacktestRunner = ({
       <h2 className="text-lg font-bold border-t pt-4">Predictions</h2>
       <p className="max-w-2xl text-gray-600">
         &quot;Compute predictions&quot; predicts every round with each method,
-        for the picks and bench sections below, and takes a few seconds.
+        for the captain and bench sections below, and takes a few seconds.
       </p>
       {!ready && (
         <div className="flex items-center gap-2">
@@ -547,15 +506,17 @@ const BacktestRunner = ({
         wetClubs={wetClubs}
         refereeClubs={refereeClubs}
         recentMinutes={recentMinutes}
-        lineups={lineups}
         adjusted={adjusted}
       />
-      <BenchAccuracy
-        tested={tested}
+      <BenchSections
         players={players}
+        rounds={testedRounds}
         fixtures={fixtures}
         margins={clubMargins}
         lineups={lineups}
+        myTeams={myTeams}
+        eachLeader={eachLeader}
+        leagueTeams={leagueTeams}
       />
       </>
       )}

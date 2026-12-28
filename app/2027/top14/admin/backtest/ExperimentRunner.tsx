@@ -198,7 +198,7 @@ const ExperimentRunner = ({
   return (
     <>
     <section className="flex flex-col gap-2 items-start">
-      <h2 className="font-bold">Experiments: parameters and ideas</h2>
+      <h2 className="font-bold">Experiments: starters&apos; parameters and ideas</h2>
       <Explanation
         why="Shows what each of the team builder's parameters is still worth, and whether another idea would add to them, without running the whole backtest. Three tables, one row per parameter: the team builder's own, the promising ones, and the others."
         read={[
@@ -208,7 +208,7 @@ const ExperimentRunner = ({
           '"It adds" is with it minus without it: above zero, it helps. The first table\'s "Team builder without it" side reads the other way, "Without it" being without minus with: below zero, it helps. "Error · correlation" is the column\'s own: the average gap in points between prediction and result (lower is better), and how well it orders players (higher is better). "It adds: correlation" and "Without it: correlation" come with a 95% range from resampling whole rounds: green or red when the whole range is on one side of zero, anything else could be luck.',
           '"Measure accuracy" solves nothing and measures every column. "Run experiments" solves only the columns ticked under "Solve", with "Team builder", and "Plain" when a "Plain + it" is ticked. "It adds: points a round" is the solved teams\' real score with it minus without it, and "Rounds better with it" how many rounds it beat ("Without it: points a round" and "Rounds better without it" say the same of removing it), over the rounds of the last run.',
           'Choose on past rounds, judge on later ones: set "From round" after the rounds an idea was drawn from, then press the buttons again. The tables show what you last measured and ran. A gain that comes from one round, or flips sign, is luck.',
-          'Neither the supersub nor the captain\'s bonus is counted in any team score, the leaders\' and the league\'s included (the captain scores once): both are mostly luck and hid the rest. Supersub, bench and captain picks have their own tables.',
+          'Neither the supersub nor the captain\'s bonus is counted in any team score, the leaders\' and the league\'s included (the captain scores once): both are mostly luck and hid the rest. The bench and captain picks have their own tables.',
           'Nothing here changes the team builder or the round solver. An idea that proves itself still has to be switched on there.',
         ]}
       />

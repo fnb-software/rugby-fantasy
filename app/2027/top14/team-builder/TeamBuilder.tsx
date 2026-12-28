@@ -34,14 +34,11 @@ import WantedPlayers from '../WantedPlayers';
 import { assignPlayerToSlot } from '../slots';
 import { getEffectiveStarterPoints } from './getEffectiveStarterPoints';
 import { getSolverPool } from './getSolverPool';
-import {
-  MAX_BENCH_TRIES,
-  MAX_TRIES,
-  projectPlayer,
-} from './projectPlayer';
+import { MAX_BENCH_TRIES, MAX_TRIES } from './projectPlayer';
+import { projectRoles } from './projectRoles';
+import { DEFAULT_SWITCHES } from './builderSettings';
 import { MARGIN_SD } from './teamPoints';
 import { getBenchSplit } from './benchSplit';
-import { relieveFirstCard } from './cardRelief';
 import ClubNotesPanel from './ClubNotesPanel';
 import PositionShortlists from './PositionShortlists';
 import { getPlayersBefore } from './playersBefore';
@@ -280,32 +277,52 @@ const TeamBuilder = ({
   const baselines = useMemo(() => getBaselines(seen), [seen]);
   const [filterByTeamsheet, setFilterByTeamsheet] = useState(true);
   // off: it has not picked better teams in the backtest
-  const [useShirtModifier, setUseShirtModifier] = useState(false);
-  // home and margin until line-up price has proved itself on later rounds
-  const [matchModifier, setMatchModifier] = useState<
-    'off' | 'venue' | 'lineup'
-  >('venue');
-  const [useThinModifier, setUseThinModifier] = useState(true);
-  // on: it ranked players slightly better in the backtest
-  const [useTryCap, setUseTryCap] = useState(true);
-  // off: it ranked players better but its team scores were better only because
-  // of one round
-  const [usePriceShrink, setUsePriceShrink] = useState(true);
-  // on: it predicted bench players better over two seasons
-  const [useBenchStarts, setUseBenchStarts] = useState(true);
-  // on: it predicted bench players better in both seasons
-  const [useBenchPrice, setUseBenchPrice] = useState(true);
-  const [useRest, setUseRest] = useState(false);
+  const [useShirtModifier, setUseShirtModifier] = useState(
+    DEFAULT_SWITCHES.shirtModifier,
+  );
+  const [matchModifier, setMatchModifier] = useState(
+    DEFAULT_SWITCHES.matchModifier,
+  );
+  // each on: it ranked players better in the backtest
+  const [useTryCap, setUseTryCap] = useState(DEFAULT_SWITCHES.tryCap);
+  const [useBenchTryCap, setUseBenchTryCap] = useState(
+    DEFAULT_SWITCHES.benchTryCap,
+  );
+  const [usePriceShrink, setUsePriceShrink] = useState(
+    DEFAULT_SWITCHES.priceShrink,
+  );
+  const [useBenchPrice, setUseBenchPrice] = useState(
+    DEFAULT_SWITCHES.benchPrice,
+  );
+  const [useThinModifier, setUseThinModifier] = useState(
+    DEFAULT_SWITCHES.thinRecords,
+  );
+  const [useBenchThin, setUseBenchThin] = useState(
+    DEFAULT_SWITCHES.benchThinRecords,
+  );
+  const [useBenchStarts, setUseBenchStarts] = useState(
+    DEFAULT_SWITCHES.benchStarts,
+  );
+  const [useRest, setUseRest] = useState(DEFAULT_SWITCHES.rest);
   // off: still to be judged in the backtest, on the rounds from 12 on
-  const [useWet, setUseWet] = useState(false);
+  const [useWet, setUseWet] = useState(DEFAULT_SWITCHES.wet);
+  const [useBenchWet, setUseBenchWet] = useState(DEFAULT_SWITCHES.benchWet);
   // off: better player predictions in the backtest, but no better teams
-  const [useCardRelief, setUseCardRelief] = useState(false);
+  const [useCardRelief, setUseCardRelief] = useState(
+    DEFAULT_SWITCHES.cardRelief,
+  );
+  const [useBenchCardRelief, setUseBenchCardRelief] = useState(
+    DEFAULT_SWITCHES.benchCardRelief,
+  );
   // off: still to be judged in the backtest, on the rounds from 13 on
-  const [useSlump, setUseSlump] = useState(false);
+  const [useSlump, setUseSlump] = useState(DEFAULT_SWITCHES.slump);
   // off: it did better over 2025/26 and worse in 2026/27, by little either way
-  const [useWinChance, setUseWinChance] = useState(false);
+  const [useWinChance, setUseWinChance] = useState(DEFAULT_SWITCHES.winChance);
+  const [useBenchWinChance, setUseBenchWinChance] = useState(
+    DEFAULT_SWITCHES.benchWinChance,
+  );
   const maxTries = useTryCap ? MAX_TRIES : undefined;
-  const benchMaxTries = useTryCap ? MAX_BENCH_TRIES : undefined;
+  const benchMaxTries = useBenchTryCap ? MAX_BENCH_TRIES : undefined;
   // the round still to be played goes by today's prices; both price functions get
   // the whole snapshot, which holds a past round's real prices
   const livePrices = currentRound >= adminRound;
@@ -469,8 +486,9 @@ const TeamBuilder = ({
     const nextRoundPoints = nextRound && getRoundOnlyPoints(nextRound);
     const starterNextRoundPoints = nextRound?.titulaire ? nextRoundPoints : 0;
     const subNextRoundPoints = nextRound?.remplacant ? nextRoundPoints : 0;
-    const fixture = {
+    const { projection, record, benchProjection } = projectRoles({
       player: p,
+      round: currentRound,
       isMatchHome,
       // when looking at a past round, use its actual result
       margin: maxRound
@@ -478,31 +496,17 @@ const TeamBuilder = ({
           parseInt(String(!isMatchHome ? match.but_dom : match.but_ext))
         : teamResultsExpected[p.club] ?? 0,
       maxRound: maxRound || undefined,
-      // a past round keeps the whole bonus of the result it had
-      marginSd: useWinChance && !maxRound ? MARGIN_SD : undefined,
-    };
-    // a past round is shown without adjustments
-    const counted =
-      useCardRelief && !maxRound ? relieveFirstCard(p, currentRound) : p;
-    const starterProjection = projectPlayer({
-      ...fixture,
-      player: counted,
-      maxTries: maxRound ? undefined : maxTries,
+      starter: {
+        tryCap: useTryCap,
+        cardRelief: useCardRelief,
+        winChance: useWinChance,
+      },
+      bench: {
+        tryCap: useBenchTryCap,
+        cardRelief: useBenchCardRelief,
+        winChance: useBenchWinChance,
+      },
     });
-    // bench scores have their own cap on tries
-    const benchProjection = projectPlayer({
-      ...fixture,
-      player: counted,
-      maxTries: maxRound ? undefined : benchMaxTries,
-    });
-    // what the player really did: a forgiven card changes the averages that
-    // predict, not the games played or the points the game gave
-    const record = counted === p ? starterProjection : projectPlayer(fixture);
-    const projection = {
-      ...starterProjection,
-      subPlayerAverage: benchProjection.subPlayerAverage,
-      expectedSubPoints: benchProjection.expectedSubPoints,
-    };
     const nextRoundMinutes = nextRound?.minutes;
     const actualTeamPoints =
       (projection.expectedTeamPoints * nextRoundMinutes) / 80;
@@ -587,12 +591,15 @@ const TeamBuilder = ({
             ),
           })
         : undefined;
+    // the role's own thin-record switch
+    const mixes = thinRole === 'starter' ? useThinModifier : useBenchThin;
+    const mixed = mixes && thinRole && !maxRound ? thinRole : null;
     // either role's pull: it replaces the thin-record mix
     const pull = priceModifier ?? benchPricePull;
     const thinModifier =
       pull !== undefined
         ? pull
-        : useThinModifier && thinRole && !maxRound
+        : mixed
         ? getThinRecordModifier({
             average:
               thinRole === 'starter'
@@ -630,7 +637,6 @@ const TeamBuilder = ({
           });
     // a thin record's minutes are mixed like its points, and the team points
     // follow them
-    const mixed = useThinModifier && thinRole && !maxRound ? thinRole : null;
     const starterMinutes =
       mixed === 'starter'
         ? getThinRecordMinutes({
@@ -653,7 +659,7 @@ const TeamBuilder = ({
         : projection.expectedStarterTeamPoints;
     const expectedSubTeamPoints =
       mixed === 'sub'
-        ? (projection.expectedTeamPoints * subMinutes) / 80
+        ? (projection.expectedBenchTeamPoints * subMinutes) / 80
         : projection.expectedSubTeamPoints;
     // the projection with those figures: what every list and the solver read
     const expected = {
@@ -679,8 +685,9 @@ const TeamBuilder = ({
         : 0;
     const restModifier = useRest ? restHint : 0;
     // everyone at the clubs of a wet match, as the backtest's column "Wet"
-    const wetModifier =
-      useWet && !maxRound && isWet(weather[match.clubdom]) ? WET_POINTS : 0;
+    const wet = !maxRound && isWet(weather[match.clubdom]);
+    const wetModifier = useWet && wet ? WET_POINTS : 0;
+    const benchWetModifier = useBenchWet && wet ? WET_POINTS : 0;
     const slumpHint =
       slump &&
       getSlumpHint(
@@ -702,7 +709,7 @@ const TeamBuilder = ({
     const subPoints =
       expected.expectedSubPoints +
       startsModifier +
-      wetModifier +
+      benchWetModifier +
       (thinRole === 'sub' ? thinModifier : 0);
     // a past round keeps its own figures
     const typedStarterMinutes = maxRound
@@ -751,6 +758,7 @@ const TeamBuilder = ({
       restHint,
       restMinutes,
       wetModifier,
+      benchWetModifier,
       fromLineups: !!lineup,
       thinModifier,
       // which of the two mixes the modifier is
@@ -895,15 +903,20 @@ const TeamBuilder = ({
         shirtModifier: useShirtModifier,
         matchModifier,
         tryCap: useTryCap,
+        benchTryCap: useBenchTryCap,
         priceShrink: usePriceShrink,
-        thinRecords: useThinModifier,
-        benchStarts: useBenchStarts,
         benchPrice: useBenchPrice,
+        thinRecords: useThinModifier,
+        benchThinRecords: useBenchThin,
+        benchStarts: useBenchStarts,
         rest: useRest,
         wet: useWet,
+        benchWet: useBenchWet,
         cardRelief: useCardRelief,
+        benchCardRelief: useBenchCardRelief,
         slump: useSlump,
         winChance: useWinChance,
+        benchWinChance: useBenchWinChance,
         owner,
         maxRound: maxRound || 0,
         budget,
@@ -1130,7 +1143,7 @@ const TeamBuilder = ({
             setFilterByTeamsheet,
           )}
           {toggle(
-            'Shirt number modifier',
+            'Shirt number modifier (starters)',
             useShirtModifier,
             setUseShirtModifier,
             'Adjusts starters whose shirt number today differs from their usual one',
@@ -1139,7 +1152,7 @@ const TeamBuilder = ({
             className="flex items-center gap-1"
             title="Adjusts starters for the match. Home and margin: playing at home or away and your predicted margin, compared with their earlier starts. Line-up price: what the two teamsheets are worth, with each earlier start corrected for the line-ups of that match"
           >
-            Match modifier
+            Match modifier (starters)
             <select
               className="rounded border border-slate-300 bg-white px-1 py-0.5"
               value={matchModifier}
@@ -1153,64 +1166,94 @@ const TeamBuilder = ({
             </select>
           </label>
           {toggle(
-            'Cap tries (1 a match, bench half)',
+            'Try cap (starters)',
             useTryCap,
             setUseTryCap,
-            'Counts no more than one try per match in a player’s average, and half a try in a bench score: more is mostly luck. Team points are unchanged',
+            'Counts no more than one try per match in a starter’s average: more is mostly luck. Team points are unchanged',
           )}
           {toggle(
-            'Pull starters toward their price',
+            'Try cap (bench)',
+            useBenchTryCap,
+            setUseBenchTryCap,
+            'Counts no more than half a try per match in a bench score: a try in a few minutes inflates a short record. Team points are unchanged',
+          )}
+          {toggle(
+            'Price pull (starters)',
             usePriceShrink,
             setUsePriceShrink,
             'Mixes a starter’s average with what his price implies for his position, counted as 5 matches: a cheap player doing well is mostly luck. Replaces the thin-record mix for starters with a price',
           )}
           {toggle(
-            'Temper thin records',
-            useThinModifier,
-            setUseThinModifier,
-            'Mixes the average of a player with 0 or 1 appearance in their role with the typical score for their position',
-          )}
-          {toggle(
-            'Count starts for bench players',
-            useBenchStarts,
-            setUseBenchStarts,
-            'A bench player’s average takes in their starts too, each counted for the typical bench score over the typical start score of the position',
-          )}
-          {toggle(
-            'Pull bench players toward their price',
+            'Price pull (bench)',
             useBenchPrice,
             setUseBenchPrice,
             'Mixes a bench player’s average, starts included, with what the price implies for a bench player of that position, counted as 5 matches. Replaces the thin-record mix for bench players with a price',
           )}
           {toggle(
-            'Rest (minutes in the last 28 days)',
+            'Blending for thin records (starters)',
+            useThinModifier,
+            setUseThinModifier,
+            'Mixes the average of a starter with 0 or 1 earlier start with the typical score for their position',
+          )}
+          {toggle(
+            'Blending for thin records (bench)',
+            useBenchThin,
+            setUseBenchThin,
+            'Mixes the average of a bench player with 0 or 1 earlier appearance, starts counted with “Bench starts”, with the typical score for their position',
+          )}
+          {toggle(
+            'Bench starts',
+            useBenchStarts,
+            setUseBenchStarts,
+            'A bench player’s average takes in their starts too, each counted for the typical bench score over the typical start score of the position',
+          )}
+          {toggle(
+            'Rest, minutes in the last 28 days (starters)',
             useRest,
             setUseRest,
             'Takes a point from a starter for each 80 minutes above 120 played in the four weeks before the match, in the Top 14, Europe and internationals (run “Import matches” on the admin page for the last two), and gives it for fewer: players with a heavy load scored a little less than projected',
           )}
           {toggle(
-            `Rain (${WET_POINTS} in a wet match)`,
+            `Rain, ${WET_POINTS} in a wet match (starters)`,
             useWet,
             setUseWet,
-            'Takes points from every player of a match with 0.5 mm of rain or more (the forecast, for a match to come)',
+            'Takes points from every starter of a match with 0.5 mm of rain or more (the forecast, for a match to come)',
           )}
           {toggle(
-            'Forgive the first card',
+            `Rain, ${WET_POINTS} in a wet match (bench)`,
+            useBenchWet,
+            setUseBenchWet,
+            'Takes points from every bench player of a match with 0.5 mm of rain or more (the forecast, for a match to come)',
+          )}
+          {toggle(
+            'Forgive the first card (starters)',
             useCardRelief,
             setUseCardRelief,
-            'With a red or orange card this season, the first such match is left out of the player’s average. Otherwise the first yellow card’s 10 points are given back',
+            'With a red or orange card this season, the first such match is left out of the player’s average as a starter. Otherwise the first yellow card’s 10 points are given back',
           )}
           {toggle(
-            'Slump (3/4 on the last 2 starts)',
+            'Forgive the first card (bench)',
+            useBenchCardRelief,
+            setUseBenchCardRelief,
+            'The same for the player’s bench score, starts counted in it included',
+          )}
+          {toggle(
+            'Slump, 3/4 on the last 2 starts (starters)',
             useSlump,
             setUseSlump,
             'Takes points from a starter in the best tenth of their position whose last 2 starts average 60% of their average or less: three quarters of the gap, after the price pull',
           )}
           {toggle(
-            'Win bonus by chance of winning',
+            'Win bonus by chance of winning (starters)',
             useWinChance,
             setUseWinChance,
             `Weights the team points of a win, draw or loss by their chance around the margin (spread of ${MARGIN_SD} points), instead of giving a side predicted to win by 1 the whole win bonus`,
+          )}
+          {toggle(
+            'Win bonus by chance of winning (bench)',
+            useBenchWinChance,
+            setUseBenchWinChance,
+            'The same for bench scores',
           )}
           {resettable(
             'starters excluded',
@@ -1541,7 +1584,7 @@ const TeamBuilder = ({
                   {
                     label: 'Rain',
                     data: sortedSubPoints.map(
-                      (p) => p.wetModifier * p.subFactor,
+                      (p) => p.benchWetModifier * p.subFactor,
                     ),
                     borderWidth: 1,
                     backgroundColor: 'steelblue',

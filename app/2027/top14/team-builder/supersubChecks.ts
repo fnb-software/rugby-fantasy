@@ -128,7 +128,7 @@ export const getSupersubChecker = ({
   const rate = (p: any) =>
     estimatePoints({
       pointsPerMinute: getForm(p, baselines[p.position]).pointsPerMinute,
-      teamPoints: p.expectedTeamPoints,
+      teamPoints: p.expectedBenchTeamPoints,
       minutes:
         minutes[`sub:${p.id}`] ??
         getDefaultMinutes(p, 'sub', baselines[p.position]),

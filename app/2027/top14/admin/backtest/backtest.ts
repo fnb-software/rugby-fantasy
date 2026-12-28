@@ -156,6 +156,8 @@ export const predictRound = ({
     weight: number;
     // false mixes the bench only, starters' records left as they are
     starters?: boolean;
+    // false mixes starters only
+    bench?: boolean;
     maxCount?: number;
     minutes?: Record<string, { starterMinutes: number; subMinutes: number }>;
   };
@@ -228,7 +230,8 @@ export const predictRound = ({
       lineup && played.titulaire ? getLineupAdjustment(lineup, p) : null;
     const expected = (role: Role) => {
       const isStarter = role === "starter";
-      const thin = isStarter && blend?.starters === false ? undefined : blend;
+      const mixes = isStarter ? blend?.starters : blend?.bench;
+      const thin = mixes === false ? undefined : blend;
       const roleCount = isStarter ? projection.startCount : projection.subCount;
       // only for those on the bench, as the team builder does
       const withStarts =
