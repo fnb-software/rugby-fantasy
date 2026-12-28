@@ -1066,7 +1066,7 @@ const TeamBuilder = ({
             <select className="rounded border border-slate-300 bg-white px-1 py-0.5" onChange={(e) => setClub(e.target.value)}>
               <option label={'All'} value={''}></option>
               {allClubs.map((club) => (
-                <option label={club} value={club}></option>
+                <option key={club} label={club} value={club}></option>
               ))}
             </select>
           </label>
@@ -1076,6 +1076,7 @@ const TeamBuilder = ({
               <option label={'All'} value={''}></option>
               {allPositions.map((position) => (
                 <option
+                  key={position}
                   label={POSITION_LABELS[position] ?? position}
                   value={position}
                 ></option>
@@ -1088,10 +1089,11 @@ const TeamBuilder = ({
               <option label={'All'} value={''}></option>
               <option label={'Free'} value={'__free__'}></option>
               {allOwners.map((owner) => (
-                <option label={owner} value={owner}></option>
+                <option key={owner} label={owner} value={owner}></option>
               ))}
               {allOwners.map((owner) => (
                 <option
+                  key={`free__${owner}`}
                   label={`${owner} + free`}
                   value={`free__${owner}`}
                 ></option>
@@ -1106,7 +1108,7 @@ const TeamBuilder = ({
             >
               <option label={'All'} value={undefined}></option>
               {TEAMS.map((_, i) => (
-                <option label={`Round ${i + 1}`} value={i + 1}></option>
+                <option key={i} label={`Round ${i + 1}`} value={i + 1}></option>
               )).toReversed()}
             </select>
           </label>
@@ -1777,7 +1779,10 @@ const TeamBuilder = ({
             .filter((round) => round.stats?.points !== undefined)
             .map((round) => {
               return (
-                <div className={round.inTeam && 'font-bold'}>
+                <div
+                  key={round.round}
+                  className={round.inTeam && 'font-bold'}
+                >
                   Round {round.round} - Score {round.stats.points} vs{' '}
                   {round.stats.adversaire.trg}
                 </div>
