@@ -136,8 +136,8 @@ const BacktestRunner = ({
   const [minAppearances, setMinAppearances] = useState(0);
   const [scores, setScores] = useState<TeamScores[]>([]);
   const [scoredWith, setScoredWith] = useState(0);
-  // one for the parameter tables and the solver table; 4, as the margins need
-  // two earlier rounds
+  // one for the parameter tables and the solver table; starts at 4, as the
+  // experiments did before the two shared it
   const [fromRound, setFromRound] = useState(4);
   const [running, setRunning] = useState(false);
   // held here so that "Run backtest" and last season's solve exclude each other

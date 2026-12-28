@@ -21,7 +21,11 @@ import {
   reverseGap,
   type Gap,
 } from './accuracy';
-import { getToneClass } from './tone';
+import {
+  getRemovalPointsTone,
+  getRemovalRoundsTone,
+  getToneClass,
+} from './tone';
 import { SECTION_GROUPS, type Measured } from './ExperimentAccuracy';
 import { GapCell } from './AccuracyCells';
 import Explanation from './Explanation';
@@ -46,7 +50,7 @@ const TEXTS: Record<
       '"Try cap" counts at most one try a match in a starter\'s average. Team points and the game\'s real scores are untouched, and the bench keeps its own cap of half a try on both sides.',
       '"Price pull" pulls a starter\'s average toward what their price implies for their position, counted as 5 matches.',
       '"Blending for thin records" mixes the average and expected minutes of a starter with 0 or 1 earlier start with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price, so expect small differences.',
-      'On the "Team builder without it" side, the figures are what removing the parameter does, without minus with, like "Gain on reference" in the solved teams below: below zero is good for the parameter (green), above zero bad (red). "Rounds better without it" is green when the team did better without it in fewer rounds than it did worse, red when in more.',
+      'On the "Team builder without it" side, the figures are what removing the parameter does, without minus with, like "Gain on reference" in the solved teams below: below zero is good for the parameter (green), above zero bad (red). "Without it: correlation" is coloured only when its whole 95% range is on one side of zero. "Without it: points a round" is coloured by its sign alone, and "Rounds better without it" green when the team did better without it in fewer rounds than it did worse, red when in more: neither is tested for luck, however small the gap.',
     ],
   },
   promising: {
@@ -154,10 +158,9 @@ const ParameterSections = ({
           gap={measures?.get(key)?.gaps.get(side) ?? null}
           lowerIsBetter={side.removal}
         />
-        {/* coloured by the figure as shown, so that "0.0" has none */}
         <td
           className={
-            removed ? getToneClass(-Math.sign(Number(points))) : undefined
+            removed ? getToneClass(getRemovalPointsTone(points)) : undefined
           }
         >
           {points}
@@ -165,7 +168,7 @@ const ParameterSections = ({
         <td
           className={
             removed
-              ? getToneClass(Math.sign(removed.worse - removed.better))
+              ? getToneClass(getRemovalRoundsTone(removed))
               : undefined
           }
         >
