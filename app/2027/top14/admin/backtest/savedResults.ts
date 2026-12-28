@@ -11,7 +11,8 @@ import type { Variant } from './experiments';
 // corrected past data (player stats, odds, weather, referees, imported
 // matches, a transfer or a change of position): every saved score then counts
 // as missing and the next run overwrites it. For one column only, bump that column's `version` instead
-// (`EXPERIMENTS` in experiments.ts, `METHODS` in BacktestRunner.tsx).
+// (`BUILDER_PARAMETERS` and `IDEAS` in experiments.ts, `METHODS` in
+// BacktestRunner.tsx).
 export const RESULTS_VERSION = 1;
 
 // What a column is solved from that can come in after the round: until a round

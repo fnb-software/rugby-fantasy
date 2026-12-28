@@ -20,7 +20,7 @@ import {
 } from './picks';
 import type { LeaderTeamList, MyTeam, MyTeams } from '../../myTeam';
 import Explanation from './Explanation';
-import { EXPERIMENTS, predictVariant } from './experiments';
+import { CAPTAIN_VARIANTS, predictVariant } from './experiments';
 import { getVenueModel } from '../../team-builder/venueModifier';
 import { withBenchCarries } from './benchCarries';
 import { withBenchSplit } from './benchSplitColumn';
@@ -43,7 +43,7 @@ const getTeamPick = (team: MyTeam | undefined, role: PickRole) =>
 const CAPTAIN_COLUMNS: Column[] = [
   { key: 'current', label: 'Plain' },
   { key: 'all', label: 'Builder' },
-  ...EXPERIMENTS.map(({ key, label }) => ({
+  ...CAPTAIN_VARIANTS.map(({ key, label }) => ({
     key: `exp:${key}` as const,
     label,
   })),
@@ -442,7 +442,7 @@ const predictExperiments = ({
   const lineupModel = getPlayedLineupModel(players, fixtures, round);
   const backModel = getPlayedBackModel(players, fixtures, round);
   return Object.fromEntries(
-    EXPERIMENTS.map((variant) => [
+    CAPTAIN_VARIANTS.map((variant) => [
       variant.key,
       predictVariant({
         players,

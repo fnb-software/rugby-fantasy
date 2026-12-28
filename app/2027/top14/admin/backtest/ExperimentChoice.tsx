@@ -1,75 +1,76 @@
 'use client';
 import type { Dispatch, SetStateAction } from 'react';
-import { EXPERIMENTS, REFERENCE, type Variant } from './experiments';
+import { DEFAULT_CHOICE, VARIANTS } from './experiments';
+import { SECTION_GROUPS } from './ExperimentAccuracy';
 
-export const ALL_KEYS = EXPERIMENTS.map(({ key }) => key);
+const ALL_KEYS = VARIANTS.map(({ key }) => key);
 
-// The reference always runs, to compare with
-export const getVariants = (chosen: string[]): Variant[] => [
-  REFERENCE,
-  ...EXPERIMENTS.filter(({ key }) => chosen.includes(key)),
+const PRESETS = [
+  { label: 'Default', keys: DEFAULT_CHOICE },
+  { label: 'All', keys: ALL_KEYS },
+  { label: 'None', keys: [] },
 ];
 
-// Which experiments, from which round: shown in the experiments section, and
-// used by its solver run and by "Measure accuracy"
+// From which round, on which players the parameter tables measure accuracy, and
+// shortcuts for the tables' "Solve" boxes
 const ExperimentChoice = ({
   fromRound,
   setFromRound,
+  group,
+  setGroup,
   chosen,
   setChosen,
   disabled,
 }: {
   fromRound: number;
   setFromRound: (round: number) => void;
+  group: string;
+  setGroup: (group: string) => void;
   chosen: string[];
   setChosen: Dispatch<SetStateAction<string[]>>;
   disabled: boolean;
 }) => (
-  <fieldset
-    className="flex max-w-4xl flex-wrap items-center gap-x-4 gap-y-1"
-    disabled={disabled}
-  >
-    <legend className="font-bold">
-      Experiments ({chosen.length} of {ALL_KEYS.length}), from round{' '}
+  <div className="flex max-w-4xl flex-wrap items-center gap-x-4 gap-y-1">
+    <label>
+      From round{' '}
       <input
         type="number"
         min={2}
         value={fromRound}
+        disabled={disabled}
         onChange={(e) => setFromRound(parseInt(e.target.value) || 2)}
-        className="border rounded px-2 py-1 w-16 font-normal"
+        className="border rounded px-2 py-1 w-16"
       />
-    </legend>
-    {EXPERIMENTS.map(({ key, label }) => (
-      <label key={key} className="flex items-center gap-1">
-        <input
-          type="checkbox"
-          checked={chosen.includes(key)}
-          onChange={(e) =>
-            setChosen((keys) =>
-              e.target.checked
-                ? [...keys, key]
-                : keys.filter((other) => other !== key),
-            )
-          }
-        />
-        {label}
-      </label>
-    ))}
-    <button
-      type="button"
-      onClick={() => setChosen(ALL_KEYS)}
-      className="rounded bg-slate-200 px-2 py-0.5 hover:bg-slate-300"
-    >
-      All
-    </button>
-    <button
-      type="button"
-      onClick={() => setChosen([])}
-      className="rounded bg-slate-200 px-2 py-0.5 hover:bg-slate-300"
-    >
-      None
-    </button>
-  </fieldset>
+    </label>
+    <label>
+      Parameter tables&apos; accuracy on{' '}
+      <select
+        value={group}
+        onChange={(e) => setGroup(e.target.value)}
+        className="border rounded px-2 py-1"
+      >
+        {SECTION_GROUPS.map(({ key, label }) => (
+          <option key={key} value={key}>
+            {label}
+          </option>
+        ))}
+      </select>
+    </label>
+    <span className="flex items-center gap-2">
+      Solve ({chosen.length} of {ALL_KEYS.length} ticked):
+      {PRESETS.map(({ label, keys }) => (
+        <button
+          key={label}
+          type="button"
+          disabled={disabled}
+          onClick={() => setChosen(keys)}
+          className="rounded bg-slate-200 px-2 py-0.5 hover:bg-slate-300"
+        >
+          {label}
+        </button>
+      ))}
+    </span>
+  </div>
 );
 
 export default ExperimentChoice;

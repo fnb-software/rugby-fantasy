@@ -154,6 +154,8 @@ export const predictRound = ({
   blend?: {
     typical: TypicalScores;
     weight: number;
+    // false mixes the bench only, starters' records left as they are
+    starters?: boolean;
     maxCount?: number;
     minutes?: Record<string, { starterMinutes: number; subMinutes: number }>;
   };
@@ -226,6 +228,7 @@ export const predictRound = ({
       lineup && played.titulaire ? getLineupAdjustment(lineup, p) : null;
     const expected = (role: Role) => {
       const isStarter = role === "starter";
+      const thin = isStarter && blend?.starters === false ? undefined : blend;
       const roleCount = isStarter ? projection.startCount : projection.subCount;
       // only for those on the bench, as the team builder does
       const withStarts =
@@ -269,19 +272,19 @@ export const predictRound = ({
       const mixed =
         prior !== undefined
           ? blendAverage({ average, count, typical: prior, weight: pull!.weight })
-          : blend && count <= (blend.maxCount ?? Infinity)
+          : thin && count <= (thin.maxCount ?? Infinity)
           ? blendAverage({
               average,
               count,
-              typical: blend.typical[typicalKey(p.position, role)] ?? 0,
-              weight: blend.weight,
+              typical: thin.typical[typicalKey(p.position, role)] ?? 0,
+              weight: thin.weight,
             })
           : average;
       const individual = mixed + (roleStrength?.coming ?? 0);
       const team = isStarter
         ? projection.expectedStarterTeamPoints
         : projection.expectedSubTeamPoints;
-      const typical = blend?.minutes?.[p.position];
+      const typical = thin?.minutes?.[p.position];
       if (!typical) return individual + team;
       const minutes = getThinRecordMinutes({
         minutes: isStarter ? projection.starterMinutes : projection.subMinutes,
