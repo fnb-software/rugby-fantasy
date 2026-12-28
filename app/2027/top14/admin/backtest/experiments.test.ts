@@ -6,6 +6,7 @@ import {
   clipMargins,
   DEFAULT_CHOICE,
   getHalfWayMargins,
+  getRemovalGain,
   getScoreGain,
   getVariants,
   PLAIN,
@@ -246,6 +247,39 @@ describe('getScoreGain', () => {
 
   it('gives nothing without a round that has both', () => {
     assert.equal(getScoreGain([{ scores: { with: 1 } }], side), null);
+  });
+});
+
+describe('getRemovalGain', () => {
+  const side = { variant: REFERENCE, having: 'with', lacking: 'without' };
+
+  it('counts without minus with, and the rounds better and worse without', () => {
+    const results: { scores: Record<string, number> }[] = [
+      { scores: { with: 110, without: 100 } },
+      { scores: { with: 90, without: 94 } },
+      { scores: { with: 100, without: 100 } },
+    ];
+    assert.deepEqual(getRemovalGain(results, side), {
+      points: -2,
+      better: 1,
+      worse: 1,
+      rounds: 3,
+    });
+  });
+
+  it('gives nothing without a round that has both', () => {
+    assert.equal(getRemovalGain([], side), null);
+  });
+});
+
+describe('sides shown as a removal', () => {
+  it('are the "Team builder without it" ones only', () => {
+    for (const { key, rows } of SECTIONS) {
+      for (const { alone, builder } of rows) {
+        assert.equal(!!alone.removal, false);
+        assert.equal(!!builder.removal, key === 'builder');
+      }
+    }
   });
 });
 

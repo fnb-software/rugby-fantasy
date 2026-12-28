@@ -1,4 +1,5 @@
 import { getAccuracy, type Gap, type Pair } from './accuracy';
+import { getGapTone, getToneClass } from './tone';
 
 // One cell per column, "error · correlation". In each row the lowest error and
 // the highest correlation are highlighted, as shown (ties included), unless every
@@ -57,17 +58,18 @@ export const AccuracyCells = ({ pairs }: { pairs: Pair[][] }) => {
 
 // One column's correlation minus the reference's, green or red when the whole
 // 95% range is on one side of zero
-export const GapCell = ({ gap }: { gap: Gap | null }) => {
+export const GapCell = ({
+  gap,
+  lowerIsBetter,
+}: {
+  gap: Gap | null;
+  // below zero is the good side
+  lowerIsBetter?: boolean;
+}) => {
   const sign = (x: number) => `${x >= 0 ? '+' : ''}${x.toFixed(2)}`;
   return (
     <td
-      className={
-        gap && gap.low > 0
-          ? '!bg-emerald-100 text-emerald-900'
-          : gap && gap.high < 0
-          ? '!bg-red-100 text-red-900'
-          : undefined
-      }
+      className={gap ? getToneClass(getGapTone(gap, lowerIsBetter)) : undefined}
     >
       {gap ? (
         <>

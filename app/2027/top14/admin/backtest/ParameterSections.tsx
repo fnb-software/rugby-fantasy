@@ -6,6 +6,7 @@ import {
   type SetStateAction,
 } from 'react';
 import {
+  getRemovalGain,
   getScoreGain,
   PLAIN,
   REFERENCE,
@@ -14,7 +15,17 @@ import {
   type SectionKey,
   type Side,
 } from './experiments';
-import { getAccuracy, getCorrelationGap, type Gap } from './accuracy';
+import {
+  getAccuracy,
+  getCorrelationGap,
+  reverseGap,
+  type Gap,
+} from './accuracy';
+import {
+  getRemovalPointsTone,
+  getRemovalRoundsTone,
+  getToneClass,
+} from './tone';
 import { SECTION_GROUPS, type Measured } from './ExperimentAccuracy';
 import { GapCell } from './AccuracyCells';
 import Explanation from './Explanation';
@@ -39,32 +50,33 @@ const TEXTS: Record<
       '"Try cap" counts at most one try a match in a starter\'s average. Team points and the game\'s real scores are untouched, and the bench keeps its own cap of half a try on both sides.',
       '"Price pull" pulls a starter\'s average toward what their price implies for their position, counted as 5 matches.',
       '"Blending for thin records" mixes the average and expected minutes of a starter with 0 or 1 earlier start with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price, so expect small differences.',
+      'On the "Team builder without it" side, the figures are what removing the parameter does, without minus with, like "Gain on reference" in the solved teams below: below zero is good for the parameter (green), above zero bad (red). "Without it: correlation" is coloured only when its whole 95% range is on one side of zero. "Without it: points a round" is coloured by its sign alone, and "Rounds better without it" green when the team did better without it in fewer rounds than it did worse, red when in more: neither is tested for luck, however small the gap.',
     ],
   },
   promising: {
     builderHeading: 'Team builder + it',
-    why: 'Ideas worth watching, not adopted. Their place here is a choice, not a result: none has proved itself.',
+    why: 'Ideas not adopted whose "It adds: correlation" was green on at least one side and group of starters, on rounds 4 to 13 of 2026/27. They were sorted once: the list does not follow later figures. With this many ideas and figures, a green can be luck.',
     read: [
       '"Line-up price" replaces home and margin: each earlier start is corrected for what the two line-ups of that match were worth, and the coming match\'s is added back, for starters only; who played stands in for the teamsheets. A match without line-up prices falls back to home and margin in the team builder, and to nothing in "Plain + it". It was chosen on matches up to round 11, so judge it from round 12.',
-      '"Win bonus by chance of winning" averages the team points over the likely spread of the result instead of taking them at the predicted margin.',
-      '"Rest" takes a point from a starter for each 80 minutes above 120 played in the 28 days before the match, in all competitions, and gives it for fewer (Europe and internationals once "Import matches" has run on the admin page). It was drawn from matches up to round 11, so judge it from round 12.',
-      '"Slump" changes only starters who are in the best tenth of their position by average (4 starts or more) and whose last 2 starts average 60% of it or less: their average becomes half the season and half those 2, before the price pull. "3/4" is the same players with three quarters on those 2 starts. It was chosen on matches up to round 12, so judge it from round 13, mostly on the "slumping outliers" accuracy table below.',
-      `"Wet" takes ${-WET_POINTS} points off everyone in a wet match, the fixture card's rain hint. It needs the round's weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.`,
+      '"Margins half way to line-up price" moves each bookmaker margin half way to the margin the two line-ups\' prices imply, where a match has both.',
+      `"Referee" adds ${REFEREE_POINTS} points to everyone in a match refereed by Benoit Rousselet, whose matches produced more points than projected (more carries and tackles, fewer penalties). It needs the referees saved from the admin page, and only rounds he refereed can differ. He was picked on matches up to round 11, so judge it from round 12.`,
+      '"Backs: pack and backline" changes backs only: instead of home and margin, each earlier start is corrected for what their back line and their pack were worth against the other side\'s (average price) and home or away, and the coming match\'s is added back; who played stands in for the teamsheets. Forwards keep home and margin in the team builder, and get neither in "Plain + it". It was chosen on matches up to round 11, so judge it from round 12.',
+      '"Price pull, weight 8" replaces the price pull: the price counts as 8 matches instead of 5.',
+      '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
+      '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
     ],
   },
   other: {
     builderHeading: 'Team builder + it',
-    why: 'Every other idea tried. None is dropped: few have clearly failed.',
+    why: 'Every other idea tried: none had a green "It adds: correlation" on rounds 4 to 13 of 2026/27. None is dropped: few have clearly failed.',
     read: [
-      '"Margins half way to line-up price" moves each bookmaker margin half way to the margin the two line-ups\' prices imply, where a match has both.',
+      '"Win bonus by chance of winning" averages the team points over the likely spread of the result instead of taking them at the predicted margin.',
+      '"Rest" takes a point from a starter for each 80 minutes above 120 played in the 28 days before the match, in all competitions, and gives it for fewer (Europe and internationals once "Import matches" has run on the admin page). It was drawn from matches up to round 11, so judge it from round 12.',
+      '"Slump" changes only starters who are in the best tenth of their position by average (4 starts or more) and whose last 2 starts average 60% of it or less: their average becomes half the season and half those 2, before the price pull. "3/4" is the same players with three quarters on those 2 starts. It was chosen on matches up to round 12, so judge it from round 13, mostly on the "slumping outliers" accuracy table below.',
+      `"Wet" takes ${-WET_POINTS} points off everyone in a wet match, the fixture card's rain hint. It needs the round's weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.`,
       '"First card forgiven" is the team builder\'s "Forgive the first card" setting: with a red or orange card earlier in the season, the first such match is left out of the player\'s average; otherwise the first yellow card\'s 10 points are given back. It was chosen on matches up to round 11, so judge it from round 12.',
-      `"Referee" adds ${REFEREE_POINTS} points to everyone in a match refereed by Benoit Rousselet, whose matches produced more points than projected (more carries and tackles, fewer penalties). It needs the referees saved from the admin page, and only rounds he refereed can differ. He was picked on matches up to round 11, so judge it from round 12.`,
       '"Margins capped at ±5" holds every margin within 5 points either way, so a big favourite counts no more than a modest one. Judge it from round 13.',
-      '"Backs: pack and backline" changes backs only: instead of home and margin, each earlier start is corrected for what their back line and their pack were worth against the other side\'s (average price) and home or away, and the coming match\'s is added back; who played stands in for the teamsheets. Forwards keep home and margin in the team builder, and get neither in "Plain + it". It was chosen on matches up to round 11, so judge it from round 12.',
       '"Bench games at half" adds a starter\'s bench games to their average, scaled up by the position\'s typical start score over its typical bench score, each counted as half a game. Only starter rows can differ. It was chosen on matches up to round 11, so judge it from round 12.',
-      '"Price pull, weight 8" replaces the price pull: the price counts as 8 matches instead of 5.',
-      '"Fade 0.9" weights each earlier appearance in a role by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
-      '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
       '"Form" mixes in the average of the latest 3 appearances in a role: half and half, or those 3 only.',
     ],
   },
@@ -133,18 +145,35 @@ const ParameterSections = ({
     scores: RoundScores[],
     first?: string,
   ) => {
-    const gain = getScoreGain(scores, side);
+    const removed = side.removal ? getRemovalGain(scores, side) : null;
+    const gain = side.removal ? removed : getScoreGain(scores, side);
+    const points = gain
+      ? `${gain.points > 0 ? '+' : ''}${gain.points.toFixed(1)}`
+      : '-';
     const { key } = side.variant;
     return (
       <>
         <td className={first}>{measures?.get(key)?.text ?? '-'}</td>
-        <GapCell gap={measures?.get(key)?.gaps.get(side) ?? null} />
-        <td>
-          {gain
-            ? `${gain.points > 0 ? '+' : ''}${gain.points.toFixed(1)}`
-            : '-'}
+        <GapCell
+          gap={measures?.get(key)?.gaps.get(side) ?? null}
+          lowerIsBetter={side.removal}
+        />
+        <td
+          className={
+            removed ? getToneClass(getRemovalPointsTone(points)) : undefined
+          }
+        >
+          {points}
         </td>
-        <td>{gain ? `${gain.better}/${gain.rounds}` : '-'}</td>
+        <td
+          className={
+            removed
+              ? getToneClass(getRemovalRoundsTone(removed))
+              : undefined
+          }
+        >
+          {gain ? `${gain.better}/${gain.rounds}` : '-'}
+        </td>
       </>
     );
   };
@@ -212,9 +241,9 @@ const ParameterSections = ({
     <>
       {SECTIONS.map(({ key, title, rows }) => {
         const { builderHeading, why, read } = TEXTS[key];
-        return (
-          <section key={key} className="flex flex-col gap-2 items-start w-full">
-            <h2 className="font-bold mt-2">{title}</h2>
+        const heading = <h2 className="font-bold inline">{title}</h2>;
+        const content = (
+          <div className="flex flex-col gap-2 items-start w-full pt-2">
             <Explanation why={why} read={read} />
             <TableScroll>
               <table className="text-right">
@@ -253,9 +282,11 @@ const ParameterSections = ({
                   )}
                   <tr>
                     <th className="text-left">Parameter</th>
-                    {[0, 1].map((side) => (
-                      <SideHeadings key={side} past={!!past} />
-                    ))}
+                    <SideHeadings past={!!past} />
+                    <SideHeadings
+                      past={!!past}
+                      removal={rows.every(({ builder }) => builder.removal)}
+                    />
                   </tr>
                 </thead>
                 <tbody>
@@ -270,6 +301,22 @@ const ParameterSections = ({
                 </tbody>
               </table>
             </TableScroll>
+          </div>
+        );
+        return (
+          <section key={key} className="w-full mt-2">
+            {key === 'builder' ? (
+              <>
+                {heading}
+                {content}
+              </>
+            ) : (
+              // folded, but still in the page, so "Copy results" has it
+              <details>
+                <summary className="cursor-pointer">{heading}</summary>
+                {content}
+              </details>
+            )}
           </section>
         );
       })}
@@ -281,20 +328,32 @@ export default ParameterSections;
 
 // --- helpers ---
 
-const SideHeadings = ({ past }: { past: boolean }) => (
+const SideHeadings = ({
+  past,
+  removal,
+}: {
+  past: boolean;
+  removal?: boolean;
+}) => (
   <>
     <th className={COLUMN_GROUP}>Solve</th>
-    <FigureHeadings />
-    {past && <FigureHeadings first={COLUMN_GROUP} />}
+    <FigureHeadings removal={removal} />
+    {past && <FigureHeadings first={COLUMN_GROUP} removal={removal} />}
   </>
 );
 
-const FigureHeadings = ({ first }: { first?: string }) => (
+const FigureHeadings = ({
+  first,
+  removal,
+}: {
+  first?: string;
+  removal?: boolean;
+}) => (
   <>
     <th className={first}>Error · correlation</th>
-    <th>It adds: correlation</th>
-    <th>It adds: points a round</th>
-    <th>Rounds better with it</th>
+    <th>{removal ? 'Without it' : 'It adds'}: correlation</th>
+    <th>{removal ? 'Without it' : 'It adds'}: points a round</th>
+    <th>Rounds better {removal ? 'without' : 'with'} it</th>
   </>
 );
 
@@ -325,9 +384,13 @@ const getSideAccuracy = (
   measure(REFERENCE.key);
   for (const { alone, builder } of SECTIONS.flatMap(({ rows }) => rows)) {
     for (const side of [alone, builder]) {
+      const gap = getCorrelationGap(
+        byRound(side.having),
+        byRound(side.lacking),
+      );
       measure(side.variant.key).gaps.set(
         side,
-        getCorrelationGap(byRound(side.having), byRound(side.lacking)),
+        gap && side.removal ? reverseGap(gap) : gap,
       );
     }
   }

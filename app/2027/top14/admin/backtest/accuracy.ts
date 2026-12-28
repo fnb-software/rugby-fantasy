@@ -127,6 +127,13 @@ export const getCorrelationGap = (
   return { difference: base[0] - base[1], low: at(0.025), high: at(0.975) };
 };
 
+// The same gap the other way round: `b` minus `a`
+export const reverseGap = ({ difference, low, high }: Gap): Gap => ({
+  difference: -difference,
+  low: -high,
+  high: -low,
+});
+
 // A round's predictions replaced by their rank, from 0 (lowest) to 1, ties
 // sharing theirs: what an order without points, like the checklist's, can be
 // measured by
