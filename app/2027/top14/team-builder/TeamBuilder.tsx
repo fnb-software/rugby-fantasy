@@ -1219,7 +1219,7 @@ const TeamBuilder = ({
                     backgroundColor: 'orange',
                   },
                   {
-                    label: 'Price / thin record modifier',
+                    label: 'Price pull',
                     data: sortedStarterPoints.map((p) =>
                       p.isTeamsheetStarter ? p.thinModifier * p.starterFactor : 0,
                     ),
