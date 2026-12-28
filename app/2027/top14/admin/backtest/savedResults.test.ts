@@ -4,6 +4,7 @@ import {
   BEST_COLUMN,
   type Column,
   createResultsCache,
+  type Entry,
   experimentColumn,
   getRoundStatuses,
   mergeSavedResults,
@@ -105,6 +106,41 @@ describe('getRoundStatuses', () => {
     assert.deepEqual(makeStatuses()[2].missing, ['weather', 'referees']);
   });
 
+  const untilUpload = (overrides?: Parameters<typeof makeStatuses>[0]) =>
+    Object.entries(makeStatuses(overrides))
+      .filter(([, status]) => status.untilUpload)
+      .map(([round]) => Number(round));
+
+  it('saves the last played round until the next upload', () => {
+    assert.deepEqual(untilUpload(), [2]);
+  });
+
+  it('does so too while that round is short of players', () => {
+    const players = [...makeSquad('Pau', [1, 2]), ...makeSquad('Lyon', [1])];
+    assert.deepEqual(untilUpload({ players }), [2]);
+  });
+
+  it('does not once that round is settled', () => {
+    const teamsheets = { '3': { Pau: teamsheet } };
+    assert.deepEqual(untilUpload({ teamsheets }), []);
+  });
+
+  it('does not for a round with a match still to play', () => {
+    const unplayed = makeMatch({ statut: 'lib_match_a_venir' });
+    const fixtures = { 1: [makeMatch()], 2: [makeMatch(), unplayed] };
+    assert.deepEqual(untilUpload({ fixtures }), []);
+  });
+
+  it('does not for an older round short of players', () => {
+    const players = [...makeSquad('Pau', [1, 2]), ...makeSquad('Lyon', [2])];
+    assert.equal(makeStatuses({ players })[1].untilUpload, false);
+  });
+
+  it('does not for a past season', () => {
+    const players = makeSquad('Pau', [1, 2]);
+    assert.deepEqual(untilUpload({ players, past: true }), []);
+  });
+
   it('counts the matches with bookmaker odds', () => {
     const fixtures = {
       1: [makeMatch(), makeMatch({ clubdom: 'Lyon', clubext: 'Pau' })],
@@ -177,6 +213,30 @@ describe('mergeSavedResults', () => {
     );
   });
 
+  const merge = (stored: Entry, incoming: Entry) =>
+    mergeSavedResults(
+      makeSaved({ rounds: { '2': { best: stored } } }),
+      makeSaved({ rounds: { '2': { best: incoming } } }),
+    )?.rounds['2'].best;
+
+  it('keeps a settled score over a marked one', () => {
+    assert.deepEqual(merge([1, 100], [1, 50, 0, 2000]), [1, 100]);
+  });
+
+  it('replaces a marked score with a settled one', () => {
+    assert.deepEqual(merge([1, 100, 0, 2000], [1, 50]), [1, 50]);
+  });
+
+  it('keeps the score marked with the later upload', () => {
+    assert.deepEqual(merge([1, 100, 0, 2000], [1, 50, 0, 1000]), [
+      1, 100, 0, 2000,
+    ]);
+  });
+
+  it('takes a marked score solved with more odds', () => {
+    assert.deepEqual(merge([1, 100, 6], [1, 50, 7, 1000]), [1, 50, 7, 1000]);
+  });
+
   it('writes nothing over results of a newer version', () => {
     const stored = makeSaved({ version: 2 });
     assert.equal(mergeSavedResults(stored, makeSaved({ version: 1 })), null);
@@ -186,6 +246,11 @@ describe('mergeSavedResults', () => {
 describe('parseSavedResults', () => {
   it('accepts saved results', () => {
     assert.deepEqual(parseSavedResults(makeSaved()), makeSaved());
+  });
+
+  it('accepts a score marked with an upload time', () => {
+    const marked = makeSaved({ rounds: { '2': { best: [1, 100, 0, 1000] } } });
+    assert.deepEqual(parseSavedResults(marked), marked);
   });
 
   it('refuses a score that is not a number', () => {
@@ -330,5 +395,96 @@ describe('createResultsCache', () => {
     assert.equal(tries, 1);
     await cache.startRun().save();
     assert.equal(tries, 2);
+  });
+});
+
+// round 3 is the last played one, without next teamsheets unless `settled`
+describe('createResultsCache, last played round', () => {
+  const setup = ({
+    entry,
+    snapshotAt,
+    settled = false,
+    withOdds = 7,
+  }: {
+    entry?: Entry;
+    snapshotAt?: number;
+    settled?: boolean;
+    withOdds?: number;
+  }) => {
+    const sent: SavedResults[] = [];
+    const cache = createResultsCache({
+      initial: makeSaved({
+        rounds: entry ? { '3': { 'exp:new': entry } } : {},
+      }),
+      statuses: {
+        3: {
+          unsettled: settled ? undefined : 'teamsheets',
+          untilUpload: !settled,
+          missing: [],
+          matches: 7,
+          withOdds,
+        },
+      },
+      snapshotAt,
+      send: async (results) => {
+        sent.push(results);
+      },
+      onSaved: () => {},
+    });
+    const run = cache.startRun();
+    const score = (column = makeColumn()) =>
+      run.score(3, column, async () => ({ points: 1, optimal: true }));
+    const saved = async () => {
+      await run.save();
+      return sent.map((results) => results.rounds['3']['exp:new']);
+    };
+    return { score, saved };
+  };
+
+  it('saves a score marked with the upload time', async () => {
+    const { score, saved } = setup({ snapshotAt: 1000 });
+    await score();
+    assert.deepEqual(await saved(), [[1, 1, 0, 1000]]);
+  });
+
+  it('saves nothing when the upload time is unknown', async () => {
+    const { score, saved } = setup({});
+    await score();
+    assert.deepEqual(await saved(), []);
+  });
+
+  it('reuses a score of the same upload and writes nothing', async () => {
+    const { score, saved } = setup({ entry: [1, 50, 0, 1000], snapshotAt: 1000 });
+    assert.equal(await score(), 50);
+    assert.deepEqual(await saved(), []);
+  });
+
+  it('solves again after a newer upload', async () => {
+    const { score, saved } = setup({ entry: [1, 50, 0, 1000], snapshotAt: 2000 });
+    assert.equal(await score(), 1);
+    assert.deepEqual(await saved(), [[1, 1, 0, 2000]]);
+  });
+
+  it('does not reuse a marked score when the upload time is unknown', async () => {
+    const { score } = setup({ entry: [1, 50, 0, 1000] });
+    assert.equal(await score(), 1);
+  });
+
+  it('solves again once more matches have odds', async () => {
+    const { score } = setup({ entry: [1, 50, 6, 1000], snapshotAt: 1000 });
+    assert.equal(await score(makeColumn({ usesOdds: true })), 1);
+  });
+
+  it('keeps the score for good once settled, though no run asks for it', async () => {
+    const entry: Entry = [1, 50, 7, 1000];
+    const { saved } = setup({ entry, snapshotAt: 1000, settled: true });
+    assert.deepEqual(await saved(), [[1, 50, 7]]);
+  });
+
+  it('solves a stale marked score again once settled', async () => {
+    const entry: Entry = [1, 50, 0, 1000];
+    const { score, saved } = setup({ entry, snapshotAt: 2000, settled: true });
+    assert.equal(await score(), 1);
+    assert.deepEqual(await saved(), [[1, 1]]);
   });
 });

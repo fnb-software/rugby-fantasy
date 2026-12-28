@@ -1,6 +1,6 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { get, isLocalData, put } from './blob';
@@ -21,6 +21,14 @@ describe('local data', () => {
     await put('a/b/c.json', '{"x":1}', options);
     const result = await get('a/b/c.json', options);
     assert.equal(await new Response(result!.stream).text(), '{"x":1}');
+  });
+
+  it('gives when a file was last written', async () => {
+    await put('when.json', '{}', options);
+    const at = new Date('2026-01-02T03:04:05Z');
+    await utimes(path.join(dir, 'when.json'), at, at);
+    const result = await get('when.json', options);
+    assert.deepEqual(result?.uploadedAt, at);
   });
 
   it('returns null for a key that holds nothing', async () => {
