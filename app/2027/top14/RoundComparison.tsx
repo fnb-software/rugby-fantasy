@@ -5,7 +5,7 @@ import {
   DEFAULT_OPTIONS,
   describeOptions,
   getBuilderPrediction,
-  OPTION_LABELS,
+  OPTION_GROUPS,
   type BuilderOptions,
 } from './team-builder/builderPrediction';
 import { solveTeam } from './admin/backtest/teamScore';
@@ -13,6 +13,7 @@ import type { MyTeam, MyTeams } from './myTeam';
 import { getTeamScorer } from './myTeamScore';
 import { getActualAppearance } from './team-builder/actualAppearance';
 import { inShirtOrder } from './inShirtOrder';
+import ParameterGroup from './team-builder/ParameterGroup';
 
 export type Comparison = {
   players: any[];
@@ -22,8 +23,6 @@ export type Comparison = {
   // your real team and the best of the top 3 leaders, by round
   myTeams: MyTeams;
   leaderTeams: MyTeams;
-  // by round, then player id: minutes in the four weeks before
-  recentMinutes: Record<string, Record<number, number>>;
 };
 
 type Solved = { label: string; team?: MyTeam; error?: string };
@@ -41,8 +40,7 @@ const RoundComparison = ({
   bestIds: number[];
   comparison: Comparison;
 }) => {
-  const { players, fixtures, bookMargins, myTeams, leaderTeams, recentMinutes } =
-    comparison;
+  const { players, fixtures, bookMargins, myTeams, leaderTeams } = comparison;
   const [solved, setSolved] = useState<Solved[]>([]);
   const [options, setOptions] = useState<BuilderOptions>(DEFAULT_OPTIONS);
   const [solving, setSolving] = useState(false);
@@ -62,7 +60,6 @@ const RoundComparison = ({
         bookMargins: bookMargins[String(round)],
         round,
         options,
-        recentMinutes: recentMinutes[String(round)],
       });
       if (!predictions) throw new Error('No margins');
       const { teamIds, captainId } = await solveTeam(predictions);
@@ -83,19 +80,29 @@ const RoundComparison = ({
   return (
     <div className="flex flex-col items-center gap-3">
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-sm">
-        <span className="font-bold">Solver with the builder options:</span>
-        {(Object.keys(OPTION_LABELS) as (keyof BuilderOptions)[]).map((key) => (
-          <label key={key} className="flex items-center gap-1">
-            <input
-              type="checkbox"
-              checked={options[key]}
-              onChange={(e) =>
-                setOptions((o) => ({ ...o, [key]: e.target.checked }))
-              }
-            />
-            {OPTION_LABELS[key]}
-          </label>
-        ))}
+        <span className="basis-full text-center font-bold">
+          Solver with the builder options:
+        </span>
+        <div className="flex basis-full justify-center">
+          <div className="flex flex-col gap-3">
+            {OPTION_GROUPS.map((group) => (
+              <ParameterGroup key={group.title} title={group.title}>
+                {group.options.map(([key, label]) => (
+                  <label key={key} className="flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={options[key]}
+                      onChange={(e) =>
+                        setOptions((o) => ({ ...o, [key]: e.target.checked }))
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
+              </ParameterGroup>
+            ))}
+          </div>
+        </div>
         <button
           className="border rounded px-2 py-1 disabled:opacity-50"
           disabled={solving || !hasOdds || round < 2}

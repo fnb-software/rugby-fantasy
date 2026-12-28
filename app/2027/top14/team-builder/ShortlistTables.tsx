@@ -7,8 +7,6 @@ import { POSITION_LABELS } from '../statsUtil';
 import ActualResult from './ActualResult';
 import LatestGames from './LatestGames';
 import MinutesInput from './MinutesInput';
-import { SHOWN_REST_MALUS } from './restModifier';
-import { describeShirtHistory } from './shirtModifier';
 import { describeBreak, type Break } from './backAfterBreak';
 import type { getForm } from './shortlist';
 import type { Role, ShortlistProps, ShortlistRow } from './shortlistRows';
@@ -61,10 +59,10 @@ export const StarterTable = ({
               highlightIds?.includes(row.player.id) ? 'bg-yellow-100' : ''
             }`}
           >
-            <PlayerCell player={row.player} found={breaks.get(row.player.id)}>
-              <ShirtNote player={row.player} />
-              <RestNote player={row.player} />
-            </PlayerCell>
+            <PlayerCell
+              player={row.player}
+              found={breaks.get(row.player.id)}
+            />
             <td className="px-1 text-center">
               <MarginBadge margin={margins[row.player.club]} />
             </td>
@@ -193,12 +191,10 @@ export const SupersubTable = ({
 const PlayerCell = ({
   player,
   found,
-  children,
 }: {
   player: any;
   // set for a player back after a break or not seen yet
   found?: Break;
-  children?: ReactNode;
 }) => (
   // a violet bar, which shows whatever colour the row has
   <td
@@ -218,39 +214,11 @@ const PlayerCell = ({
     {found && <div className="text-violet-700">{describeBreak(found)}</div>}
     {player.slump && (
       <div>
-        <SlumpHint
-          slump={player.slump}
-          applied={!!player.slumpModifier}
-          capped={player.slumpCapped}
-        />
+        <SlumpHint slump={player.slump} />
       </div>
     )}
-    {children}
   </td>
 );
-
-const ShirtNote = ({ player }: { player: any }) =>
-  Math.abs(player.shirtModifier) >= 1 ? (
-    <div className="text-green-700">
-      {describeShirtHistory(
-        player.shirtNumber,
-        player.usualShirtNumber,
-        player.otherShirtNumbers,
-      )}
-      : {player.shirtModifier > 0 ? '+' : ''}
-      {player.shirtModifier.toFixed(1)}
-    </div>
-  ) : null;
-
-const RestNote = ({ player }: { player: any }) =>
-  player.restModifier <= SHOWN_REST_MALUS ? (
-    <div
-      className="text-purple-700"
-      title={`${player.restMinutes} minutes in the last 28 days`}
-    >
-      rest: {player.restModifier.toFixed(1)}
-    </div>
-  ) : null;
 
 // What the record is made of
 const PerEighty = ({ form }: { form: ReturnType<typeof getForm> }) => (
@@ -311,7 +279,7 @@ const ScoreHeaders = ({
     )}
     <th
       className="px-1"
-      title="The projection with the adjustments switched on in the filters"
+      title="The projection with the adjustments switched on in the settings"
     >
       Current
     </th>

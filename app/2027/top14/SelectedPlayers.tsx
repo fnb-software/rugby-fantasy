@@ -1,8 +1,6 @@
 import { useState } from "react";
 import BenchSplitBadge from "./BenchSplitBadge";
 import MarginBadge from "./MarginBadge";
-import { SHOWN_REST_MALUS } from "./team-builder/restModifier";
-import { describeShirtHistory } from "./team-builder/shirtModifier";
 import ActualResult from "./team-builder/ActualResult";
 import { getActualTotal } from "./team-builder/actualTotal";
 import MinutesInput from "./team-builder/MinutesInput";
@@ -356,17 +354,6 @@ const Player = ({
   <tr className={`${isLocked ? "font-bold" : ""} ${isHighlighted ? "bg-yellow-100" : ""}`}>
     <td className="">{getSlotPosition({ slotIndex })}</td>
     <td className="pl-2">{isCaptain && player ? "(c) " : ""}{player?.nom}{player?.hasTeamsheet && !player?.isTeamsheetStarter && !player?.isTeamsheetSub ? " ⚠️" : ""}{player?.isTeamsheetUncertain ? " ❓" : ""}
-      {player && Math.abs(player.shirtModifier) >= 1 && (
-        <span
-          className="ml-1 text-xs text-green-700"
-          title="Included in the score"
-        >
-          #{player.shirtNumber},{" "}
-          {describeShirtHistory(player.shirtNumber, player.usualShirtNumber, player.otherShirtNumbers)}:{" "}
-          {player.shirtModifier > 0 ? "+" : ""}
-          {player.shirtModifier.toFixed(1)}
-        </span>
-      )}
       {player && Math.abs(player.venueModifier) >= 1 && (
         <span className="ml-1 text-xs text-orange-700" title="Included in the score">
           {player.fromLineups
@@ -377,26 +364,6 @@ const Player = ({
           :{" "}
           {player.venueModifier > 0 ? "+" : ""}
           {player.venueModifier.toFixed(1)}
-        </span>
-      )}
-      {player?.restModifier <= SHOWN_REST_MALUS && (
-        <span
-          className="ml-1 text-xs text-purple-700"
-          title={`${player.restMinutes} minutes in the last 28 days. Included in the score`}
-        >
-          rest: {player.restModifier.toFixed(1)}
-        </span>
-      )}
-      {/* the role that makes the row's score */}
-      {!!(minutesRole === "sub"
-        ? player?.benchWetModifier
-        : player?.wetModifier) && (
-        <span className="ml-1 text-xs text-sky-700" title="Included in the score">
-          rain:{" "}
-          {(minutesRole === "sub"
-            ? player.benchWetModifier
-            : player.wetModifier
-          ).toFixed(1)}
         </span>
       )}
       {player &&
@@ -435,11 +402,7 @@ const Player = ({
       )}
       {player?.slump && (
         <span className="ml-1">
-          <SlumpHint
-            slump={player.slump}
-            applied={!!player.slumpModifier}
-            capped={player.slumpCapped}
-          />
+          <SlumpHint slump={player.slump} />
         </span>
       )}
       {player?.isProbableSheet && (

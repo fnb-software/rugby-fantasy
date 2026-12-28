@@ -2,7 +2,7 @@ import { getRoundPlayerOnlyPoints } from '../statsUtil';
 import { getExpectedTeamPoints } from './teamPoints';
 
 // The most tries counted in a match when averaging a starter's record with the
-// cap on ("Try cap (starters)", off by default)
+// cap on (the backtest's "Try cap"; the team builder has none for starters)
 export const MAX_TRIES = 1;
 // The same for bench scores: a try in a few minutes inflates a short record, and
 // half a try ordered bench players better in both seasons
