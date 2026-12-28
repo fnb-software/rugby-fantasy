@@ -1,11 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  getLeaderPoints,
-  getComparablePoints,
   getEachLeader,
-  getLeaderTeams,
-  getLeagueBestPoints,
   isSameTeam,
   getStoredRounds,
   mergePicks,
@@ -30,21 +26,16 @@ const slot = (
   numplace,
   capitaine: false,
   supersub: 0,
-  points: 10,
-  tituremp: "1.0",
   ...overrides,
 });
 
 const makeSlots = (): Slot[] => [
   ...Array.from({ length: 15 }, (_, i) =>
-    slot(i + 1, "terrain", i + 1, {
-      capitaine: i === 7,
-      tituremp: i === 7 ? "2.0" : "1.0",
-    }),
+    slot(i + 1, "terrain", i + 1, { capitaine: i === 7 }),
   ),
-  slot(16, "banc", 1, { tituremp: "0.5" }),
-  slot(17, "banc", 2, { supersub: 1, tituremp: "3.0" }),
-  slot(18, "banc", 3, { tituremp: "0.5" }),
+  slot(16, "banc", 1),
+  slot(17, "banc", 2, { supersub: 1 }),
+  slot(18, "banc", 3),
 ];
 
 describe("getMyTeam", () => {
@@ -54,11 +45,6 @@ describe("getMyTeam", () => {
 
   it("finds the captain", () => {
     assert.equal(getMyTeam(makeSlots())!.captainId, 8);
-  });
-
-  it("weighs each slot's raw points by the game's multiplier", () => {
-    // 14 starters at 10, captain 20, supersub 30, two subs at 5
-    assert.equal(getMyTeam(makeSlots())!.gamePoints, 200);
   });
 
   it("keeps an empty slot as player 0", () => {
@@ -74,9 +60,20 @@ describe("trimSlot", () => {
     assert.deepEqual(getMyTeam(slots.map(trimSlot)), getMyTeam(slots));
   });
 
-  it("drops the rest of the player card", () => {
-    const card = { ...makeSlots()[0]!, forme: {} } as Slot;
-    assert.equal("forme" in trimSlot(card), false);
+  it("drops the rest of the player card, its points included", () => {
+    const card = {
+      ...makeSlots()[0]!,
+      forme: {},
+      points: 12,
+      tituremp: "2.0",
+    } as Slot;
+    assert.deepEqual(Object.keys(trimSlot(card)), [
+      "place",
+      "numplace",
+      "id",
+      "capitaine",
+      "supersub",
+    ]);
   });
 });
 
@@ -142,70 +139,6 @@ describe("parsePicks", () => {
   });
 });
 
-describe("getLeaderPoints", () => {
-  // every slot scores 10 times its multiplier: 15 x 10 + 10 extra for the captain
-  // + 5 + 30 + 5 on the bench
-  const sheetOf = (points: number) =>
-    Object.fromEntries([["3", makeSlots().map((s) => ({ ...s, points }))]]);
-  const leader = (groupId: number, rank: number, points: number) => ({
-    groupId,
-    rank,
-    idjg: 1,
-    sheets: sheetOf(points),
-  });
-  const total = (points: number) => getComparablePoints(getMyTeam(makeSlots().map((s) => ({ ...s, points })))!);
-
-  it("averages the leaders of group 1 by round", () => {
-    const result = getLeaderPoints([leader(1, 1, 10), leader(1, 2, 20), leader(1, 3, 30)]);
-    assert.equal(result["3"], total(20));
-  });
-
-  it("leaves out the other groups", () => {
-    const result = getLeaderPoints([leader(1, 1, 10), leader(3, 1, 99)]);
-    assert.equal(result["3"], total(10));
-  });
-
-  it("takes the first group when there is no group 1", () => {
-    const result = getLeaderPoints([leader(2, 1, 10), leader(3, 1, 99)]);
-    assert.equal(result["3"], total(10));
-  });
-
-  it("is empty without leaders", () => {
-    assert.deepEqual(getLeaderPoints([]), {});
-  });
-});
-
-describe("getLeaderTeams", () => {
-  const sheetOf = (id: number, points: number) => ({
-    "3": makeSlots().map((s) => ({ ...s, id: (s.id ?? 0) + id, points })),
-  });
-  const leader = (groupId: number, rank: number, points: number) => ({
-    groupId,
-    rank,
-    idjg: rank + groupId * 100,
-    sheets: sheetOf(rank * 1000, points),
-  });
-
-  it("keeps the best team of the top 3 of group 1 for each round", () => {
-    const result = getLeaderTeams([leader(1, 1, 10), leader(1, 2, 30), leader(1, 3, 20)]);
-    assert.equal(result["3"].teamIds[0], (makeSlots()[0].id ?? 0) + 2000);
-  });
-
-  it("leaves out ranks below 3 and the other groups", () => {
-    const result = getLeaderTeams([leader(1, 1, 10), leader(1, 4, 99), leader(3, 1, 99)]);
-    assert.equal(
-      getComparablePoints(result["3"]),
-      getLeaderPoints([leader(1, 1, 10)])["3"],
-    );
-  });
-
-  it("leaves out your own team", () => {
-    const mine = leader(1, 1, 99).sheets;
-    const result = getLeaderTeams([leader(1, 1, 99), leader(1, 2, 10)], mine);
-    assert.equal(result["3"].teamIds[0], (makeSlots()[0].id ?? 0) + 2000);
-  });
-});
-
 describe("getEachLeader", () => {
   const leader = (groupId: number, rank: number) => ({
     groupId,
@@ -222,51 +155,6 @@ describe("getEachLeader", () => {
       result.map((l) => l.rank),
       [1, 2, 3],
     );
-  });
-});
-
-describe("getLeagueBestPoints", () => {
-  const sheets = (points: number) => ({
-    "3": makeSlots().map((s) => ({ ...s, points })),
-  });
-  const player = (groupId: number, rank: number, points: number) => ({
-    groupId,
-    rank,
-    idjg: 1,
-    sheets: sheets(points),
-  });
-  const total = (points: number) =>
-    getComparablePoints(getMyTeam(makeSlots().map((s) => ({ ...s, points })))!);
-
-  it("takes the best of the last group, not the leaders' group", () => {
-    const result = getLeagueBestPoints([
-      player(1, 1, 99),
-      player(7, 1, 10),
-      player(7, 2, 30),
-      player(7, 3, 20),
-    ]);
-    assert.equal(result["3"], total(30));
-  });
-
-  it("leaves out your own team", () => {
-    // your team has players nobody else picked
-    const own = {
-      "3": makeSlots().map((s) => ({ ...s, id: (s.id ?? 0) + 1000, points: 99 })),
-    };
-    const result = getLeagueBestPoints(
-      [
-        player(1, 1, 50),
-        { groupId: 7, rank: 1, idjg: 9, sheets: own },
-        player(7, 2, 30),
-        player(7, 3, 20),
-      ],
-      own,
-    );
-    assert.equal(result["3"], total(30));
-  });
-
-  it("is empty with only the leaders' group", () => {
-    assert.deepEqual(getLeagueBestPoints([player(1, 1, 10)]), {});
   });
 });
 
@@ -288,14 +176,6 @@ describe("saved top players", () => {
     assert.equal(parsePicks({ ...sheets, top: top(MAX_TOP + 1) }), null);
   });
 
-  it("counts only the first three as the leaders", () => {
-    const players = top(10).map((t, i) => ({
-      ...t,
-      sheets: { "3": makeSlots().map((s) => ({ ...s, points: i < 3 ? 10 : 99 })) },
-    }));
-    const expected = getComparablePoints(getMyTeam(makeSlots().map((s) => ({ ...s, points: 10 })))!);
-    assert.equal(getLeaderPoints(players)["3"], expected);
-  });
 });
 
 describe("saving only what is new", () => {
@@ -375,10 +255,38 @@ describe("saving only what is new", () => {
     assert.deepEqual(merged.top!.map((t) => t.idjg), [3]);
   });
 
+  it("drops the points stored before or sent by an older extension", () => {
+    const old = () => makeSlots().map((s) => ({ ...s, points: 10, tituremp: "1.0" }));
+    const other = () => old().map((s) => ({ ...s, id: s.id! + 100 }));
+    const merged = mergePicks(
+      stored({ "1": old(), top: [makeTop(2, [], { sheets: { "1": other() } })] }),
+      { sheets: { "2": old() }, top: null, before: 3 },
+    );
+    assert.doesNotMatch(JSON.stringify(merged), /points|tituremp/);
+    assert.deepEqual(Object.keys(merged.top![0].sheets), ["1"]);
+  });
+
+  it("drops a round stored already calculated", () => {
+    const merged = mergePicks(
+      stored({ "1": { teamIds: [1], gamePoints: 5 } }),
+      { sheets: own([2]), top: null, before: 3 },
+    );
+    assert.deepEqual(Object.keys(merged), ["2"]);
+  });
+
   it("lists the stored rounds by player", () => {
     assert.deepEqual(
       getStoredRounds(stored({ ...own([1, 2]), top: [makeTop(7, [1])] })),
       { own: [1, 2], top: { 7: [1] } },
+    );
+  });
+
+  it("does not list a round that is not stored as slots", () => {
+    const calculated = { "3": { teamIds: [1] } };
+    const top = [makeTop(7, [], { sheets: calculated })];
+    assert.deepEqual(
+      getStoredRounds(stored({ ...own([1]), ...calculated, top })),
+      { own: [1], top: { 7: [] } },
     );
   });
 });
@@ -398,22 +306,5 @@ describe("isSameTeam", () => {
 
   it("needs a round in common", () => {
     assert.equal(isSameTeam(sheet([1]), { "4": sheet([1])["3"] }), false);
-  });
-});
-
-describe("getComparablePoints", () => {
-  it("takes off the supersub and counts the captain once", () => {
-    const slots = makeSlots().map((s) =>
-      s.supersub ? { ...s, points: 30, tituremp: "3" } : s,
-    );
-    const others = slots.filter((s) => !s.supersub);
-    const expected = others.reduce(
-      (sum, s) =>
-        sum +
-        (Number(s.points) || 0) *
-          (s.capitaine ? 1 : Number(s.tituremp) || 0),
-      0,
-    );
-    assert.equal(getComparablePoints(getMyTeam(slots)!), expected);
   });
 });

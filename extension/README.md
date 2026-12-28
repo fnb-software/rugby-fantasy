@@ -189,6 +189,12 @@ open: closing it meanwhile can leave another group selected on your account.
 If that part fails, your own picks are still
 saved, the top players saved before are kept, and the popup says why.
 
+Only who was picked is saved: the players, their places, the captain and the
+supersub, no points and no totals. The app computes each team's score from the
+player stats of your last **Refresh players**, so a picked player whose stats
+for a past round are missing there counts 0 in it: refresh with **All
+players** before comparing.
+
 Only rounds that are over are saved: the current round can still change, so it
 is never sent, and the app drops it if an earlier save held it. The app also
 keeps what it already holds: the extension asks it which rounds it has and

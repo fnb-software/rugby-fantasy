@@ -10,6 +10,8 @@ import {
 } from './team-builder/builderPrediction';
 import { solveTeam } from './admin/backtest/teamScore';
 import type { MyTeam, MyTeams } from './myTeam';
+import { getTeamScorer } from './myTeamScore';
+import { getActualAppearance } from './team-builder/actualAppearance';
 import { inShirtOrder } from './inShirtOrder';
 
 export type Comparison = {
@@ -45,6 +47,8 @@ const RoundComparison = ({
   const [options, setOptions] = useState<BuilderOptions>(DEFAULT_OPTIONS);
   const [solving, setSolving] = useState(false);
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
+  const scoreOf = useMemo(() => getTeamScorer(players), [players]);
+  const hasStats = players.some((p) => getActualAppearance(p, round));
   const hasOdds = Object.keys(bookMargins[String(round)] ?? {}).length > 0;
   const label = describeOptions(options);
 
@@ -62,10 +66,7 @@ const RoundComparison = ({
       });
       if (!predictions) throw new Error('No margins');
       const { teamIds, captainId } = await solveTeam(predictions);
-      result = {
-        label,
-        team: { teamIds, captainId, gamePoints: 0, supersubPoints: 0, captainBonus: 0 },
-      };
+      result = { label, team: { teamIds, captainId } };
     } catch (e) {
       console.error(`Solver for round ${round} failed`, e);
       result = { label, error: 'No team found' };
@@ -112,12 +113,17 @@ const RoundComparison = ({
             ? 'No bookmaker margins saved for this round.'
             : 'Predicts from the earlier rounds and the bookmakers’ margins. Solve with other options to add a team and compare.'}
         </span>
+        <span className="basis-full text-center text-gray-500">
+          {hasStats
+            ? 'Every team is scored on the stats of your last “Refresh players”.'
+            : 'No player stats for this round: use “Refresh players” in the extension.'}
+        </span>
       </div>
       <div className="flex flex-wrap gap-7 justify-center">
         <div>
           <h3 className="font-bold">Your team</h3>
           {mine ? (
-            <TeamColumn team={mine} round={round} byId={byId} best={best} showGamePoints />
+            <TeamColumn team={mine} score={scoreOf(mine, round)} round={round} byId={byId} best={best} />
           ) : (
             <div className="text-sm text-gray-500">Not saved by the extension</div>
           )}
@@ -126,7 +132,7 @@ const RoundComparison = ({
           <div key={name}>
             <h3 className="font-bold">Solver: {name}</h3>
             {team ? (
-              <TeamColumn team={team} round={round} byId={byId} best={best} showGamePoints={false} />
+              <TeamColumn team={team} score={scoreOf(team, round)} round={round} byId={byId} best={best} />
             ) : (
               <div className="text-sm text-gray-500">{error}</div>
             )}
@@ -135,9 +141,11 @@ const RoundComparison = ({
         <div>
           <h3 className="font-bold">Best of the top 3 leaders</h3>
           {leader ? (
-            <TeamColumn team={leader} round={round} byId={byId} best={best} showGamePoints />
+            <TeamColumn team={leader} score={scoreOf(leader, round)} round={round} byId={byId} best={best} />
           ) : (
-            <div className="text-sm text-gray-500">Not saved by the extension</div>
+            <div className="text-sm text-gray-500">
+              {hasStats ? 'Not saved by the extension' : 'No stats to pick the best from'}
+            </div>
           )}
         </div>
       </div>
@@ -149,24 +157,25 @@ const slotLabel = (i: number) => (i === 15 ? '(S)' : i > 15 ? '(s)' : i + 1);
 
 const TeamColumn = ({
   team,
+  score,
   round,
   byId,
   best,
-  showGamePoints,
 }: {
   team: MyTeam;
+  // undefined without stats for the round
+  score?: number;
   round: number;
   byId: Map<number, any>;
   best: Set<number>;
-  showGamePoints: boolean;
 }) => {
   const rows = inShirtOrder(team.teamIds, byId).map((id, i) => {
     const player = byId.get(id);
-    const detail = player?.stats?.detail?.find((r: any) => r.numero === round);
-    const points = parseFloat(detail?.points || '0') || 0;
+    const actual = player && getActualAppearance(player, round);
+    const points = actual?.points ?? 0;
     const weight =
       i === 15
-        ? detail?.remplacant
+        ? actual && !actual.started
           ? 3
           : 0.5
         : i > 15
@@ -176,7 +185,6 @@ const TeamColumn = ({
             : 1;
     return { id, i, player, points, weight };
   });
-  const total = rows.reduce((sum, r) => sum + r.points * r.weight, 0);
   const shared = rows.filter((r) => best.has(r.id)).length;
 
   return (
@@ -190,16 +198,15 @@ const TeamColumn = ({
               </td>
               <td className="pr-5">{player?.nom || '-'}</td>
               <td className="pr-5">{player?.trgclub || ''}</td>
-              <td className="text-right">{(points * weight).toFixed(1)}</td>
+              <td className="text-right">
+                {score === undefined ? '-' : (points * weight).toFixed(1)}
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
       <div className="mt-1">
-        Score: {total.toFixed(1)}
-        {showGamePoints && team.gamePoints
-          ? ` - game ${team.gamePoints.toFixed(1)}`
-          : ''}
+        Score: {score === undefined ? '-' : score.toFixed(1)}
       </div>
       <div className="text-sm text-gray-500">
         {shared} of 18 in the best team (green)

@@ -1,6 +1,7 @@
-// Your real fantasy teams. The extension sends the game's slots, cut down to the
-// fields of Slot, and the app does all the reading here, so a fix needs no
-// extension update. Reading another field does need one, and a new save.
+// Your real fantasy teams: who picked whom, never what they scored (that comes
+// from the players' stats, myTeamScore.ts). The extension sends the game's slots,
+// cut down to the fields of Slot, and the app does all the reading here, so a fix
+// needs no extension update. Reading another field does need one, and a new save.
 
 // One of the 18 "postes" of a "feuillematch" response
 export type Slot = {
@@ -9,9 +10,6 @@ export type Slot = {
   id?: number;
   capitaine: boolean;
   supersub: number;
-  // raw points of the player; tituremp is the multiplier (1, 2, 3 or 0.5)
-  points?: number;
-  tituremp?: string;
 };
 
 // A slot of the game is a whole player card, about ten times what is read
@@ -21,16 +19,12 @@ export const trimSlot = ({
   id,
   capitaine,
   supersub,
-  points,
-  tituremp,
 }: Slot): Slot => ({
   place,
   numplace,
   id,
   capitaine,
   supersub,
-  points,
-  tituremp,
 });
 
 // round number -> slots, as stored
@@ -51,22 +45,7 @@ export type MyTeam = {
   // 0-14 starters, 15 supersub, 16-17 subs
   teamIds: number[];
   captainId: number;
-  // the team's score by the game's own points and multipliers
-  gamePoints: number;
-  // the part of gamePoints the supersub brought
-  supersubPoints: number;
-  // the part of gamePoints the captaincy added
-  captainBonus: number;
 };
-
-// What the backtest's team scores compare with: neither the supersub nor the
-// captain's bonus, which are judged on their own
-export const getComparablePoints = ({
-  gamePoints,
-  supersubPoints,
-  captainBonus,
-}: MyTeam): number =>
-  Math.round((gamePoints - supersubPoints - captainBonus) * 100) / 100;
 
 // round number -> team
 export type MyTeams = Record<string, MyTeam>;
@@ -145,11 +124,16 @@ export const parsePicks = (body: unknown): Picks | null => {
   };
 };
 
+// Also cuts each slot down again: older extensions, and documents stored before,
+// hold points. A round not stored as slots is dropped, to be asked for again.
 const keepBefore = (sheets: TeamSheets, before: number | null): TeamSheets =>
   Object.fromEntries(
-    Object.entries(sheets).filter(
-      ([round]) => before === null || Number(round) < before,
-    ),
+    Object.entries(sheets)
+      .filter(
+        ([round, slots]) =>
+          Array.isArray(slots) && (before === null || Number(round) < before),
+      )
+      .map(([round, slots]) => [round, slots.map(trimSlot)]),
   );
 
 // Adds what was sent to what is stored. The top players are the ones sent (who is
@@ -181,7 +165,11 @@ export type StoredRounds = { own: number[]; top: Record<string, number[]> };
 
 export const getStoredRounds = (stored: StoredPicks): StoredRounds => {
   const { top = [], ...sheets } = stored;
-  const rounds = (s: TeamSheets) => Object.keys(s).map(Number);
+  // one not stored as slots is left out, so that this save fetches it again
+  const rounds = (s: TeamSheets) =>
+    Object.keys(s)
+      .filter((round) => Array.isArray(s[round]))
+      .map(Number);
   return {
     own: rounds(sheets as TeamSheets),
     top: Object.fromEntries(top.map((t) => [t.idjg, rounds(t.sheets)])),
@@ -204,52 +192,11 @@ export const readMyTeams = (
 
 // The leaders' group is group 1, or the first one saved when there is none; the
 // league is the last other group saved (the friends' league)
-const getGroups = (top: TopPicks[]) => {
+export const getGroups = (top: TopPicks[]) => {
   const leaders = top.some((t) => t.groupId === 1) ? 1 : top[0]?.groupId;
   const league = [...top].reverse().find((t) => t.groupId !== leaders)?.groupId;
   return { leaders, league };
 };
-
-// Game points, supersub and captain bonus left out, of each saved top player of a group, by round:
-// the teams that are readable in it
-const getGroupScores = (
-  top: TopPicks[],
-  groupId: number | undefined,
-  maxRank = Infinity,
-  mine?: TeamSheets,
-) => {
-  const scores: Record<string, number[]> = {};
-  for (const leader of top.filter(
-    (t) =>
-      t.groupId === groupId &&
-      t.rank <= maxRank &&
-      !(mine && isSameTeam(t.sheets, mine)),
-  )) {
-    for (const [round, team] of Object.entries(
-      readMyTeams(leader.sheets).teams,
-    )) {
-      (scores[round] ??= []).push(getComparablePoints(team));
-    }
-  }
-  return scores;
-};
-
-// Average game points, supersub and captain bonus left out, of the top LEADER_COUNT of the leaders'
-// group per round
-export const getLeaderPoints = (
-  top: TopPicks[],
-  mine?: TeamSheets,
-): Record<string, number> =>
-  Object.fromEntries(
-    Object.entries(
-      getGroupScores(top, getGroups(top).leaders, LEADER_COUNT, mine),
-    ).map(
-      ([round, points]) => [
-        round,
-        points.reduce((sum, p) => sum + p, 0) / points.length,
-      ],
-    ),
-  );
 
 export type LeaderTeamList = { rank: number; teams: MyTeams };
 
@@ -271,38 +218,6 @@ export const getEachLeader = (
     .sort((a, b) => a.rank - b.rank)
     .map((t) => ({ rank: t.rank, teams: readMyTeams(t.sheets).teams }));
 };
-
-// The best team of each round among the top LEADER_COUNT of the leaders' group,
-// by game points; yours is left out like in getLeaderPoints
-export const getLeaderTeams = (
-  top: TopPicks[],
-  mine?: TeamSheets,
-): MyTeams => {
-  const teams: MyTeams = {};
-  for (const leader of getEachLeader(top, mine)) {
-    for (const [round, team] of Object.entries(leader.teams)) {
-      if (!teams[round] || team.gamePoints > teams[round].gamePoints) {
-        teams[round] = team;
-      }
-    }
-  }
-  return teams;
-};
-
-// Best game points, supersub and captain bonus left out, per round among the saved top players of
-// the league. Only the top of its general ranking is saved (10), so a better round
-// may exist outside it.
-// Your own team is left out (`mine`): the best of the others is what you compare
-// with.
-export const getLeagueBestPoints = (
-  top: TopPicks[],
-  mine?: TeamSheets,
-): Record<string, number> =>
-  Object.fromEntries(
-    Object.entries(getGroupScores(top, getGroups(top).league, Infinity, mine)).map(
-      ([round, points]) => [round, Math.max(...points)],
-    ),
-  );
 
 // The teams of each saved top player of the league, you left out
 export const getLeagueTeams = (
@@ -336,21 +251,9 @@ export const getMyTeam = (slots: Slot[]): MyTeam | null => {
   if (starters.length !== 15 || !supersub || subs.length !== 2 || !captain) {
     return null;
   }
-  const worth = (s: Slot) =>
-    (Number(s.points) || 0) * (Number(s.tituremp) || 0);
-  const points = slots.reduce((sum, s) => sum + worth(s), 0);
   return {
     // an empty slot has no id
     teamIds: [...starters, supersub, ...subs].map((s) => Number(s.id) || 0),
     captainId: Number(captain.id) || 0,
-    gamePoints: Math.round(points * 100) / 100,
-    supersubPoints: Math.round(worth(supersub) * 100) / 100,
-    // what the multiplier added over counting the captain once
-    captainBonus:
-      Math.round(
-        (Number(captain.points) || 0) *
-          Math.max((Number(captain.tituremp) || 0) - 1, 0) *
-          100,
-      ) / 100,
   };
 };

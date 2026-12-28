@@ -344,7 +344,7 @@ export const scoreTeam = ({
 }: {
   teamIds: number[];
   captainId: number;
-  predictions: Prediction[];
+  predictions: Pick<Prediction, 'id' | 'actual' | 'isTeamsheetSub'>[];
   // leaves the supersub slot out: it is judged on its own, and its luck hides
   // the rest of the team
   withoutSupersub?: boolean;

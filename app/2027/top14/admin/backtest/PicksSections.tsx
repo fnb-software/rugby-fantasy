@@ -3,7 +3,6 @@ import { memo, useMemo } from 'react';
 import {
   mean,
   predictRound,
-  scoreTeam,
   type Margins,
   type Match,
   type Prediction,
@@ -65,8 +64,6 @@ const SUPERSUB_COLUMNS: Column[] = [
 ];
 // a supersub this high in the round's bench scorers is highlighted
 const TOP_RANK = 10;
-// app and game totals further apart than this mean the weights differ
-const SCORE_TOLERANCE = 0.5;
 
 type RoleSection = {
   role: PickRole;
@@ -208,26 +205,6 @@ const PicksSectionsView = ({
         ];
       }),
     [players, rounds, fixtures, byRound, myTeams, adjusted, wetClubs, refereeClubs, recentMinutes],
-  );
-
-  // rounds where the app's weights do not reproduce the game's total
-  const mismatched = useMemo(
-    () =>
-      rounds.flatMap((round) => {
-        const mine = myTeams[String(round)];
-        if (!mine) return [];
-        const predictions = predictRound({
-          players,
-          matches: fixtures[round] ?? [],
-          round,
-          margins: {},
-        });
-        const score = scoreTeam({ ...mine, predictions });
-        return Math.abs(score - mine.gamePoints) > SCORE_TOLERANCE
-          ? [`round ${round}: ${score.toFixed(1)} here, ${mine.gamePoints.toFixed(1)} in the game`]
-          : [];
-      }),
-    [players, rounds, fixtures, myTeams],
   );
 
   const table = ({
@@ -436,13 +413,6 @@ const PicksSectionsView = ({
 
   return (
     <>
-      {mismatched.length > 0 && (
-        <p role="alert" className="max-w-2xl text-red-700">
-          The app does not score your real team as the game does (
-          {mismatched.join('; ')}). Refresh the players and save your picks
-          again; if it remains, the slot weights are wrong.
-        </p>
-      )}
       {ROLES.map(table)}
     </>
   );

@@ -22,7 +22,7 @@ const Fantasy = async () => {
   // the rounds already played: what you picked, the leaders, the bookmakers
   const [myTeams, leaderTeams, bookMargins] = await Promise.all([
     getMyTeams(session.user.id),
-    getLeaderTeamsOf(session.user.id),
+    getLeaderTeamsOf(session.user.id, players),
     getBookMargins(currentRound),
   ]);
   const fixtures = await getFixtures();
