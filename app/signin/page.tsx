@@ -2,6 +2,7 @@ import { signIn, auth } from "@/auth";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getSafeCallbackPath } from "./getSafeCallbackPath";
+import { localSigninEnabled } from "../lib/localSignin";
 
 export default async function SignInPage({
   searchParams,
@@ -46,6 +47,22 @@ export default async function SignInPage({
             Continue with Google
           </button>
         </form>
+
+        {localSigninEnabled() && (
+          <form
+            action={async () => {
+              "use server";
+              await signIn("local", { redirectTo: callbackPath });
+            }}
+          >
+            <button
+              type="submit"
+              className="w-full rounded-md border border-zinc-700 px-4 py-2 text-sm font-medium hover:bg-zinc-800"
+            >
+              Continue as local admin
+            </button>
+          </form>
+        )}
       </div>
     </div>
   );
