@@ -4,6 +4,45 @@ How to stand up the full stack on your machine: the Next.js app, the
 browser extension, and the CLI refresher, all talking to the same Vercel
 Blob bucket as production but isolated by a key prefix.
 
+## Local data only, without Google
+
+To open the app with the data in `.local-data/`, with no Vercel, Google or
+`.env*` setup (this is how agents see the `/2027/top14` pages):
+
+```bash
+npm install
+npm run dev:local                # http://localhost:3000
+npm run dev:local -- -p 3107     # another port
+```
+
+Then use **Continue as local admin** on `/signin`. In a git worktree, copy the
+main folder's `.local-data/` into the worktree first; it is gitignored, and
+saves stay in the copy.
+
+The user is the one whose players are in `players/2027/dev/`; with several,
+set `LOCAL_SIGNIN_USER_ID`. `LOCAL_DATA_DIR` and `BLOB_PREFIX` can be set in
+the shell to use another folder or prefix.
+
+The server's own requests to other computers fail
+([scripts/blockOutward.cjs](../scripts/blockOutward.cjs)), and the keys for
+paid services are blanked: weather not yet saved is left out, and the admin
+imports, odds and teamsheet extraction report an error. Use `npm run dev` with
+your `.env*` files to try those. `next dev` itself still downloads the fonts.
+
+The sign-in is a bypass with no password. It exists only when all of these
+hold: not on Vercel, `next dev` (a build never offers it), `LOCAL_DATA_DIR`
+set and `LOCAL_SIGNIN=1`; `dev:local` sets the last two. What keeps others out:
+
+- **Other computers:** the server listens on 127.0.0.1 only. The sign-in also
+  refuses a `Host` other than this computer's, but a hand-written request can
+  forge that, so do not set `LOCAL_SIGNIN=1` for a plain `npm run dev`, which
+  listens on every interface.
+- **A web page in your browser:** signing in needs Auth.js's CSRF token, which
+  another site cannot read (the button's form is checked by Next against the
+  page's `Origin`), and a name that resolves to 127.0.0.1 (DNS rebinding) is
+  refused by the `Host` check.
+- **Not covered:** any program or user on this computer can sign in.
+
 ## Prerequisites
 
 - **Node 20+** (most deps require it; older Node may install but breaks
@@ -215,7 +254,8 @@ state.
 
 ## Architecture pointers
 
-- [auth.ts](../auth.ts) — NextAuth v5 config (Google + JWT).
+- [auth.ts](../auth.ts) — NextAuth v5 config (Google + JWT, and the local
+  sign-in of [app/lib/localSignin.ts](../app/lib/localSignin.ts)).
 - [app/api/players/route.ts](../app/api/players/route.ts) — extension
   upload endpoint.
 - [app/api/me/route.ts](../app/api/me/route.ts) — extension auth probe.

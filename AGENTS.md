@@ -29,6 +29,7 @@ The flow for the weekly pick is [TeamBuilder.tsx](app/2027/top14/team-builder/Te
 ```bash
 npm install                      # also copies the MiniZinc wasm into public/
 npm run dev                      # http://localhost:3000
+npm run dev:local                # this computer only, local data, sign-in without Google ("Local data")
 npm run build
 npm run lint                     # ESLint with Next's rules, the extension included, past seasons not
 npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts"
@@ -107,6 +108,8 @@ Remove an entry when you fix it.
 - Last season (25/26): `.local-data/players/2026/dev/<userId>.json`, rounds 1–21, stat labels already translated to the `lib_` keys. Fixtures are in `2026/top14/data/rounds.js`. Test ideas on both seasons; see "Using last season's data" in [docs/next-steps.md](docs/next-steps.md).
 
 With `LOCAL_DATA_DIR=.local-data` in `.env.development.local`, `npm run dev` keeps all data in that gitignored folder instead of the store (`app/lib/blob.ts`; import `get` and `put` from there, never from `@vercel/blob`). To refresh players into it, load the extension built by `cd extension && npm run build:firefox:local` (or `build:chrome:local`), in `extension/.output/*-localapp`. Remove the line, and use the usual build, to go back.
+
+**Opening the pages without Google** (agents included): `npm run dev:local -- -p 3107` starts the app on 127.0.0.1 with `.local-data/` and offers "Continue as local admin" on `/signin`. It needs no `.env*` file. A worktree has no `.local-data/`: copy the main folder's into it first (only read the main one); saves stay in the copy. How it works and what it blocks: [docs/local-dev.md](docs/local-dev.md).
 
 ## Blob quota
 
