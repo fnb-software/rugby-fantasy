@@ -1,6 +1,7 @@
 // The solved scores of the backtest's solver tables, saved so that a later run
-// solves only what is missing. Nothing checks that they still hold: discarding
-// them is part of the change that makes them wrong.
+// solves only what is missing. Apart from more odds, and a new upload of the
+// player snapshot for the scores marked with one, nothing checks that they still
+// hold: discarding them is part of the change that makes them wrong.
 import { hasEntries, type Teamsheet } from '../../teamsheets';
 import { isFinished } from '../../results';
 import { isSettled, type Weather } from '../../weather';
@@ -89,7 +90,7 @@ type SnapshotPlayer = {
 export const MIN_APPEARANCES_PER_CLUB = 20;
 
 export type RoundStatus = {
-  // why nothing of the round may be saved
+  // why no score of the round may be kept for good yet
   unsettled?: 'unplayed' | 'players' | 'teamsheets';
   // the last played round, unsettled but played: its scores may be saved until
   // the player snapshot is next uploaded

@@ -17,7 +17,9 @@ npm run dev:local -- -p 3107     # another port
 
 Then use **Continue as local admin** on `/signin`. In a git worktree, copy the
 main folder's `.local-data/` into the worktree first; it is gitignored, and
-saves stay in the copy.
+saves stay in the copy. Keep the file times when copying (`cp -rp`): the backtest
+takes the snapshot file's time as the extension's last update, so a plain `cp -r`
+shows the time of the copy and solves the last played round again.
 
 The user is the one whose players are in `players/2027/dev/`; with several,
 set `LOCAL_SIGNIN_USER_ID`. `LOCAL_DATA_DIR` and `BLOB_PREFIX` can be set in

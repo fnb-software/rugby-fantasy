@@ -563,12 +563,14 @@ const BacktestRunner = ({
         The scores of the solved teams are saved, and &quot;Run backtest&quot;
         and &quot;Run experiments&quot; solve only what is not saved yet. What
         is not saved is solved on every run; the rounds concerned are listed
-        below. A score saved for a settled round stays as it is when player
-        stats, odds, weather, referees or imported matches are corrected later,
-        and after a transfer or a change of position: only odds for a match that
-        had none make its round&apos;s scores be solved again. The last played
-        round is settled once the next round has teamsheets; until then its
-        scores are saved only until the extension next updates your snapshot.
+        below. A saved score, the last played round&apos;s included, is not
+        solved again when player stats, odds, weather, referees or imported
+        matches are corrected later, or after a transfer or a change of
+        position: only odds for a match that had none do that and, until the
+        round is settled, a new update of your snapshot by the extension. A round
+        is settled once its matches are finished and no players are missing from
+        your snapshot; the last played round also needs teamsheets for the next
+        one. Its scores are saved as soon as its matches are finished.
       </p>
       <UnsavedRounds
         rounds={allRounds}
