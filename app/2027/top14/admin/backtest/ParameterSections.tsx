@@ -22,6 +22,7 @@ import {
   type Gap,
 } from './accuracy';
 import {
+  formatDifference,
   getRemovalPointsTone,
   getRemovalRoundsTone,
   getToneClass,
@@ -48,7 +49,7 @@ const TEXTS: Record<
     read: [
       '"Home and margin" adjusts a starter for playing at home or away and for the predicted margin, from their earlier starts.',
       '"Price pull" pulls a starter\'s average toward what their price implies for their position, counted as 5 matches.',
-      'On the "Team builder without it" side, the figures are what removing the parameter does, without minus with, like "Gain on reference" in the solved teams below: below zero is good for the parameter (green), above zero bad (red). "Without it: correlation" is coloured only when its whole 95% range is on one side of zero. "Without it: points a round" is coloured by its sign alone, and "Rounds better without it" green when the team did better without it in fewer rounds than it did worse, red when in more: neither is tested for luck, however small the gap.',
+      'On the "Team builder without it" side, the figures are what removing the parameter does, without minus with, like "Gain on reference" in the solved teams below: below zero is good for the parameter (green), above zero bad (red). "Without it: correlation" is coloured only when its whole 95% range is on one side of zero, and never with fewer than three measured rounds or when shown as 0.00. "Without it: points a round" is coloured by its sign alone, and "Rounds better without it" green when the team did better without it in fewer rounds than it did worse, red when in more: neither is tested for luck, however small the gap.',
     ],
   },
   promising: {
@@ -148,7 +149,7 @@ const ParameterSections = ({
     const removed = side.removal ? getRemovalGain(scores, side) : null;
     const gain = side.removal ? removed : getScoreGain(scores, side);
     const points = gain
-      ? `${gain.points > 0 ? '+' : ''}${gain.points.toFixed(1)}`
+      ? formatDifference(gain.points, 1)
       : '-';
     const { key } = side.variant;
     return (

@@ -112,8 +112,9 @@ export type SectionKey = 'builder' | 'promising' | 'other';
 // The ideas tried against the team builder. A setting a parameter also has
 // (`price`) replaces the parameter's. The bench tables take some of them too.
 // `section` is set by hand: "promising" when "It adds: correlation" is green
-// (its whole 95% range above zero) on either side, on all starters, the top 30
-// or the top 60 of 2026/27, else "other". Last sorted on rounds 4 to 13.
+// (its whole 95% range above zero, over at least 3 measured rounds and not shown
+// as 0.00: `getGapTone`) on either side, on all starters, the top 30 or the top
+// 60 of 2026/27, else "other". Last sorted on rounds 4 to 13.
 // Blending for thin records is in "other" by choice, though green as "Plain +
 // it" on all starters: it was switched off for adding almost nothing to the rest.
 // Version 2: these also moved bench scores, and now change starters' only.

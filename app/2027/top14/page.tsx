@@ -49,7 +49,7 @@ const Fantasy = async () => {
         }}
         teams={teams.map((team, i) =>
           team?.teamIds ? (
-            <div className="flex gap-7">
+            <div key={i} className="flex gap-7">
               <div>
                 <h3 className="font-bold">Full rules</h3>
                 <Team
@@ -61,7 +61,7 @@ const Fantasy = async () => {
               </div>
             </div>
           ) : (
-            <EmptyTeam round={i}></EmptyTeam>
+            <EmptyTeam key={i} round={i}></EmptyTeam>
           ),
         )}
       ></TeamsOfTheRound>

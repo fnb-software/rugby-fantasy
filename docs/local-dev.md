@@ -187,7 +187,7 @@ ENOENT` from `npm run dev:firefox`.** WXT defaults the Firefox runner
   reads `.env`).
 - **NextAuth cookie not sent on localhost.** Firefox requires
   `Secure: true` for `SameSite=None` cookies, and Secure can't be set on
-  HTTP. NextAuth's default `next-auth.session-token` is `SameSite=Lax`
+  HTTP. NextAuth's default `authjs.session-token` is `SameSite=Lax`
   on dev (HTTP), which Firefox _does_ allow extensions to use as long as
   the popup origin is in `host_permissions` (it is — we add
   `http://localhost:3000/*`). If the app dot still won't go green in FF

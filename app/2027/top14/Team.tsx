@@ -51,7 +51,8 @@ const Team = ({
         </thead>
         <tbody>
           {team.map((p, i) => (
-            <tr key={p?.id}>
+            // by slot: players missing from the snapshot have no id
+            <tr key={i}>
               <td className="pr-2">
                 {i > 15 ? "(s)" : i === 15 ? "(S)" : i + 1}{" "}
                 {p === captain ? "(c)" : ""}

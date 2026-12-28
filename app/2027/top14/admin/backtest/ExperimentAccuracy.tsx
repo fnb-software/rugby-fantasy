@@ -283,7 +283,9 @@ export const AccuracyTables = memo(function AccuracyTables({
         Correlation of each column minus the Team builder&apos;s, with the 95%
         range from resampling whole rounds. Green: the range is above zero, so
         the column ranks better. Red: below zero, worse. Anything else could be
-        luck. Rows are the pooled groups above, which have the most players.
+        luck. With fewer than three measured rounds, or a gap shown as 0.00,
+        neither colour. Rows are the pooled groups above, which have the most
+        players.
       </p>
       <TableScroll>
         <table className="text-right">

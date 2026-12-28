@@ -154,6 +154,11 @@ describe('getCorrelationGap', () => {
     assert.ok(gap.low <= gap.difference && gap.difference <= gap.high);
   });
 
+  it('counts the rounds that have someone to measure', () => {
+    const a = [round(false), [], round(true)];
+    assert.equal(getCorrelationGap(a, a)!.rounds, 2);
+  });
+
   it('is the same for the same data', () => {
     const a = [round(false), round(true), round(false)];
     const b = [round(true), round(true), round(false)];

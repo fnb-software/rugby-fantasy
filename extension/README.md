@@ -179,7 +179,7 @@ final scores are kept. They are shared by all users.
 ### Save my picks
 
 Click **Save my picks**. The extension asks the game which team is yours,
-reads it for every round up to the current one and saves them in the app under your account, replacing what was there. The backtest compares
+reads it for every finished round the app does not hold yet, and adds those to the ones saved under your account (see below). The backtest compares
 them with the solver's picks.
 
 It also saves the teams of the top 10 players of the general ranking (not counting you) in the first
@@ -219,7 +219,7 @@ build` regenerates the manifest from `wxt.config.ts`).
   `credentials: "include"` so the app's session cookie tags along; if the
   cookie isn't sent, the cookie's `SameSite` may be too strict — switch
   the app to `SameSite=None; Secure` in production for the
-  `next-auth.session-token` cookie.
+  `authjs.session-token` cookie (`__Secure-authjs.session-token` over HTTPS).
 - **Upload returns 413.** The snapshot exceeds Vercel's request body
   limit (4.5 MB on Hobby, 10 MB on Pro). Top14 is well under this.
 - **Firefox temporary add-on disappeared after restart.** Expected for
