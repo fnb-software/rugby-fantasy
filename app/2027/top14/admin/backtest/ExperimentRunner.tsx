@@ -26,7 +26,7 @@ import { format, percent, solveAndScore } from './teamScore';
 import ExperimentChoice from './ExperimentChoice';
 import ParameterSections from './ParameterSections';
 import LastSeasonControls from './LastSeasonControls';
-import { useLastSeason } from './useLastSeason';
+import type { LastSeason } from './useLastSeason';
 import {
   AccuracyTables,
   useAccuracy,
@@ -58,8 +58,7 @@ const ExperimentRunner = ({
   recentMinutes,
   results: cache,
   backtestRunning,
-  solvingPast,
-  setSolvingPast,
+  lastSeason,
   fromRound,
   setFromRound,
   children,
@@ -85,9 +84,8 @@ const ExperimentRunner = ({
   results: ResultsCache;
   // the full backtest is solving
   backtestRunning: boolean;
-  // last season is being solved
-  solvingPast: boolean;
-  setSolvingPast: (solving: boolean) => void;
+  // shared with the bench tables
+  lastSeason: LastSeason;
   // shared with the full backtest's solver table
   fromRound: number;
   setFromRound: (round: number) => void;
@@ -105,10 +103,6 @@ const ExperimentRunner = ({
   const [ran, setRan] = useState<Variant[]>([]);
   // the reference always runs, to compare with
   const variants = getVariants(chosen);
-  const lastSeason = useLastSeason({
-    running: solvingPast,
-    setRunning: setSolvingPast,
-  });
 
   const rounds = getTestableRounds(players).filter(
     (round) => round >= fromRound && clubMargins[String(round)],

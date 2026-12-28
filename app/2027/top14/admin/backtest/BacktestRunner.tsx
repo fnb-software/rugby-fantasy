@@ -16,6 +16,7 @@ import { MarginsSections } from './MarginsSections';
 import { getMarginCalls, getUsualHomeMargin } from './margins';
 import { PicksSections } from './PicksSections';
 import BenchSections from './BenchSections';
+import { useLastSeason } from './useLastSeason';
 import { getShirtStarts, type Lineups } from './shirtNumbers';
 import {
   getVenueModel,
@@ -133,6 +134,10 @@ const BacktestRunner = ({
   const [running, setRunning] = useState(false);
   // held here so that "Run backtest" and last season's solve exclude each other
   const [solvingPast, setSolvingPast] = useState(false);
+  const lastSeason = useLastSeason({
+    running: solvingPast,
+    setRunning: setSolvingPast,
+  });
   // the predictions of every round take seconds: worked out on request, so the
   // page opens at once
   const [ready, setReady] = useState(false);
@@ -519,6 +524,10 @@ const BacktestRunner = ({
         leagueTeams={leagueTeams}
         wetClubs={wetClubs}
         refereeClubs={refereeClubs}
+        past={lastSeason.inputs}
+        pastProgress={lastSeason.progress}
+        pastMessage={lastSeason.message}
+        onShowPast={lastSeason.load}
       />
       </>
       )}
@@ -566,8 +575,7 @@ const BacktestRunner = ({
         recentMinutes={recentMinutes}
         results={results}
         backtestRunning={running}
-        solvingPast={solvingPast}
-        setSolvingPast={setSolvingPast}
+        lastSeason={lastSeason}
         fromRound={fromRound}
         setFromRound={setFromRound}
       >

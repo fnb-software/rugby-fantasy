@@ -4,6 +4,7 @@ import { requireAdmin } from '@/app/lib/adminAuth';
 import { getSavedBacktest } from '@/app/lib/backtestStore';
 import { getPastPlayers } from '@/app/lib/players';
 import rounds from '@/2026/top14/data/rounds';
+import lineups from '@/2026/top14/data/lineups';
 import {
   hasTranslatedStats,
   LAST_SEASON_YEAR,
@@ -14,7 +15,8 @@ import {
 import type { SavedResults } from '@/app/2027/top14/admin/backtest/savedResults';
 
 // What the backtest needs to replay last season for the signed-in admin: their
-// player snapshot of then, its fixtures, and the scores already solved
+// player snapshot of then, its fixtures and lineups, and the scores already
+// solved
 export async function GET() {
   const denied = await requireAdmin();
   if (denied) return denied;
@@ -48,6 +50,7 @@ export async function GET() {
   return NextResponse.json({
     players: trimSnapshot(players),
     fixtures: toLastSeasonFixtures(rounds),
+    lineups,
     saved,
     savedUnreadable,
   });

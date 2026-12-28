@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, memo, useMemo, useState } from 'react';
+import { Fragment, memo, useEffect, useMemo, useState } from 'react';
 import { mean, type Margins, type Match, type Prediction } from './backtest';
 import {
   getAccuracy,
@@ -20,6 +20,11 @@ import {
   type BenchRow,
 } from './benchExperiments';
 import { getRemovalGain, getScoreGain, type Side } from './experiments';
+import {
+  getBenchUnavailable,
+  predictBenchPastRound,
+} from './benchLastSeason';
+import { LAST_SEASON, type SeasonInputs } from './lastSeason';
 import { WET_POINTS } from '../../matchHints';
 import { REFEREE_POINTS } from '../../referees';
 import {
@@ -130,6 +135,10 @@ const BenchSections = ({
   leagueTeams,
   wetClubs,
   refereeClubs,
+  past,
+  pastProgress,
+  pastMessage,
+  onShowPast,
 }: {
   players: Parameters<typeof predictBench>[0]['players'];
   rounds: number[];
@@ -144,6 +153,12 @@ const BenchSections = ({
   wetClubs: Record<number, string[]>;
   // clubs under a high-scoring referee, where referees are saved
   refereeClubs: Record<number, string[]>;
+  // last season, once shown: read by the same button as the starters'
+  past?: SeasonInputs;
+  // what is being read, empty when idle, and why it could not be
+  pastProgress: string;
+  pastMessage: string;
+  onShowPast: () => void;
 }) => {
   const [fromRound, setFromRound] = useState(4);
   const [groupKey, setGroupKey] = useState(BENCH_GROUPS[0]!.key);
@@ -182,26 +197,35 @@ const BenchSections = ({
   );
   // resampling takes a moment: not on every render
   const measures = useMemo(() => getMeasures(tested, group), [tested, group]);
-  const scores = useMemo(
-    () =>
-      tested.map(({ picks }) => ({
-        scores: Object.fromEntries(
-          Object.entries(picks).flatMap(([key, pick]) =>
-            pick ? [[key, pick.points]] : [],
-          ),
-        ),
-      })),
-    [tested],
-  );
+  const scores = useMemo(() => toScores(tested), [tested]);
 
-  // the four figures of a side
-  const figures = (side: Side) => {
+  // last season: every round of it, whatever "From round" says
+  const pastRounds = usePastRounds(past);
+  const pastMeasures = useMemo(
+    () =>
+      pastRounds
+        ? getMeasures(pastRounds, group, getBenchUnavailable)
+        : undefined,
+    [pastRounds, group],
+  );
+  const pastScores = useMemo(
+    () => (pastRounds ? toScores(pastRounds) : []),
+    [pastRounds],
+  );
+  const span = pastRounds ? 8 : 4;
+
+  // the four figures of a side in a season
+  const seasonFigures = (
+    side: Side,
+    measured: Map<Side, Measure> | undefined,
+    scores: ReturnType<typeof toScores>,
+  ) => {
     const removed = side.removal ? getRemovalGain(scores, side) : null;
     const gain = side.removal ? removed : getScoreGain(scores, side);
     const points = gain
       ? `${gain.points > 0 ? '+' : ''}${gain.points.toFixed(1)}`
       : '-';
-    const measure = measures.sides.get(side);
+    const measure = measured?.get(side);
     return (
       <>
         <td className={COLUMN_GROUP}>{measure?.text ?? '-'}</td>
@@ -226,6 +250,31 @@ const BenchSections = ({
     );
   };
 
+  // this season's figures, then last season's once shown
+  const figures = (side: Side, isAll = false) => {
+    const reason = pastRounds && getBenchUnavailable(side.variant.key);
+    return (
+      <>
+        {seasonFigures(side, measures.sides, scores)}
+        {reason ? (
+          <td
+            className={`${COLUMN_GROUP} !text-center text-gray-500`}
+            colSpan={4}
+          >
+            Not available: {reason}
+          </td>
+        ) : (
+          pastRounds &&
+          seasonFigures(
+            isAll ? pastMeasures!.all : side,
+            pastMeasures!.sides,
+            pastScores,
+          )
+        )}
+      </>
+    );
+  };
+
   const figuresTable = (rows: BenchRow[], builderHeading: string) => {
     const removal = rows.every(({ builder }) => builder.removal);
     return (
@@ -237,17 +286,35 @@ const BenchSections = ({
                 {group.label} ({measures.players}), rounds{' '}
                 {tested.map((t) => t.round).join(', ')}
               </th>
-              <th className={`${COLUMN_GROUP} text-left`} colSpan={4}>
+              <th className={`${COLUMN_GROUP} text-left`} colSpan={span}>
                 Plain + it
               </th>
-              <th className={`${COLUMN_GROUP} text-left`} colSpan={4}>
+              <th className={`${COLUMN_GROUP} text-left`} colSpan={span}>
                 {builderHeading}
               </th>
             </tr>
+            {pastRounds && (
+              <tr>
+                <th></th>
+                {[0, 1].map((side) => (
+                  <Fragment key={side}>
+                    <th className={`${COLUMN_GROUP} text-left`} colSpan={4}>
+                      This season
+                    </th>
+                    <th className={`${COLUMN_GROUP} text-left`} colSpan={4}>
+                      {LAST_SEASON} ({pastMeasures!.players}), rounds{' '}
+                      {pastRounds[0]?.round} to {pastRounds.at(-1)?.round}
+                    </th>
+                  </Fragment>
+                ))}
+              </tr>
+            )}
             <tr>
               <th className="text-left">Parameter</th>
               <FigureHeadings />
+              {pastRounds && <FigureHeadings />}
               <FigureHeadings removal={removal} />
+              {pastRounds && <FigureHeadings removal={removal} />}
             </tr>
           </thead>
           <tbody>
@@ -255,11 +322,17 @@ const BenchSections = ({
               <td className="text-left">
                 {BENCH_PLAIN.label} | {BENCH_REFERENCE.label}
               </td>
-              <td className={COLUMN_GROUP}>{measures.plain}</td>
-              <td></td>
-              <td></td>
-              <td></td>
-              {figures(measures.all)}
+              {[measures, ...(pastMeasures ? [pastMeasures] : [])].map(
+                (season, i) => (
+                  <Fragment key={i}>
+                    <td className={COLUMN_GROUP}>{season.plain}</td>
+                    <td></td>
+                    <td></td>
+                    <td></td>
+                  </Fragment>
+                ),
+              )}
+              {figures(measures.all, true)}
             </tr>
             {rows.map(({ name, alone, builder }) => (
               <tr key={name}>
@@ -454,7 +527,38 @@ const BenchSections = ({
             ))}
           </select>
         </label>
+        {!past && (
+          <button
+            onClick={onShowPast}
+            disabled={!!pastProgress}
+            className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
+          >
+            Show {LAST_SEASON}
+          </button>
+        )}
       </div>
+      {pastProgress && !past && (
+        <p className="text-gray-600">{pastProgress}</p>
+      )}
+      {past && !pastRounds && (
+        <p className="text-gray-600">
+          Working out {LAST_SEASON}&apos;s bench figures…
+        </p>
+      )}
+      {pastMessage && !past && (
+        <p role="status" className="text-amber-800">
+          {pastMessage}
+        </p>
+      )}
+      {past && (
+        <p className="max-w-2xl text-gray-600">
+          {LAST_SEASON} is replayed on line-up price margins and never pooled
+          with this season: bench players&apos; time on the pitch differs
+          between them. &quot;From round&quot; does not change it, the picks and
+          ordering tables show this season only, and the sections stay sorted on
+          2026/27.
+        </p>
+      )}
       {BENCH_SECTIONS.map(({ key, title, rows }) => {
         const { builderHeading, why, read } = TEXTS[key];
         const heading = <h2 className="font-bold inline">{title}</h2>;
@@ -514,7 +618,12 @@ const FigureHeadings = ({ removal }: { removal?: boolean }) => (
 
 // Each side's "error · correlation" on the group, all rounds together, and the
 // correlation its parameter adds. `all` is the team builder against Plain.
-const getMeasures = (tested: RoundBench[], group: Group) => {
+const getMeasures = (
+  tested: RoundBench[],
+  group: Group,
+  // the columns a season cannot measure are not looked at
+  unavailable: (key: string) => string | undefined = () => undefined,
+) => {
   const predictions = tested.map((t) => t.predictions);
   const pairs = (key: string, ranks?: boolean) =>
     getBenchPairs(predictions, key, group, ranks);
@@ -546,8 +655,9 @@ const getMeasures = (tested: RoundBench[], group: Group) => {
   };
   const sides = new Map<Side, Measure>([[all, measure(all, {})]]);
   for (const row of BENCH_ROWS) {
-    sides.set(row.alone, measure(row.alone, row));
-    sides.set(row.builder, measure(row.builder, row));
+    for (const side of [row.alone, row.builder]) {
+      if (!unavailable(side.variant.key)) sides.set(side, measure(side, row));
+    }
   }
   return {
     sides,
@@ -557,6 +667,40 @@ const getMeasures = (tested: RoundBench[], group: Group) => {
     players: pairs(BENCH_REFERENCE.key).flat().length,
   };
 };
+
+// Last season's rounds, worked out one at a time once it has been read
+const usePastRounds = (past: SeasonInputs | undefined) => {
+  const [rounds, setRounds] = useState<RoundBench[]>();
+  useEffect(() => {
+    if (!past) return;
+    let cancelled = false;
+    const run = async () => {
+      const done: RoundBench[] = [];
+      for (const round of past.rounds) {
+        // lets the page repaint between rounds
+        await new Promise((resolve) => setTimeout(resolve));
+        if (cancelled) return;
+        done.push(predictBenchPastRound(past, round));
+      }
+      setRounds(done);
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [past]);
+  return rounds;
+};
+
+// each round's supersub points by column, as the gains are worked out from
+const toScores = (rounds: RoundBench[]) =>
+  rounds.map(({ picks }) => ({
+    scores: Object.fromEntries(
+      Object.entries(picks).flatMap(([key, pick]) =>
+        pick ? [[key, pick.points]] : [],
+      ),
+    ),
+  }));
 
 // What every column, the checklist included, can be measured by: the order of
 // each round's bench players, and what its first choices brought

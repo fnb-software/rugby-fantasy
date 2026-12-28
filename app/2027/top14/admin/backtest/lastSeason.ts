@@ -11,6 +11,7 @@ import { getPairs, type Group, type Pair } from './accuracy';
 import { getUsualHomeMargin } from './margins';
 import { predictVariant, REFERENCE, type Variant } from './experiments';
 import { getPlayedBackModel } from './unitStrength';
+import type { Lineups } from './shirtNumbers';
 import {
   experimentColumn,
   getRoundStatuses,
@@ -36,6 +37,9 @@ export type SeasonPlayer = {
   club: string;
   id_position: number;
   position: string;
+  // to find the player in the lineups
+  nom?: string;
+  nomcomplet?: string;
   valeur?: string | number;
   stats?: { detail?: SeasonAppearance[] };
 };
@@ -59,6 +63,8 @@ export type SeasonInputs = {
   // the rounds replayed
   rounds: number[];
   statuses: Record<number, RoundStatus>;
+  // with shirt numbers, for the bench tables' ideas that need them
+  lineups: Lineups;
 };
 
 export type RoundScores = { round: number; scores: Record<string, number> };
@@ -70,7 +76,9 @@ export const getUnavailable = ({
   referee,
   rest,
   halfToPrice,
-}: Variant): string | undefined => {
+}: Pick<Variant, 'wet' | 'referee' | 'rest' | 'halfToPrice'>):
+  | string
+  | undefined => {
   if (wet) return 'no saved weather';
   if (referee) return 'no saved referees';
   if (rest) return 'no European or international matches';
@@ -127,32 +135,47 @@ export const hasTranslatedStats = (players: SeasonPlayer[]): boolean => {
 
 // Only what the replay reads: the whole snapshot is too big to send to the page
 export const trimSnapshot = (players: SeasonPlayer[]): SeasonPlayer[] =>
-  players.map(({ id, id_club, club, id_position, position, valeur, stats }) => ({
-    id,
-    id_club,
-    club,
-    id_position,
-    position,
-    valeur,
-    stats: {
-      detail: (stats?.detail ?? []).map((r) => ({
-        numero: r.numero,
-        titulaire: r.titulaire,
-        remplacant: r.remplacant,
-        minutes: r.minutes,
-        points: r.points,
-        valeuravant: r.valeuravant,
-        valeurapres: r.valeurapres,
-        stats: (r.stats ?? []).flatMap(({ libelle, total }) =>
-          total ? [{ libelle, total }] : [],
-        ),
-      })),
-    },
+  players.map(({ nom = '', nomcomplet = '', ...player }) => ({
+    nom,
+    nomcomplet,
+    ...trimPlayer(player),
   }));
+
+const trimPlayer = ({
+  id,
+  id_club,
+  club,
+  id_position,
+  position,
+  valeur,
+  stats,
+}: SeasonPlayer): SeasonPlayer => ({
+  id,
+  id_club,
+  club,
+  id_position,
+  position,
+  valeur,
+  stats: {
+    detail: (stats?.detail ?? []).map((r) => ({
+      numero: r.numero,
+      titulaire: r.titulaire,
+      remplacant: r.remplacant,
+      minutes: r.minutes,
+      points: r.points,
+      valeuravant: r.valeuravant,
+      valeurapres: r.valeurapres,
+      stats: (r.stats ?? []).flatMap(({ libelle, total }) =>
+        total ? [{ libelle, total }] : [],
+      ),
+    })),
+  },
+});
 
 export const getSeasonInputs = (
   players: SeasonPlayer[],
   fixtures: Record<number, Match[]>,
+  lineups: Lineups = {},
 ): SeasonInputs => {
   const priceMargins = getPlayedPriceMargins(players, fixtures);
   const clubMargins: Record<string, Margins> = {};
@@ -167,6 +190,7 @@ export const getSeasonInputs = (
   return {
     players,
     fixtures,
+    lineups,
     clubMargins,
     rounds: getTestableRounds(players).filter(
       (round) => round >= LAST_SEASON_FROM && clubMargins[String(round)],
