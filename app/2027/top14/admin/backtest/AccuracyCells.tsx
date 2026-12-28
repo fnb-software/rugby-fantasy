@@ -97,8 +97,8 @@ export const GapCell = ({
   );
 };
 
-// Rounds better out of those solved, and how many were worse: the rest scored
-// the same. Coloured on a removal only (`getRemovalRoundsTone`).
+// Rounds better out of those both columns have a score for, and how many were
+// worse: the rest scored the same. Coloured on a removal only (`getRemovalRoundsTone`).
 export const RoundsCell = ({
   gain,
   removal,

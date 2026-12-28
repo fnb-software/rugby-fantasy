@@ -316,6 +316,15 @@ describe('getScoreGain', () => {
     );
   });
 
+  it('counts a round apart by floating-point noise as neither', () => {
+    const results = [
+      { scores: { with: 0.1 + 0.2, without: 0.3 } },
+      { scores: { with: 0.3, without: 0.1 + 0.2 } },
+    ];
+    const { points, better, worse } = getScoreGain(results, side)!;
+    assert.deepEqual([points.difference, better, worse], [0, 0, 0]);
+  });
+
   it('gives nothing without a round that has both', () => {
     assert.equal(getScoreGain([{ scores: { with: 1 } }], side), null);
   });

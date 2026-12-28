@@ -391,7 +391,7 @@ export const DEFAULT_CHOICE: string[] = SECTIONS.flatMap(({ key, rows }) =>
   ),
 );
 
-// The difference in points a round between two columns of solved teams, with its
+// The difference in points a round between two columns' scores, with its
 // range, and the rounds that did better and worse (the others scored the same)
 export type ScoreGain = { points: Gap; better: number; worse: number };
 
@@ -404,7 +404,8 @@ export const getScoreGain = (
   const gaps = results.flatMap(({ scores }) =>
     scores[having] === undefined || scores[lacking] === undefined
       ? []
-      : [scores[having] - scores[lacking]],
+      : // the same points added up in another order can differ by 1e-13
+        [Math.round((scores[having] - scores[lacking]) * 100) / 100],
   );
   const points = getMeanGap(gaps);
   return (

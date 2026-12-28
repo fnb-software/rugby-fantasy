@@ -12,6 +12,7 @@ import {
   REFERENCE,
   SECTIONS,
   type Row,
+  type ScoreGain,
   type SectionKey,
   type Side,
 } from './experiments';
@@ -121,6 +122,13 @@ const ParameterSections = ({
       pastMeasured ? getSideAccuracy(pastMeasured, group) : undefined,
     [pastMeasured, group],
   );
+  // the points ranges are resampled too: not on every tick or progress update
+  const gains = useMemo(() => getSideGains(results), [results]);
+  const pastResults = past?.results;
+  const pastGains = useMemo(
+    () => (pastResults ? getSideGains(pastResults) : undefined),
+    [pastResults],
+  );
   // columns under one side's heading: this season's, then last season's
   const span = past ? 9 : 5;
   const groupLabel = SECTION_GROUPS.find(({ key }) => key === group)!.label;
@@ -142,12 +150,10 @@ const ParameterSections = ({
   const figures = (
     side: Side,
     measures: Map<string, Measure> | undefined,
-    scores: RoundScores[],
+    sideGains: Map<Side, ScoreGain | null> | undefined,
     first?: string,
   ) => {
-    const gain = side.removal
-      ? getRemovalGain(scores, side)
-      : getScoreGain(scores, side);
+    const gain = sideGains?.get(side) ?? null;
     const { key } = side.variant;
     return (
       <>
@@ -174,7 +180,7 @@ const ParameterSections = ({
         Not available: {reason}
       </td>
     ) : (
-      figures(side, pastAccuracy, past.results, COLUMN_GROUP)
+      figures(side, pastAccuracy, pastGains, COLUMN_GROUP)
     );
   };
 
@@ -191,7 +197,7 @@ const ParameterSections = ({
             onChange={() => toggle(key)}
           />
         </td>
-        {figures(side, accuracy, results)}
+        {figures(side, accuracy, gains)}
         {pastCells(side)}
       </>
     );
@@ -342,6 +348,19 @@ const FigureHeadings = ({
     <th>Rounds better {removal ? 'without' : 'with'} it</th>
   </>
 );
+
+// The points a round each side's parameter adds, or its removal does
+const getSideGains = (scores: RoundScores[]): Map<Side, ScoreGain | null> =>
+  new Map(
+    SECTIONS.flatMap(({ rows }) => rows)
+      .flatMap(({ alone, builder }) => [alone, builder])
+      .map((side) => [
+        side,
+        side.removal
+          ? getRemovalGain(scores, side)
+          : getScoreGain(scores, side),
+      ]),
+  );
 
 // Each column's "error · correlation" on the group, all rounds together, and
 // the correlation each side's parameter adds

@@ -90,13 +90,14 @@ export const getAccuracy = (pairs: Pair[]): Accuracy | null => {
   };
 };
 
+// How two columns differ, in correlation or in points a round
 export type Gap = {
-  // correlation of `a` minus correlation of `b`, over every round together
+  // one minus the other, over every round together
   difference: number;
   // 95% range from resampling whole rounds
   low: number;
   high: number;
-  // rounds with someone to measure on either side
+  // rounds it was measured on
   rounds: number;
 };
 
