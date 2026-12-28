@@ -105,6 +105,7 @@ export const getRoundStatuses = ({
   bookMargins,
   weather,
   referees,
+  past = false,
 }: {
   players: SnapshotPlayer[];
   fixtures: Record<number, Match[]>;
@@ -113,6 +114,8 @@ export const getRoundStatuses = ({
   bookMargins: Record<string, Record<string, number>>;
   weather: Record<number, Record<string, Weather>>;
   referees: Record<number, Record<string, string>>;
+  // a season that is over: no teamsheets are to come
+  past?: boolean;
 }): Record<number, RoundStatus> => {
   // round -> club -> players who appeared
   const appeared = new Map<number, Map<string, number>>();
@@ -140,7 +143,7 @@ export const getRoundStatuses = ({
     const isShort = (club: string) =>
       (appeared.get(round)?.get(club) ?? 0) < MIN_APPEARANCES_PER_CLUB;
     if (clubs.some(isShort)) return 'players';
-    if (round >= lastPlayed && !hasNextTeamsheets) return 'teamsheets';
+    if (!past && round >= lastPlayed && !hasNextTeamsheets) return 'teamsheets';
     return undefined;
   };
   const getMissing = (round: number): Input[] => {
