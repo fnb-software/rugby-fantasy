@@ -18,11 +18,6 @@ export type Pick = { id: number; points: number };
 export type PickResult = {
   current: Pick | null;
   all: Pick | null;
-  // bench tries capped as the starters', and no bench price pull
-  oneTry: Pick | null;
-  noBenchPrice: Pick | null;
-  // supersub only: the first of the shortlist's "checklist" order
-  checklist: Pick | null;
   you: Pick | null;
   best: Pick | null;
 };
@@ -209,18 +204,12 @@ export const comparePicks = ({
   role,
   current,
   all,
-  oneTry = [],
-  noBenchPrice = [],
-  checks,
   yourId,
   squad,
 }: {
   role: PickRole;
   current: Prediction[];
   all: Prediction[];
-  oneTry?: Prediction[];
-  noBenchPrice?: Prediction[];
-  checks?: Map<number, SupersubCheck[]>;
   yourId?: number;
   squad?: number[];
 }): PickResult => {
@@ -228,32 +217,9 @@ export const comparePicks = ({
   const expected = (p: Prediction) => getExpected(p, role);
   const choose = (pool: Prediction[], value: (p: Prediction) => number) =>
     chooseBest(pool.filter(eligible), value, role);
-  const chooseByChecklist = () => {
-    if (role !== 'supersub' || !checks) return null;
-    const rows = current.filter(eligible).flatMap((prediction) => {
-      const playerChecks = checks.get(prediction.id);
-      return playerChecks
-        ? [
-            {
-              prediction,
-              current: prediction.expectedSubPoints,
-              checks: playerChecks,
-            },
-          ]
-        : [];
-    });
-    const first = orderSupersubs(rows, 'checklist', 1)[0]?.prediction;
-    return first
-      ? { id: first.id, points: getPickPoints(first, role) }
-      : null;
-  };
-
   return {
     current: choose(current, expected),
     all: choose(all, expected),
-    oneTry: choose(oneTry, expected),
-    noBenchPrice: choose(noBenchPrice, expected),
-    checklist: chooseByChecklist(),
     you: getChosenPick(current, yourId, role),
     best: choose(current, (p) => getPickPoints(p, role)),
   };

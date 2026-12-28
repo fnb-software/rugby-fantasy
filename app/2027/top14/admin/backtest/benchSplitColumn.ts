@@ -1,6 +1,6 @@
 // An idea for the bench: to round 11 of 2026/27, forwards scored more tries off
-// benches with 5 or fewer forwards than with 6 or more. Only the "Bench split"
-// columns of "Bench accuracy" and the supersub picks use it.
+// benches with 5 or fewer forwards than with 6 or more. Only the bench tables'
+// "Bench split" columns use it.
 import type { Prediction } from './backtest';
 import type { Lineups } from './shirtNumbers';
 import {

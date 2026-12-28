@@ -81,8 +81,15 @@ describe('hasTranslatedStats', () => {
 });
 
 describe('trimSnapshot', () => {
-  it('leaves out personal and unused fields', () => {
-    assert.equal('nom' in trimSnapshot([makePlayer('lib_essai')])[0], false);
+  it('leaves out unused fields', () => {
+    const [trimmed] = trimSnapshot([
+      Object.assign(makePlayer('lib_essai'), { offres_encours: [] }),
+    ]);
+    assert.equal('offres_encours' in trimmed!, false);
+  });
+
+  it('keeps the names the lineups are matched by', () => {
+    assert.equal(trimSnapshot([makePlayer('lib_essai')])[0]!.nom, 'X. Y');
   });
 
   it('keeps every stat that was made', () => {

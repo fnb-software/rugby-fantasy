@@ -62,7 +62,7 @@ export const useShortlistRow = ({
     const estimate = (m: number) =>
       estimatePoints({
         pointsPerMinute: form.pointsPerMinute,
-        teamPoints: p.expectedTeamPoints,
+        teamPoints: isSub ? p.expectedBenchTeamPoints : p.expectedTeamPoints,
         minutes: m,
       }) + modifiers;
     const blended =
@@ -83,7 +83,7 @@ export const useShortlistRow = ({
         p.expectedSubTeamPoints +
         thin +
         starts +
-        p.wetModifier
+        p.benchWetModifier
       : p.starterPlayerAverage +
         p.expectedStarterTeamPoints +
         modifiers +

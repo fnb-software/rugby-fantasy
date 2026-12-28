@@ -389,9 +389,16 @@ const Player = ({
           {!player.restModifier && " (hint)"}
         </span>
       )}
-      {!!player?.wetModifier && (
+      {/* the role that makes the row's score */}
+      {!!(minutesRole === "sub"
+        ? player?.benchWetModifier
+        : player?.wetModifier) && (
         <span className="ml-1 text-xs text-sky-700" title="Included in the score">
-          rain: {player.wetModifier.toFixed(1)}
+          rain:{" "}
+          {(minutesRole === "sub"
+            ? player.benchWetModifier
+            : player.wetModifier
+          ).toFixed(1)}
         </span>
       )}
       {player &&

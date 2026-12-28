@@ -13,6 +13,7 @@ import { getPlayersBefore } from './playersBefore';
 import { getVenueModel, getVenueModifier } from './venueModifier';
 import { getPriceModels, PRICE_WEIGHT } from './priceShrink';
 import { getRestModifier } from './restModifier';
+import { DEFAULT_SWITCHES } from './builderSettings';
 
 // Club -> margin from that club's point of view, from the home margins by home
 // club (a fixture without one gets `fallback`). Null with no margins at all.
@@ -38,53 +39,68 @@ export const toClubMargins = (
 export type BuilderOptions = {
   // home and margin modifier
   venue: boolean;
-  // at most one try a match, half for bench scores
+  // at most one try a match for starters, half for bench scores
   tries: boolean;
+  benchTries: boolean;
   // thin records mixed with the position's typical score
   thin: boolean;
-  // starters pulled toward their price
+  benchThin: boolean;
+  // averages pulled toward what the price implies
   price: boolean;
+  benchPrice: boolean;
   // starts counted for bench players, scaled by position
   starts: boolean;
-  // bench players pulled toward their price
-  benchPrice: boolean;
   // starters moved by their minutes in the last four weeks
   rest: boolean;
 };
 
 export const DEFAULT_OPTIONS: BuilderOptions = {
-  venue: true,
-  tries: true,
-  thin: true,
-  price: true,
-  starts: true,
-  benchPrice: true,
-  rest: false,
+  venue: DEFAULT_SWITCHES.matchModifier === 'venue',
+  tries: DEFAULT_SWITCHES.tryCap,
+  benchTries: DEFAULT_SWITCHES.benchTryCap,
+  thin: DEFAULT_SWITCHES.thinRecords,
+  benchThin: DEFAULT_SWITCHES.benchThinRecords,
+  price: DEFAULT_SWITCHES.priceShrink,
+  benchPrice: DEFAULT_SWITCHES.benchPrice,
+  starts: DEFAULT_SWITCHES.benchStarts,
+  rest: DEFAULT_SWITCHES.rest,
 };
 
 export const OPTION_LABELS: Record<keyof BuilderOptions, string> = {
-  venue: 'Home and margin',
-  tries: 'Try cap',
-  thin: 'Thin records',
-  price: 'Starter price',
+  venue: 'Home and margin (starters)',
+  tries: 'Try cap (starters)',
+  benchTries: 'Try cap (bench)',
+  thin: 'Blending for thin records (starters)',
+  benchThin: 'Blending for thin records (bench)',
+  price: 'Price pull (starters)',
+  benchPrice: 'Price pull (bench)',
   starts: 'Bench starts',
-  benchPrice: 'Bench price',
-  rest: 'Rest',
+  rest: 'Rest (starters)',
 };
 
-// A short name for a set of options, e.g. "home, 1 try, thin" ("plain" for none)
-export const describeOptions = (o: BuilderOptions): string =>
-  [
+// A short name for a set of options, e.g.
+// "starters: home, try cap · bench: try cap" ("plain" for none)
+export const describeOptions = (o: BuilderOptions): string => {
+  const list = (names: (string | false)[]) => names.filter(Boolean).join(', ');
+  const starters = list([
     o.venue && 'home',
     o.tries && 'try cap',
     o.thin && 'thin',
     o.price && 'price',
-    o.starts && 'starts',
-    o.benchPrice && 'bench price',
     o.rest && 'rest',
-  ]
-    .filter(Boolean)
-    .join(', ') || 'plain';
+  ]);
+  const bench = list([
+    o.benchTries && 'try cap',
+    o.benchThin && 'thin',
+    o.benchPrice && 'price',
+    o.starts && 'starts',
+  ]);
+  return (
+    [starters && `starters: ${starters}`, bench && `bench: ${bench}`]
+      .filter(Boolean)
+      .join(' · ') || 'plain'
+  );
+};
 
 // What the team builder predicts for a past round with the options (its defaults
 // unless given), from the earlier rounds only and the bookmakers' margins. Null
@@ -116,7 +132,8 @@ export const getBuilderPrediction = ({
     ? getVenueModel(players, fixtures, round)
     : undefined;
   const maxTries = options.tries ? MAX_TRIES : undefined;
-  const benchMaxTries = options.tries ? MAX_BENCH_TRIES : undefined;
+  // no cap is Infinity: left undefined, predictRound takes the starters'
+  const benchMaxTries = options.benchTries ? MAX_BENCH_TRIES : Infinity;
   const typical = getRoleTypicalScores(players, round, {
     maxTries,
     benchMaxTries,
@@ -151,8 +168,10 @@ export const getBuilderPrediction = ({
           weight: PRICE_WEIGHT,
         }
       : undefined,
-    blend: options.thin
+    blend: options.thin || options.benchThin
       ? {
+          starters: options.thin,
+          bench: options.benchThin,
           typical: typical.thin,
           weight: THIN_WEIGHT,
           maxCount: THIN_MAX_COUNT,

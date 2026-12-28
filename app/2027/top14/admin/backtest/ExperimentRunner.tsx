@@ -26,7 +26,7 @@ import { format, percent, solveAndScore } from './teamScore';
 import ExperimentChoice from './ExperimentChoice';
 import ParameterSections from './ParameterSections';
 import LastSeasonControls from './LastSeasonControls';
-import { useLastSeason } from './useLastSeason';
+import type { LastSeason } from './useLastSeason';
 import {
   AccuracyTables,
   useAccuracy,
@@ -58,8 +58,7 @@ const ExperimentRunner = ({
   recentMinutes,
   results: cache,
   backtestRunning,
-  solvingPast,
-  setSolvingPast,
+  lastSeason,
   fromRound,
   setFromRound,
   children,
@@ -85,9 +84,8 @@ const ExperimentRunner = ({
   results: ResultsCache;
   // the full backtest is solving
   backtestRunning: boolean;
-  // last season is being solved
-  solvingPast: boolean;
-  setSolvingPast: (solving: boolean) => void;
+  // shared with the bench tables
+  lastSeason: LastSeason;
   // shared with the full backtest's solver table
   fromRound: number;
   setFromRound: (round: number) => void;
@@ -105,10 +103,6 @@ const ExperimentRunner = ({
   const [ran, setRan] = useState<Variant[]>([]);
   // the reference always runs, to compare with
   const variants = getVariants(chosen);
-  const lastSeason = useLastSeason({
-    running: solvingPast,
-    setRunning: setSolvingPast,
-  });
 
   const rounds = getTestableRounds(players).filter(
     (round) => round >= fromRound && clubMargins[String(round)],
@@ -198,17 +192,17 @@ const ExperimentRunner = ({
   return (
     <>
     <section className="flex flex-col gap-2 items-start">
-      <h2 className="font-bold">Experiments: parameters and ideas</h2>
+      <h2 className="font-bold">Experiments: starters&apos; parameters and ideas</h2>
       <Explanation
         why="Shows what each of the team builder's parameters is still worth, and whether another idea would add to them, without running the whole backtest. Three tables, one row per parameter: the team builder's own, the promising ones, and the others."
         read={[
           '"Team builder" is the same column as in "Solver team score" below: bookmaker margins, the parameters of the first table, and its bench settings (half a try a match at most, bench starts scaled by position, the bench price pull, the thin-record mix).',
-          '"Plain" here is the projection with none of the first table\'s parameters: average individual points, plus the team points of the predicted margin. The bench is still scored as the team builder does, so it differs from the full backtest\'s "Plain" in bench scores only. The first table\'s parameters change starters\' scores only, and no column changes the bench settings; some ideas (fades, form, first card, wet, referee, margins, win bonus) do move bench scores.',
+          '"Plain" here is the projection with none of the first table\'s parameters: average individual points, plus the team points of the predicted margin. The bench is still scored as the team builder does, so it differs from the full backtest\'s "Plain" in bench scores only. Every column of these three tables changes starters\' scores only. What an idea does to the bench is measured in the bench tables.',
           '"Plain + it" is the parameter on its own, against "Plain". "Team builder without it" (first table) or "Team builder + it" (the others) is what it does among the rest, against "Team builder". A replacement (line-up price, another weight) takes the place of what it replaces.',
           '"It adds" is with it minus without it: above zero, it helps. The first table\'s "Team builder without it" side reads the other way, "Without it" being without minus with: below zero, it helps. "Error · correlation" is the column\'s own: the average gap in points between prediction and result (lower is better), and how well it orders players (higher is better). "It adds: correlation" and "Without it: correlation" come with a 95% range from resampling whole rounds: green or red when the whole range is on one side of zero, anything else could be luck.',
           '"Measure accuracy" solves nothing and measures every column. "Run experiments" solves only the columns ticked under "Solve", with "Team builder", and "Plain" when a "Plain + it" is ticked. "It adds: points a round" is the solved teams\' real score with it minus without it, and "Rounds better with it" how many rounds it beat ("Without it: points a round" and "Rounds better without it" say the same of removing it), over the rounds of the last run.',
           'Choose on past rounds, judge on later ones: set "From round" after the rounds an idea was drawn from, then press the buttons again. The tables show what you last measured and ran. A gain that comes from one round, or flips sign, is luck.',
-          'Neither the supersub nor the captain\'s bonus is counted in any team score, the leaders\' and the league\'s included (the captain scores once): both are mostly luck and hid the rest. Supersub, bench and captain picks have their own tables.',
+          'Neither the supersub nor the captain\'s bonus is counted in any team score, the leaders\' and the league\'s included (the captain scores once): both are mostly luck and hid the rest. The bench and captain picks have their own tables.',
           'Nothing here changes the team builder or the round solver. An idea that proves itself still has to be switched on there.',
         ]}
       />

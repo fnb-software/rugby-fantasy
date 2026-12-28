@@ -2,8 +2,8 @@
 // forwards: tighthead, lock, back row) beat the builder in both 2025/26 and
 // 2026/27, and the builder's first pick finished in the round's top 10 more often
 // when limited to them (2 to 4 of 10 rounds, 9 to 11 of 17). Chosen after seeing
-// the table by number, so judge it from round 12. Only the supersub picks'
-// "Bench #18-#20" column uses it.
+// the table by number, so judge it from round 12. Only the bench tables'
+// "Shirts" columns use it.
 import { matchesLineupName } from '../../../../lib/allrugby';
 import { entryName, entryNumber } from '../../teamsheets';
 import type { Prediction } from './backtest';

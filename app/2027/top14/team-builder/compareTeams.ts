@@ -2,22 +2,11 @@
 
 import { POSITIONS } from '../slots';
 import { POSITION_LABELS } from '../statsUtil';
+import type { BuilderSwitches } from './builderSettings';
 
 // everything that shapes a pick
-export type PickSettings = {
+export type PickSettings = BuilderSwitches & {
   filterByTeamsheet: boolean;
-  shirtModifier: boolean;
-  matchModifier: 'off' | 'venue' | 'lineup';
-  tryCap: boolean;
-  priceShrink: boolean;
-  thinRecords: boolean;
-  benchStarts: boolean;
-  benchPrice: boolean;
-  rest: boolean;
-  wet: boolean;
-  cardRelief: boolean;
-  slump: boolean;
-  winChance: boolean;
   owner: string;
   // "Count stats until"; 0 = all
   maxRound: number;
@@ -119,7 +108,9 @@ export const describeSettings = ({
     }
   }
   if (saved.matchModifier !== screen.matchModifier) {
-    lines.push(`Match modifier: ${MATCH_MODIFIERS[saved.matchModifier]}`);
+    lines.push(
+      `Match modifier (starters): ${MATCH_MODIFIERS[saved.matchModifier]}`,
+    );
   }
   if (saved.owner !== screen.owner) {
     lines.push(`Owner: ${describeOwner(saved.owner)}`);
@@ -200,17 +191,22 @@ export const describeSettings = ({
 // named as the team builder's controls are
 const TOGGLES = [
   ['filterByTeamsheet', 'Filter by teamsheet'],
-  ['shirtModifier', 'Shirt number modifier'],
-  ['tryCap', 'Cap tries'],
-  ['priceShrink', 'Pull starters toward their price'],
-  ['thinRecords', 'Temper thin records'],
-  ['benchStarts', 'Count starts for bench players'],
-  ['benchPrice', 'Pull bench players toward their price'],
-  ['rest', 'Rest'],
-  ['wet', 'Rain'],
-  ['cardRelief', 'Forgive the first card'],
-  ['slump', 'Slump'],
-  ['winChance', 'Win bonus by chance of winning'],
+  ['shirtModifier', 'Shirt number modifier (starters)'],
+  ['tryCap', 'Try cap (starters)'],
+  ['benchTryCap', 'Try cap (bench)'],
+  ['priceShrink', 'Price pull (starters)'],
+  ['benchPrice', 'Price pull (bench)'],
+  ['thinRecords', 'Blending for thin records (starters)'],
+  ['benchThinRecords', 'Blending for thin records (bench)'],
+  ['benchStarts', 'Bench starts'],
+  ['rest', 'Rest (starters)'],
+  ['wet', 'Rain (starters)'],
+  ['benchWet', 'Rain (bench)'],
+  ['cardRelief', 'Forgive the first card (starters)'],
+  ['benchCardRelief', 'Forgive the first card (bench)'],
+  ['slump', 'Slump (starters)'],
+  ['winChance', 'Win bonus by chance of winning (starters)'],
+  ['benchWinChance', 'Win bonus by chance of winning (bench)'],
 ] as const;
 
 const MATCH_MODIFIERS = {

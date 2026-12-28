@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { PLAIN, REFERENCE, VARIANTS, type Variant } from './experiments';
 import {
   getRoundPairs,
@@ -22,6 +22,7 @@ import {
 } from './savedResults';
 import type { PastSeason } from './ParameterSections';
 import type { Match } from './backtest';
+import type { Lineups } from './shirtNumbers';
 
 type Loaded = {
   inputs: SeasonInputs;
@@ -30,7 +31,7 @@ type Loaded = {
   savedUnreadable: boolean;
 };
 
-// Last season's figures for the parameter tables, read when asked: its snapshot
+// Last season's figures for the parameter and bench tables, read when asked: its snapshot
 // is large, and only its solved scores are kept between visits. Whether it is
 // solving is the page's to hold: no other run may start meanwhile.
 export const useLastSeason = ({
@@ -47,7 +48,8 @@ export const useLastSeason = ({
   const [message, setMessage] = useState('');
   const [saveFailed, setSaveFailed] = useState(false);
 
-  const load = async () => {
+  // stable, so that the memoized bench tables can take it
+  const load = useCallback(async () => {
     setMessage('');
     setProgress('Reading last season…');
     try {
@@ -58,6 +60,7 @@ export const useLastSeason = ({
         key: string;
         players: SeasonPlayer[];
         fixtures: Record<number, Match[]>;
+        lineups: Lineups;
         saved: SavedResults | null;
         savedUnreadable: boolean;
       } = await response.json();
@@ -65,7 +68,11 @@ export const useLastSeason = ({
         setMessage(PROBLEMS[data.problem](data.key));
         return;
       }
-      const inputs = getSeasonInputs(data.players, data.fixtures);
+      const inputs = getSeasonInputs(
+        data.players,
+        data.fixtures,
+        data.lineups,
+      );
       const columns = [REFERENCE, PLAIN, ...VARIANTS];
       const pairs: PastSeason['measured']['pairs'] = {};
       for (const [i, round] of inputs.rounds.entries()) {
@@ -94,7 +101,7 @@ export const useLastSeason = ({
     } finally {
       setProgress('');
     }
-  };
+  }, []);
 
   // solves what the chosen columns lack; at most one write a round
   const run = async (variants: Variant[]) => {
@@ -148,6 +155,8 @@ export const useLastSeason = ({
   return {
     past: loaded && { measured: loaded.measured, results },
     loaded: !!loaded,
+    // what the bench tables replay, the same object between renders
+    inputs: loaded?.inputs,
     savedUnreadable: !!loaded?.savedUnreadable,
     saveFailed,
     progress,
