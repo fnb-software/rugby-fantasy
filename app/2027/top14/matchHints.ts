@@ -1,6 +1,5 @@
-// What the weather suggests about a match. A hint on the fixture cards; the
-// team builder's "Rain" checkbox (off by default) and the backtest apply it as
-// an adjustment. Evidence in docs/next-steps.md
+// Wet matches. The team builder's "Rain" checkboxes (off by default) and the
+// backtest apply an adjustment to them. Evidence in docs/next-steps.md
 // ("Weather").
 import type { Weather } from './weather';
 
@@ -22,16 +21,3 @@ export const getWetClubs = (
   matches
     .filter((m) => isWet(weather[m.clubdom]))
     .flatMap((m) => [m.clubdom, m.clubext]);
-
-export type MatchHint = { text: string; detail: string };
-
-export const getMatchHints = (weather?: Weather): MatchHint[] =>
-  isWet(weather)
-    ? [
-        {
-          text: 'Wet: players may score less',
-          detail:
-            'About 1.4 points a player below prediction, 15 wet matches over two seasons, 12 of them in 2025/26.',
-        },
-      ]
-    : [];

@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getMatchHints, getWetClubs } from './matchHints';
+import { getWetClubs, isWet } from './matchHints';
 import type { Weather } from './weather';
 
 const makeWeather = (rain: number): Weather => ({
@@ -12,14 +12,14 @@ const makeWeather = (rain: number): Weather => ({
   isForecast: true,
 });
 
-describe('getMatchHints', () => {
-  it('warns from 0.5 mm of rain', () => {
-    assert.equal(getMatchHints(makeWeather(0.5)).length, 1);
-    assert.equal(getMatchHints(makeWeather(0.4)).length, 0);
+describe('isWet', () => {
+  it('starts at 0.5 mm of rain', () => {
+    assert.equal(isWet(makeWeather(0.5)), true);
+    assert.equal(isWet(makeWeather(0.4)), false);
   });
 
-  it('says nothing about rain under a roof', () => {
-    assert.deepEqual(getMatchHints({ indoor: true }), []);
+  it('is never true under a roof', () => {
+    assert.equal(isWet({ indoor: true }), false);
   });
 });
 

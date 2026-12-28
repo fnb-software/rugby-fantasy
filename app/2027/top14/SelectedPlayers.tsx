@@ -356,16 +356,15 @@ const Player = ({
   <tr className={`${isLocked ? "font-bold" : ""} ${isHighlighted ? "bg-yellow-100" : ""}`}>
     <td className="">{getSlotPosition({ slotIndex })}</td>
     <td className="pl-2">{isCaptain && player ? "(c) " : ""}{player?.nom}{player?.hasTeamsheet && !player?.isTeamsheetStarter && !player?.isTeamsheetSub ? " ⚠️" : ""}{player?.isTeamsheetUncertain ? " ❓" : ""}
-      {player && Math.abs(player.shirtHint) >= 1 && (
+      {player && Math.abs(player.shirtModifier) >= 1 && (
         <span
           className="ml-1 text-xs text-green-700"
-          title={player.shirtModifier ? "Included in the score" : "Not included in the score"}
+          title="Included in the score"
         >
           #{player.shirtNumber},{" "}
           {describeShirtHistory(player.shirtNumber, player.usualShirtNumber, player.otherShirtNumbers)}:{" "}
-          {player.shirtHint > 0 ? "+" : ""}
-          {player.shirtHint.toFixed(1)}
-          {!player.shirtModifier && " (hint)"}
+          {player.shirtModifier > 0 ? "+" : ""}
+          {player.shirtModifier.toFixed(1)}
         </span>
       )}
       {player && Math.abs(player.venueModifier) >= 1 && (
@@ -380,13 +379,12 @@ const Player = ({
           {player.venueModifier.toFixed(1)}
         </span>
       )}
-      {player?.restHint <= SHOWN_REST_MALUS && (
+      {player?.restModifier <= SHOWN_REST_MALUS && (
         <span
           className="ml-1 text-xs text-purple-700"
-          title={`${player.restMinutes} minutes in the last 28 days. ${player.restModifier ? "Included in the score" : "Not included in the score"}`}
+          title={`${player.restMinutes} minutes in the last 28 days. Included in the score`}
         >
-          rest: {player.restHint.toFixed(1)}
-          {!player.restModifier && " (hint)"}
+          rest: {player.restModifier.toFixed(1)}
         </span>
       )}
       {/* the role that makes the row's score */}

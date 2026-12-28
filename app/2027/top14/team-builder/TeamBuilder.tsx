@@ -62,7 +62,6 @@ import { getVenueModifier, type VenueModel } from './venueModifier';
 import { getRestModifier } from './restModifier';
 import { isWet, WET_POINTS } from '../matchHints';
 import { sortByKickOff } from '../kickOff';
-import { getBenchRecord } from './benchRecord';
 import {
   getLineupAdjustment,
   getLineupModifier,
@@ -526,10 +525,9 @@ const TeamBuilder = ({
       (!!starterEntry && entryUncertain(starterEntry)) ||
       (!!subEntry && entryUncertain(subEntry));
     const hasTeamsheet = hasEntries(teamsheet);
-    // starters only, and only for the coming round. Worked out even when not
-    // applied, to show as a hint.
+    // starters only, and only for the coming round
     const shirt =
-      isTeamsheetStarter && !maxRound
+      useShirtModifier && isTeamsheetStarter && !maxRound
         ? getShirtModifier({
             model: shirtModel,
             playerId: p.id,
@@ -538,8 +536,7 @@ const TeamBuilder = ({
             minutes: projection.starterMinutes,
           })
         : null;
-    const shirtHint = shirt?.delta ?? 0;
-    const shirtModifier = useShirtModifier ? shirtHint : 0;
+    const shirtModifier = shirt?.delta ?? 0;
     // only for the role on the teamsheet: someone not on it must not be given
     // a typical score
     const thinRole = isTeamsheetStarter
@@ -680,12 +677,10 @@ const TeamBuilder = ({
     };
     // minutes in the last four weeks, in every competition
     const restMinutes = recentMinutes[p.id];
-    // worked out even when not applied, to show as a hint
-    const restHint =
-      isTeamsheetStarter && !maxRound && restMinutes !== undefined
+    const restModifier =
+      useRest && isTeamsheetStarter && !maxRound && restMinutes !== undefined
         ? getRestModifier(restMinutes)
         : 0;
-    const restModifier = useRest ? restHint : 0;
     // everyone at the clubs of a wet match, as the backtest's column "Wet"
     const wet = !maxRound && isWet(weather[match.clubdom]);
     const wetModifier = useWet && wet ? WET_POINTS : 0;
@@ -746,10 +741,8 @@ const TeamBuilder = ({
       isTeamsheetSub,
       shirtNumber,
       shirtModifier,
-      shirtHint,
       venueModifier,
       restModifier,
-      restHint,
       restMinutes,
       wetModifier,
       benchWetModifier,
@@ -768,7 +761,6 @@ const TeamBuilder = ({
       isTeamsheetUncertain,
       hasTeamsheet,
       benchSplit: benchSplits[p.club],
-      benchRecord: getBenchRecord(p.stats?.detail ?? [], shownRound),
       ...expected,
       typedStarterMinutes,
       typedSubMinutes,
@@ -1009,16 +1001,6 @@ const TeamBuilder = ({
     showActual: hasActuals,
     players: allPlayersWithPoints,
     margins: teamResultsExpected,
-    weatherByClub: Object.fromEntries(
-      (roundInfo.journee.matchs as any[]).flatMap((m) =>
-        weather[m.clubdom]
-          ? [
-              [m.clubdom, weather[m.clubdom]],
-              [m.clubext, weather[m.clubdom]],
-            ]
-          : [],
-      ),
-    ),
     minutes: shortlistMinutes,
     onMinutes: setTypedMinutes,
     checkSupersub,
