@@ -9,6 +9,8 @@ import lineups from '@/2027/top14/data/lineups';
 import NoPlayers from '../../NoPlayers';
 import BacktestRunner from './BacktestRunner';
 import { mergeLineups } from './shirtNumbers';
+import { getRoundStatuses, type SavedResults } from './savedResults';
+import { getSavedBacktest } from '@/app/lib/backtestStore';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
 import { getPlayedPriceMargins } from '../../team-builder/priceMargin';
 import { getSavedWeather } from '@/app/lib/weatherStore';
@@ -50,25 +52,34 @@ const BacktestPage = async () => {
   );
   const fixtures = await getFixtures();
 
-  const wetClubs = Object.fromEntries(
+  const weather = Object.fromEntries(
     await Promise.all(
-      Array.from({ length: currentRound }, async (_, i) => [
-        i + 1,
-        getWetClubs(fixtures[i + 1] ?? [], await getSavedWeather(i + 1)),
-      ]),
+      Array.from(
+        { length: currentRound },
+        async (_, i) => [i + 1, await getSavedWeather(i + 1)] as const,
+      ),
     ),
   );
+  const wetClubs = Object.fromEntries(
+    Object.entries(weather).map(([round, saved]) => [
+      round,
+      getWetClubs(fixtures[Number(round)] ?? [], saved),
+    ]),
+  );
 
-  const refereeClubs = Object.fromEntries(
+  const referees = Object.fromEntries(
     await Promise.all(
-      Array.from({ length: currentRound }, async (_, i) => [
-        i + 1,
-        getHighScoringClubs(
-          fixtures[i + 1] ?? [],
-          await getSavedReferees(i + 1),
-        ),
-      ]),
+      Array.from(
+        { length: currentRound },
+        async (_, i) => [i + 1, await getSavedReferees(i + 1)] as const,
+      ),
     ),
+  );
+  const refereeClubs = Object.fromEntries(
+    Object.entries(referees).map(([round, saved]) => [
+      round,
+      getHighScoringClubs(fixtures[Number(round)] ?? [], saved),
+    ]),
   );
 
   const outside = await getSavedOutside();
@@ -78,6 +89,15 @@ const BacktestPage = async () => {
       getRecentMinutes({ players, fixtures, round: i + 1, outside }),
     ]),
   );
+
+  let saved: SavedResults | null = null;
+  let savedUnreadable = false;
+  try {
+    saved = await getSavedBacktest(session.user.id);
+  } catch (e) {
+    console.error('Could not read the saved backtest results', e);
+    savedUnreadable = true;
+  }
 
   return (
     <BacktestRunner
@@ -95,6 +115,16 @@ const BacktestPage = async () => {
       wetClubs={wetClubs}
       refereeClubs={refereeClubs}
       recentMinutes={recentMinutes}
+      saved={saved}
+      savedUnreadable={savedUnreadable}
+      roundStatuses={getRoundStatuses({
+        players,
+        fixtures,
+        teamsheets,
+        bookMargins,
+        weather,
+        referees,
+      })}
     />
   );
 };

@@ -30,6 +30,14 @@ import type { LeaderTeamList } from '../../myTeam';
 import Explanation from './Explanation';
 import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 import ExperimentRunner from './ExperimentRunner';
+import {
+  BEST_COLUMN,
+  createResultsCache,
+  methodColumn,
+  type RoundStatus,
+  type SavedResults,
+} from './savedResults';
+import UnsavedRounds from './UnsavedRounds';
 import { format, percent, solveAndScore } from './teamScore';
 import { toClubMargins } from '../../team-builder/builderPrediction';
 import { getBaselines } from '../../team-builder/shortlist';
@@ -48,7 +56,8 @@ type Method =
 
 // The other methods are still predicted (the bench sections compare them) but
 // only these are solved
-const METHODS: { method: Method; label: string }[] = [
+// `version`: bump it to discard that column's saved scores (savedResults.ts)
+const METHODS: { method: Method; label: string; version?: number }[] = [
   { method: 'current', label: 'Plain' },
   // what the team builder does by default: home, price, thin, at most one try a
   // match
@@ -82,6 +91,9 @@ const BacktestRunner = ({
   wetClubs = {},
   refereeClubs = {},
   recentMinutes = {},
+  saved,
+  savedUnreadable = false,
+  roundStatuses,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
@@ -102,7 +114,21 @@ const BacktestRunner = ({
   refereeClubs?: Record<number, string[]>;
   // by round and player id
   recentMinutes?: Record<number, Record<number, number>>;
+  // solved scores from earlier runs, and what may be saved of each round
+  saved: SavedResults | null;
+  savedUnreadable?: boolean;
+  roundStatuses: Record<number, RoundStatus>;
 }) => {
+  const [saveFailed, setSaveFailed] = useState(false);
+  // one for the page: both runners read and add to it
+  const [results] = useState(() =>
+    createResultsCache({
+      initial: saved,
+      statuses: roundStatuses,
+      send: sendResults,
+      onSaved: (ok) => setSaveFailed(!ok),
+    }),
+  );
   const [minAppearances, setMinAppearances] = useState(0);
   const [scores, setScores] = useState<TeamScores[]>([]);
   const [scoredWith, setScoredWith] = useState(0);
@@ -329,22 +355,27 @@ const BacktestRunner = ({
     setRunning(true);
     setScores([]);
     setScoredWith(minAppearances);
+    const saving = results.startRun();
     for (const round of scoredRounds) {
       const result: TeamScores = { round, teams: {} };
       try {
         // lets the page repaint before this round's predictions block it
         await new Promise((resolve) => setTimeout(resolve, 0));
         const t = testRound(round);
-        result.best = await solveAndScore(
-          withHindsight(t.everyone),
-          t.everyone,
+        result.best = await saving.score(round, BEST_COLUMN, () =>
+          solveAndScore(withHindsight(t.everyone), t.everyone),
         );
-        for (const { method } of METHODS) {
-          const predictions = t[method];
+        for (const column of METHODS) {
+          const predictions = t[column.method];
           if (!predictions) continue;
-          result.teams[method] = await solveAndScore(
-            applyMinAppearances(predictions, minAppearances),
-            predictions,
+          result.teams[column.method] = await saving.score(
+            round,
+            methodColumn(column, minAppearances),
+            () =>
+              solveAndScore(
+                applyMinAppearances(predictions, minAppearances),
+                predictions,
+              ),
           );
         }
       } catch (e) {
@@ -352,6 +383,8 @@ const BacktestRunner = ({
         result.error = 'No team found';
       }
       setScores((previous) => [...previous, result]);
+      // not waited for: the next round can be solved meanwhile
+      void saving.save();
     }
     setRunning(false);
   };
@@ -520,6 +553,27 @@ const BacktestRunner = ({
       )}
 
       <h2 className="text-lg font-bold border-t pt-4">Team scores</h2>
+      <p className="max-w-2xl text-gray-600">
+        The scores of the solved teams are saved, and &quot;Run backtest&quot;
+        and &quot;Run experiments&quot; solve only what is not saved yet. What
+        is not saved is solved on every run; the rounds concerned are listed
+        below. A saved score stays as it is when player stats, odds, weather,
+        referees or imported matches are corrected later, and after a transfer
+        or a change of position. Only odds for a match that had none make its
+        round&apos;s scores be solved again.
+      </p>
+      <UnsavedRounds rounds={allRounds} statuses={roundStatuses} />
+      {savedUnreadable && (
+        <p className="text-amber-800">
+          Saved results could not be read, so a run solves them again.
+        </p>
+      )}
+      {saveFailed && (
+        <p role="status" className="text-amber-800">
+          Results were not saved: they are kept only until the page is
+          reloaded.
+        </p>
+      )}
       <section className="flex flex-col gap-2 items-start">
         <h2 className="font-bold">Solver team score (proven methods)</h2>
         <Explanation
@@ -558,8 +612,9 @@ const BacktestRunner = ({
           />
         </label>
         <p className="max-w-2xl text-gray-600">
-          To compare two settings, start both from the same round. Each round
-          needs up to {METHODS.length + 1} solves, so this takes a while.
+          To compare two settings, start both from the same round. A round not
+          saved yet needs up to {METHODS.length + 1} solves, so this can take a
+          while.
         </p>
         <button
           onClick={run}
@@ -660,12 +715,22 @@ const BacktestRunner = ({
         wetClubs={wetClubs}
         refereeClubs={refereeClubs}
         recentMinutes={recentMinutes}
+        results={results}
       />
     </div>
   );
 };
 
 // --- helpers ---
+
+const sendResults = async (results: SavedResults) => {
+  const response = await fetch('/api/admin/backtest-results', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(results),
+  });
+  if (!response.ok) throw new Error(`Save answered ${response.status}`);
+};
 
 // Bookmaker margins by club, from margins keyed by home club. A fixture without
 // odds takes the usual home margin; a round without any gives null.

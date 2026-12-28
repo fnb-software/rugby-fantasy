@@ -29,14 +29,15 @@ export const solveAndScore = async (
   pool: Prediction[],
   predictions: Prediction[],
 ) => {
-  const { teamIds, captainId } = await solveTeam(pool);
-  return scoreTeam({
+  const { teamIds, captainId, optimal } = await solveTeam(pool);
+  const points = scoreTeam({
     teamIds,
     captainId,
     predictions,
     withoutSupersub: true,
     withoutCaptainBonus: true,
   });
+  return { points, optimal };
 };
 
 export const percent = (share: number | null) =>

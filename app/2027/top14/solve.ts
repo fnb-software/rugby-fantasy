@@ -28,5 +28,8 @@ export const solve = async ({ dznString, fantasyModel }) => {
   }
   const teamIds = resultData.team.map(({ e }) => Number(e));
   const captainId = Number(resultData.captain.e);
-  return { teamIds, captainId };
+  // false for a team the time limit cut the search short on
+  const optimal =
+    result.status === "OPTIMAL_SOLUTION" || result.status === "ALL_SOLUTIONS";
+  return { teamIds, captainId, optimal };
 };

@@ -30,6 +30,9 @@ import type { LineupModel } from '../../team-builder/lineupStrength';
 export type Variant = {
   key: string;
   label: string;
+  // bump it when this column's formula changes, so that its saved scores are
+  // solved again (savedResults.ts); 1 if not given
+  version?: number;
   // the team builder's cap unless a column sets its own (0 or more) or `uncapped`
   maxTries?: number;
   uncapped?: boolean;

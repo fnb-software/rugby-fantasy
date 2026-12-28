@@ -95,7 +95,7 @@ export type Weather =
 
 // Saved weather that will not change: indoors, or read once the match had kicked
 // off. A saved forecast is not.
-const isSettled = (weather?: Weather) =>
+export const isSettled = (weather?: Weather) =>
   !!weather && (weather.indoor === true || !weather.isForecast);
 
 // What the admin's save asks for: all of the current round, and for a past one
