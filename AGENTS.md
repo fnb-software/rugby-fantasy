@@ -77,7 +77,7 @@ Ideas to improve scores, with the evidence so far: [docs/next-steps.md](docs/nex
 
 ## Data
 
-- Everything lives in one **public** Vercel Blob store: per-user player snapshot, per-user expected results, one global admin file (current round, teamsheets, best teams).
+- Everything lives in one **public** Vercel Blob store: per-user player snapshot, per-user expected results, per-user solved backtest scores (discarded by bumping a version: `app/2027/top14/CLAUDE.md`), one global admin file (current round, teamsheets, best teams).
 - A user's real fantasy teams are saved there too (`app/lib/myTeams.ts`), by the extension's "Save my picks". Personal data never goes in the repository.
 - Bookmaker margins come from OddsPapi (`ODDSPAPI_KEY`) through the admin page and live in the same store, one blob per round. The key is sent in the URL: never log request URLs. Do not commit downloaded odds.
 - Local development must set `BLOB_PREFIX=dev/`. The admin file key ignores the prefix, so **local admin saves overwrite production**.

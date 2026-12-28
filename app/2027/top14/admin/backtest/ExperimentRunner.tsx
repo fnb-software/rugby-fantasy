@@ -36,6 +36,11 @@ import {
   useAccuracy,
   type ProvenPredictions,
 } from './ExperimentAccuracy';
+import {
+  BEST_COLUMN,
+  experimentColumn,
+  type ResultsCache,
+} from './savedResults';
 
 type Result = {
   round: number;
@@ -55,6 +60,7 @@ const ExperimentRunner = ({
   wetClubs,
   refereeClubs,
   recentMinutes,
+  results: cache,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
@@ -73,6 +79,8 @@ const ExperimentRunner = ({
   // clubs under a high-scoring referee, where referees are saved
   refereeClubs: Record<number, string[]>;
   recentMinutes: Record<number, Record<number, number>>;
+  // saved scores, shared with the full backtest
+  results: ResultsCache;
 }) => {
   const [fromRound, setFromRound] = useState(4);
   const [chosen, setChosen] = useState<string[]>(ALL_KEYS);
@@ -105,6 +113,7 @@ const ExperimentRunner = ({
     setRunning(true);
     setResults([]);
     setRan(variants);
+    const saving = cache.startRun();
     for (const round of rounds) {
       const result: Result = { round, scores: {} };
       try {
@@ -117,26 +126,31 @@ const ExperimentRunner = ({
         const steps = variants.length + 1;
         const show = (step: number, label: string) =>
           setProgress(`Round ${round}: ${label} (solve ${step} of ${steps})`);
-        show(1, 'Best possible');
-        result.best = await solveAndScore(withHindsight(everyone), everyone);
+        result.best = await saving.score(round, BEST_COLUMN, () => {
+          show(1, 'Best possible');
+          return solveAndScore(withHindsight(everyone), everyone);
+        });
         for (const [i, variant] of variants.entries()) {
-          show(i + 2, variant.label);
-          const predictions = predictVariant({
-            players,
-            matches,
+          result.scores[variant.key] = await saving.score(
             round,
-            margins,
-            venueModel,
-            lineupModel,
-            backModel,
-            variant,
-            wetClubs: wetClubs[round],
-            refereeClubs: refereeClubs[round],
-            recentMinutes: recentMinutes[round],
-          });
-          result.scores[variant.key] = await solveAndScore(
-            predictions,
-            predictions,
+            experimentColumn(variant),
+            () => {
+              show(i + 2, variant.label);
+              const predictions = predictVariant({
+                players,
+                matches,
+                round,
+                margins,
+                venueModel,
+                lineupModel,
+                backModel,
+                variant,
+                wetClubs: wetClubs[round],
+                refereeClubs: refereeClubs[round],
+                recentMinutes: recentMinutes[round],
+              });
+              return solveAndScore(predictions, predictions);
+            },
           );
         }
       } catch (e) {
@@ -144,6 +158,7 @@ const ExperimentRunner = ({
         result.error = 'No team found';
       }
       setResults((previous) => [...previous, result]);
+      void saving.save();
     }
     setRunning(false);
     setProgress('');
@@ -196,7 +211,8 @@ const ExperimentRunner = ({
         disabled={running || accuracyState.measuring}
       />
       <p className="max-w-2xl text-gray-600">
-        Each round needs {variants.length + 1} solves; the accuracy check below solves nothing.
+        A round needs {variants.length + 1} scores, and only those not saved
+        yet are solved; the accuracy check below solves nothing.
       </p>
       {progress && <p className="text-gray-600">{progress}</p>}
       <button

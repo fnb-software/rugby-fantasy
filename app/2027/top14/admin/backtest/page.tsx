@@ -9,6 +9,8 @@ import lineups from '@/2027/top14/data/lineups';
 import NoPlayers from '../../NoPlayers';
 import BacktestRunner from './BacktestRunner';
 import { mergeLineups } from './shirtNumbers';
+import { getSettledRounds, type SavedResults } from './savedResults';
+import { getSavedBacktest } from '@/app/lib/backtestStore';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
 import { getPlayedPriceMargins } from '../../team-builder/priceMargin';
 import { getSavedWeather } from '@/app/lib/weatherStore';
@@ -79,6 +81,15 @@ const BacktestPage = async () => {
     ]),
   );
 
+  let saved: SavedResults | null = null;
+  let savedUnreadable = false;
+  try {
+    saved = await getSavedBacktest(session.user.id);
+  } catch (e) {
+    console.error('Could not read the saved backtest results', e);
+    savedUnreadable = true;
+  }
+
   return (
     <BacktestRunner
       players={players}
@@ -95,6 +106,9 @@ const BacktestPage = async () => {
       wetClubs={wetClubs}
       refereeClubs={refereeClubs}
       recentMinutes={recentMinutes}
+      saved={saved}
+      savedUnreadable={savedUnreadable}
+      settledRounds={getSettledRounds({ players, fixtures, teamsheets })}
     />
   );
 };
