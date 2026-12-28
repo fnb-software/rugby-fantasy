@@ -291,9 +291,7 @@ const ParameterSections = ({
                 </thead>
                 <tbody>
                   <tr className="font-bold">
-                    <td className="text-left">
-                      {PLAIN.label} | {REFERENCE.label}
-                    </td>
+                    <td></td>
                     {referenceCells(PLAIN.key)}
                     {referenceCells(REFERENCE.key)}
                   </tr>

@@ -319,9 +319,7 @@ const BenchSections = ({
           </thead>
           <tbody>
             <tr className="font-bold">
-              <td className="text-left">
-                {BENCH_PLAIN.label} | {BENCH_REFERENCE.label}
-              </td>
+              <td></td>
               {[measures, ...(pastMeasures ? [pastMeasures] : [])].map(
                 (season, i) => (
                   <Fragment key={i}>
