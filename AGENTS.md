@@ -20,6 +20,7 @@ A wrong number here costs real game points and usually looks plausible on screen
 | `2027/top14/data/rounds.js` | Generated fixtures and results (26 rounds). Committed; do not hand-edit. Later results and kick-off times are saved by the extension and added by `getFixtures` (`app/lib/resultsStore.ts`). |
 | `app/lib/`, `app/api/`, `auth.ts` | Vercel Blob storage, API routes, Google sign-in (and a local one for development), teamsheet extraction by LLM |
 | `extension/` | Browser extension (WXT) that refreshes the user's player snapshot |
+| `.github/workflows/full-check.yml`, `scripts/fullCheck/` | The full check of each pull request: lint, types and tests compared with the merge base, and the builds |
 | `2023/`, `2026/`, `app/2023/`, `app/2026/` | Past competitions. Leave alone unless asked. |
 
 The flow for the weekly pick is [TeamBuilder.tsx](app/2027/top14/team-builder/TeamBuilder.tsx) → [getDznFromStats.js](2027/top14/minizinc/getDznFromStats.js) → [fantasy_total.mzn](2027/top14/minizinc/fantasy_total.mzn).
@@ -33,6 +34,7 @@ npm run dev:local                # this computer only, local data, sign-in witho
 npm run build
 npm run lint                     # ESLint with Next's rules, the extension included, past seasons not
 npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts"
+npx tsx --test "scripts/fullCheck/*.test.ts"   # the CI comparison's own tests
 npx tsc --noEmit                 # leaves tsconfig.tsbuildinfo behind; delete it
 cd 2027/top14 && npm run update:rounds    # regenerate data/rounds.js; stops on an API error
 cd 2027/top14 && npm run update:lineups   # data/lineups.js: only to backfill; saved admin teamsheets with numbers are used too

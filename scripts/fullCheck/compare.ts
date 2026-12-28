@@ -72,8 +72,9 @@ interface LintMessage {
   message: string;
 }
 
-// `tsc --noEmit --pretty false`. The message is left out of the key: it names
-// types, which change with code far from the error
+// `tsc --noEmit --pretty false`. The message is part of the key, so that a new
+// error does not take the place of a fixed one. It names types, so changing a
+// type can make an old error read as new: that fails, the safe way round
 export function parseTsc(
   output: string,
   status: number | null,
@@ -88,7 +89,7 @@ export function parseTsc(
       const [, name, row, code, message] = inFile;
       const file = relativeTo(root, path.resolve(cwd, name));
       findings.push({
-        key: `${file} ${code}`,
+        key: `${file} ${code} ${withoutRoot(message, root)}`,
         file,
         detail: `line ${row}: ${message}`,
       });
@@ -112,7 +113,8 @@ export function parseTsc(
   ];
 }
 
-// The lines of testReporter.mjs: the failed tests
+// The lines of testReporter.mjs: the failed tests. A file that did not run all
+// of them throws, as the ones missing cannot be compared
 export function parseTests(
   report: string,
   status: number | null,
@@ -131,14 +133,29 @@ export function parseTests(
 
   // the names of the running test and its parents, per file
   const names = new Map<string, string[]>();
+  // the files Node ran to their end
+  const finished = new Set<string>();
   const failures: Finding[] = [];
   let passed = 0;
   for (const event of events) {
     if (event.type === 'end') continue;
     const absolute = event.file ?? '';
+    if (event.type === 'test:summary') {
+      finished.add(absolute);
+      continue;
+    }
+    if (event.type === 'test:diagnostic') {
+      // an error thrown once its test was over, which fails no test
+      if (event.message?.includes('asynchronous activity after the test')) {
+        throw new Error(
+          `The test file ${relativeTo(root, absolute)} failed: ${event.message}`
+        );
+      }
+      continue;
+    }
     const stack = names.get(absolute) ?? [];
     names.set(absolute, stack);
-    stack[event.nesting] = event.name;
+    stack[event.nesting] = event.name ?? '';
     if (event.type === 'test:start') continue;
     if (event.type === 'test:pass') {
       if (event.kind !== 'suite') passed++;
@@ -148,11 +165,18 @@ export function parseTests(
     if (event.todo || event.failureType === 'subtestsFailed') continue;
     const file = relativeTo(root, absolute);
     // The file itself failed: its tests did not all run, so none can be compared
-    if (event.nesting === 0 && path.resolve(root, event.name) === absolute) {
+    if (event.nesting === 0 && path.resolve(root, stack[0]) === absolute) {
       throw new Error(`The test file ${file} crashed`);
     }
     const name = stack.slice(0, event.nesting + 1).join(' > ');
     failures.push({ key: `${file} ${name}`, file, detail: name });
+  }
+  // A process that exits midway leaves no failure behind, and no summary either
+  for (const absolute of names.keys()) {
+    if (!finished.has(absolute)) {
+      const file = relativeTo(root, absolute);
+      throw new Error(`The test file ${file} did not finish`);
+    }
   }
   if (passed + failures.length === 0) throw new Error('No test ran');
   if ((status === 1) !== failures.length > 0) {
@@ -164,10 +188,17 @@ export function parseTests(
 }
 
 interface TestEvent {
-  type: 'test:start' | 'test:pass' | 'test:fail' | 'end';
-  name: string;
+  type:
+    | 'test:start'
+    | 'test:pass'
+    | 'test:fail'
+    | 'test:summary'
+    | 'test:diagnostic'
+    | 'end';
+  name?: string;
   nesting: number;
   file?: string;
+  message?: string;
   todo?: boolean | string;
   kind?: string;
   failureType?: string;
@@ -183,6 +214,11 @@ export function parseRenames(output: string) {
     i++;
   }
   return renames;
+}
+
+// tsc writes some types as import("<absolute path>"), which differs by checkout
+function withoutRoot(message: string, root: string) {
+  return message.replaceAll(root.split(path.sep).join('/'), '.');
 }
 
 function relativeTo(root: string, file: string) {

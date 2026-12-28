@@ -81,9 +81,21 @@ describe('parseTsc', () => {
   const parse = (output: string, status: number | null) =>
     parseTsc(output, status, root, inRoot('extension'));
 
-  it('keys an error by file from the checkout and code', () => {
+  it('keys an error by file from the checkout, code and message', () => {
     const [finding] = parse('../app/a.ts(3,1): error TS2322: Nope.\n  more', 2);
-    assert.equal(finding.key, 'app/a.ts TS2322');
+    assert.equal(finding.key, 'app/a.ts TS2322 Nope.');
+  });
+
+  it('leaves the checkout out of a message', () => {
+    const type = `import("${root.split(path.sep).join('/')}/app/b").B`;
+    const [finding] = parse(`a.ts(1,1): error TS2322: ${type}`, 2);
+    assert.match(finding.key, /import\("\.\/app\/b"\)/);
+  });
+
+  it('reports an error that took the place of another with its code', () => {
+    const of = (name: string) =>
+      parse(`a.ts(1,1): error TS2339: No property '${name}'.`, 2);
+    assert.equal(findNew(of('old'), of('new')).length, 1);
   });
 
   it('accepts a clean run', () => {
@@ -114,6 +126,7 @@ describe('parseTests', () => {
   });
   const makeReport = (...events: object[]) =>
     [...events, { type: 'end' }].map((e) => JSON.stringify(e)).join('\n');
+  const summary = event('test:summary', '');
   const failing = makeReport(
     event('test:start', 'suite'),
     event('test:start', 'adds', 1),
@@ -121,7 +134,8 @@ describe('parseTests', () => {
     event('test:fail', 'suite', 0, {
       kind: 'suite',
       failureType: 'subtestsFailed',
-    })
+    }),
+    summary
   );
 
   it('names a failed test with its suite', () => {
@@ -138,6 +152,24 @@ describe('parseTests', () => {
     assert.throws(() => parseTests(report, 1, root), /crashed/);
   });
 
+  it('throws when a file exits after a failed test', () => {
+    const report = makeReport(
+      event('test:fail', 'known', 0, { failureType: 'testCodeFailure' })
+    );
+    assert.throws(() => parseTests(report, 1, root), /did not finish/);
+  });
+
+  it('throws on an error from after a test ended', () => {
+    const report = makeReport(
+      event('test:fail', 'known', 0, { failureType: 'testCodeFailure' }),
+      event('test:diagnostic', '', 0, {
+        message: 'Test "t" generated asynchronous activity after the test ended',
+      }),
+      summary
+    );
+    assert.throws(() => parseTests(report, 1, root), /after the test/);
+  });
+
   it('throws on a report without its end line', () => {
     const report = JSON.stringify(event('test:pass', 'adds'));
     assert.throws(() => parseTests(report, 0, root), /cut short/);
@@ -148,7 +180,7 @@ describe('parseTests', () => {
   });
 
   it('throws when the run failed but no test did', () => {
-    const report = makeReport(event('test:pass', 'adds'));
+    const report = makeReport(event('test:pass', 'adds'), summary);
     assert.throws(() => parseTests(report, 1, root), /Exit status/);
   });
 

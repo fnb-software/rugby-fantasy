@@ -1,5 +1,5 @@
 // Runs one check of the full check in two checkouts, the pull request's head and
-// its merge base, and fails on what the head adds (.github/workflows/full-check.yml).
+// its merge base, and fails on what the head adds. Called by ci.sh.
 //   tsx run.ts <lint|tsc|test|extension-tsc> <headDir> <baseDir>
 // Both checkouts need their dependencies installed, and nothing built.
 import { execFileSync, spawnSync } from 'node:child_process';
