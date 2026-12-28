@@ -52,7 +52,7 @@ export const useShortlistRow = ({
     const baseline = baselines[p.position];
     const form = getForm(p, baseline);
     const count: number = isSub ? p.subCount : p.startCount;
-    const defaultMinutes = getDefaultMinutes(p, role, baseline);
+    const defaultMinutes = getDefaultMinutes(p, role);
     // bench players have none
     const modifiers: number = isSub ? 0 : p.shirtModifier + p.venueModifier;
     // already part of "Blended", so only added to "Current"

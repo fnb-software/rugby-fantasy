@@ -721,16 +721,8 @@ const TeamBuilder = ({
       ? undefined
       : shortlistMinutes[`sub:${p.id}`];
     const usual = { ...p, ...expected };
-    const defaultStarterMinutes = getDefaultMinutes(
-      usual,
-      'starter',
-      baselines[p.position],
-    );
-    const defaultSubMinutes = getDefaultMinutes(
-      usual,
-      'sub',
-      baselines[p.position],
-    );
+    const defaultStarterMinutes = getDefaultMinutes(usual, 'starter');
+    const defaultSubMinutes = getDefaultMinutes(usual, 'sub');
     const starterFactor = getMinutesFactor(
       typedStarterMinutes,
       defaultStarterMinutes,

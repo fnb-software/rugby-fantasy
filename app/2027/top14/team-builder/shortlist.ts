@@ -52,24 +52,14 @@ export const getBaselines = (players: any[]): Record<string, Baseline> => {
   );
 };
 
-// Minutes to expect in a role: the player's own, else typical for the position
+// Minutes to expect in a role: those the player's score is worked out with. So
+// also without an appearance, where they are the projection's fixed ones, or the
+// position's typical ones if the thin-record mix is on.
 export const getDefaultMinutes = (
   player: any,
   role: 'starter' | 'sub',
-  baseline: Baseline,
-): number => {
-  const isSub = role === 'sub';
-  const count = isSub ? player.subCount : player.startCount;
-  return Math.round(
-    count
-      ? isSub
-        ? player.subMinutes
-        : player.starterMinutes
-      : isSub
-      ? baseline.subMinutes
-      : baseline.starterMinutes,
-  );
-};
+): number =>
+  Math.round(role === 'sub' ? player.subMinutes : player.starterMinutes);
 
 // How strong a player is per minute, counting starts and bench games alike
 export const getForm = (player: any, baseline: Baseline) => {
