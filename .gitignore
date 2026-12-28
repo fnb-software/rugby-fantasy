@@ -2,6 +2,7 @@
 .history
 node_modules
 .next
+next-env.d.ts
 public/minizinc*
 **/token.js
 **/.env
