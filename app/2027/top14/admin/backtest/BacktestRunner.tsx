@@ -134,6 +134,8 @@ const BacktestRunner = ({
   const [scoredWith, setScoredWith] = useState(0);
   const [fromRound, setFromRound] = useState(2);
   const [running, setRunning] = useState(false);
+  // held here so that "Run backtest" and last season's solve exclude each other
+  const [solvingPast, setSolvingPast] = useState(false);
   // the predictions of every round take seconds: worked out on request, so the
   // page opens at once
   const [ready, setReady] = useState(false);
@@ -618,7 +620,7 @@ const BacktestRunner = ({
         </p>
         <button
           onClick={run}
-          disabled={running || scoredRounds.length === 0}
+          disabled={running || solvingPast || scoredRounds.length === 0}
           className="rounded px-3 py-1 bg-emerald-500 text-white disabled:opacity-50"
         >
           {running
@@ -716,6 +718,9 @@ const BacktestRunner = ({
         refereeClubs={refereeClubs}
         recentMinutes={recentMinutes}
         results={results}
+        backtestRunning={running}
+        solvingPast={solvingPast}
+        setSolvingPast={setSolvingPast}
       />
     </div>
   );

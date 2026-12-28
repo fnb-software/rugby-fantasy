@@ -13,7 +13,7 @@ const LastSeasonControls = ({
   season: LastSeason;
   // the columns this season's run would solve
   variants: Variant[];
-  // this season is being solved
+  // this season is being solved, by either table
   busy: boolean;
 }) => {
   const { past, progress, running } = season;
@@ -30,11 +30,11 @@ const LastSeasonControls = ({
       <Explanation
         why="The same parameters and ideas on a whole other season, beside this season's: one that holds in both is less likely to be luck."
         read={[
-          'The columns appear in the three tables below, one total per parameter: no round by round. They read the same way as this season\'s, and follow the same "Accuracy on" choice. "From round" above does not apply to them.',
+          'The columns appear in the three tables below, one total per parameter: no round by round. They fill as soon as they are shown, from every score saved so far, whether its column is ticked or not: "Measure accuracy", "Run experiments" and "From round" above do not affect them. They follow the same "Accuracy on" choice.',
           'There were no bookmaker margins then: every column uses the margin the line-up prices imply (a match without one takes the usual home margin). This season\'s columns use bookmaker margins, so compare what a parameter adds, not the errors and correlations.',
           'Who started or came off the bench stands in for the teamsheet, and a player\'s club and position are those of the end of that season.',
           '"Not available" means the season has nothing to measure it with, not that it has no effect.',
-          'Several parameters were chosen partly on this season (the try cap, the price pull, rest and slump among them), so it is not a clean test of those.',
+          `Several parameters were chosen partly on ${LAST_SEASON} (the try cap, the price pull, rest and slump among them), so it is not a clean test of those.`,
           'The two seasons are never pooled, bench results least of all: the substitution rules changed.',
           '"Solve" solves the columns ticked under "Solve" in the tables, once: the scores are saved and read back on the next visit. A run writes to the store at most once a round, 18 times for the whole season, and not at all when nothing is new.',
         ]}

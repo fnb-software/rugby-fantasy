@@ -31,14 +31,20 @@ type Loaded = {
 };
 
 // Last season's figures for the parameter tables, read when asked: its snapshot
-// is large, and only its solved scores are kept between visits
-export const useLastSeason = () => {
+// is large, and only its solved scores are kept between visits. Whether it is
+// solving is the page's to hold: no other run may start meanwhile.
+export const useLastSeason = ({
+  running,
+  setRunning,
+}: {
+  running: boolean;
+  setRunning: (running: boolean) => void;
+}) => {
   const [loaded, setLoaded] = useState<Loaded>();
   const [results, setResults] = useState<RoundScores[]>([]);
   // what is being done, empty when idle
   const [progress, setProgress] = useState('');
   const [message, setMessage] = useState('');
-  const [running, setRunning] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
 
   const load = async () => {

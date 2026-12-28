@@ -57,6 +57,9 @@ const ExperimentRunner = ({
   refereeClubs,
   recentMinutes,
   results: cache,
+  backtestRunning,
+  solvingPast,
+  setSolvingPast,
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
@@ -77,6 +80,11 @@ const ExperimentRunner = ({
   recentMinutes: Record<number, Record<number, number>>;
   // saved scores, shared with the full backtest
   results: ResultsCache;
+  // the full backtest is solving
+  backtestRunning: boolean;
+  // last season is being solved
+  solvingPast: boolean;
+  setSolvingPast: (solving: boolean) => void;
 }) => {
   const [fromRound, setFromRound] = useState(4);
   // the columns ticked under "Solve"
@@ -90,7 +98,10 @@ const ExperimentRunner = ({
   const [ran, setRan] = useState<Variant[]>([]);
   // the reference always runs, to compare with
   const variants = getVariants(chosen);
-  const lastSeason = useLastSeason();
+  const lastSeason = useLastSeason({
+    running: solvingPast,
+    setRunning: setSolvingPast,
+  });
 
   const rounds = getTestableRounds(players).filter(
     (round) => round >= fromRound && clubMargins[String(round)],
@@ -225,7 +236,11 @@ const ExperimentRunner = ({
             : 'Run experiments'}
         </button>
       </div>
-      <LastSeasonControls season={lastSeason} variants={variants} busy={running} />
+      <LastSeasonControls
+        season={lastSeason}
+        variants={variants}
+        busy={running || backtestRunning}
+      />
       <ParameterSections
         measured={accuracyState.measured}
         group={group}

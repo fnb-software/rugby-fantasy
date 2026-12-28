@@ -112,9 +112,12 @@ const ParameterSections = ({
   // columns under one side's heading: this season's, then last season's
   const span = past ? 9 : 5;
   const groupLabel = SECTION_GROUPS.find(({ key }) => key === group)!.label;
+  // beside last season's columns, say which season the caption is about
   const caption = measured
-    ? `Accuracy on ${groupLabel.toLowerCase()}, rounds ${measured.rounds.join(', ')}`
-    : 'Accuracy not measured yet';
+    ? `${past ? "This season's accuracy" : 'Accuracy'} on ${groupLabel.toLowerCase()}, rounds ${measured.rounds.join(', ')}`
+    : past
+      ? "This season's accuracy not measured yet"
+      : 'Accuracy not measured yet';
 
   const toggle = (key: string) =>
     setChosen((keys) =>
