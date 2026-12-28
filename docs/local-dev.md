@@ -25,9 +25,11 @@ the shell to use another folder or prefix.
 
 The server's own requests to other computers fail
 ([scripts/blockOutward.cjs](../scripts/blockOutward.cjs)), and the keys for
-paid services are blanked: weather not yet saved is left out, and the admin
-imports, odds and teamsheet extraction report an error. Use `npm run dev` with
-your `.env*` files to try those. `next dev` itself still downloads the fonts.
+Google sign-in, the Blob store, odds and the free LLM providers are blanked:
+weather not yet saved is left out, and the admin imports, odds and teamsheet
+extraction report an error. **Continue with Google** is still shown on
+`/signin`, but does not work. Use `npm run dev` with your `.env*` files to try
+those. `next dev` itself still downloads the fonts.
 
 The sign-in is a bypass with no password. It exists only when all of these
 hold: not on Vercel, `next dev` (a build never offers it), `LOCAL_DATA_DIR`
