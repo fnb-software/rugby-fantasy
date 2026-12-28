@@ -219,7 +219,7 @@ build` regenerates the manifest from `wxt.config.ts`).
   `credentials: "include"` so the app's session cookie tags along; if the
   cookie isn't sent, the cookie's `SameSite` may be too strict — switch
   the app to `SameSite=None; Secure` in production for the
-  `next-auth.session-token` cookie.
+  `authjs.session-token` cookie (`__Secure-authjs.session-token` over HTTPS).
 - **Upload returns 413.** The snapshot exceeds Vercel's request body
   limit (4.5 MB on Hobby, 10 MB on Pro). Top14 is well under this.
 - **Firefox temporary add-on disappeared after restart.** Expected for
