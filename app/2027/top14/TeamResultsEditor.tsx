@@ -4,7 +4,6 @@ import type { Weather } from "./weather";
 import PitchTag from "./PitchTag";
 import RefereeTag from "./RefereeTag";
 import type { Pitch } from "./pitch";
-import { getMatchHints } from "./matchHints";
 import { formatTime, groupByDay, sortByKickOff } from "./kickOff";
 
 type Match = {
@@ -279,15 +278,6 @@ const TeamResultsEditor = ({
                     )}
                   </span>
                 )}
-                {getMatchHints(weather?.[match.clubdom]).map((hint) => (
-                  <p
-                    key={hint.text}
-                    className="basis-full text-xs text-amber-700"
-                    title={hint.detail}
-                  >
-                    {hint.text}
-                  </p>
-                ))}
               </div>
             );
           })}

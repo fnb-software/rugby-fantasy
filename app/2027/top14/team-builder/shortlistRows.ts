@@ -9,7 +9,6 @@ import {
   getForm,
 } from './shortlist';
 import type { SupersubCheck } from './supersubChecks';
-import type { Weather } from '../weather';
 
 const BLEND_WEIGHT = 3;
 
@@ -26,8 +25,6 @@ export type ShortlistProps = {
   margins: Record<string, number>;
   // players back after a break or not seen yet, by id: marked in every table
   breaks: Map<number, Break>;
-  // of each club's match, home or away
-  weatherByClub: Record<string, Weather>;
   // typed expected minutes, by `role:id`
   minutes: Record<string, number>;
   onMinutes: (key: string, value: number | undefined) => void;

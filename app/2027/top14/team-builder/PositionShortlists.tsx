@@ -30,9 +30,7 @@ const PositionShortlists = (
       <p className="mt-1 text-slate-500">
         Teamsheet starters by expected points: the top 5 for a position with one
         slot, 8 with two, 10 with three. In the squad: highlighted. The columns
-        are those of the captain list, with scores before any multiplier. The
-        checks are to judge by, not a ranking: none beat the expected points
-        consistently in the backtest.
+        are those of the captain list, with scores before any multiplier.
       </p>
       <div className="mt-2 flex flex-col gap-4">
         {POSITION_ORDER.map((position) => {

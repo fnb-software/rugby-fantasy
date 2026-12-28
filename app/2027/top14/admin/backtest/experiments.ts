@@ -48,7 +48,7 @@ export type Variant = {
   // The ideas
   fade?: Fade;
   form?: Form;
-  // the fixture card's rain hint, applied as points (WET_POINTS)
+  // rain over the match, applied as points (WET_POINTS)
   wet?: boolean;
   // points added in a high-scoring referee's match (referees.ts)
   referee?: boolean;
