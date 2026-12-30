@@ -17,14 +17,28 @@ const PACKAGE_MANAGER_CONFIG_NAMES = new Set([
   ".pnpmrc",
   "bunfig.toml",
 ]);
+const INSTALL_MARKER = ".no-install-main";
 const LIFECYCLE_SCRIPTS = [
   "preinstall",
   "install",
   "postinstall",
+  "preuninstall",
+  "uninstall",
+  "postuninstall",
+  "preversion",
+  "version",
+  "postversion",
   "prepublish",
+  "prepublishOnly",
+  "publish",
+  "postpublish",
   "preprepare",
   "prepare",
   "postprepare",
+  "prepack",
+  "postpack",
+  "dependencies",
+  "build",
 ];
 
 // Keep install inputs together. Unrelated script edits are allowed, but npm
@@ -42,6 +56,9 @@ const DEPENDENCY_FIELDS = [
   "resolutions",
   "packageManager",
   "engines",
+  "devEngines",
+  "os",
+  "gypfile",
   "allowScripts",
 ];
 
@@ -54,6 +71,39 @@ function git(root, args) {
 
 function gitPaths(root, args) {
   return git(root, args).split("\0").filter(Boolean);
+}
+
+function mainCheckoutRoot(worktree) {
+  const commonDir = git(worktree, [
+    "rev-parse",
+    "--path-format=absolute",
+    "--git-common-dir",
+  ]).trim();
+  return path.resolve(commonDir, "..");
+}
+
+function installMarkerPath(worktree) {
+  return path.join(worktree, INSTALL_MARKER);
+}
+
+function clearInstallMarker(worktree) {
+  fs.rmSync(installMarkerPath(worktree), { force: true });
+}
+
+function writeInstallMarker(worktree, mainRoot, baseSha) {
+  fs.writeFileSync(
+    installMarkerPath(worktree),
+    JSON.stringify(
+      {
+        version: 1,
+        worktree: path.resolve(worktree),
+        mainRoot: path.resolve(mainRoot),
+        baseSha,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
 }
 
 function isInstallFile(file) {
@@ -156,9 +206,7 @@ function compareDependencyFiles(root, base) {
         dependencySnapshot(afterManifest),
       )
     ) {
-      problems.push(
-        `${file}: dependency declarations or lifecycle scripts changed`,
-      );
+      problems.push(`${file}: install-relevant manifest fields changed`);
     }
   }
   return problems;
@@ -176,17 +224,28 @@ function hostLibc() {
   return undefined;
 }
 
+// npm's checkList semantics: a single "any" matches everything; otherwise
+// match no negated value and at least one positive value, if present.
+function checkList(value, list) {
+  const values = Array.isArray(list) ? list : [list];
+  if (values.length === 1 && values[0] === "any") return true;
+  let negated = 0;
+  let match = false;
+  for (const entry of values) {
+    const negate = entry.charAt(0) === "!";
+    const test = negate ? entry.slice(1) : entry;
+    if (negate) {
+      negated++;
+      if (value === test) return false;
+    } else {
+      match = match || value === test;
+    }
+  }
+  return match || negated === values.length;
+}
+
 function constraintExcludes(constraints, actual) {
-  const values = Array.isArray(constraints) ? constraints : [constraints];
-  if (values.length === 0 || actual == null) return false;
-  const negative = values
-    .filter((value) => typeof value === "string" && value.startsWith("!"))
-    .map((value) => value.slice(1));
-  if (negative.includes(actual)) return true;
-  const positive = values.filter(
-    (value) => typeof value === "string" && !value.startsWith("!"),
-  );
-  return positive.length > 0 && !positive.includes(actual);
+  return !checkList(actual, constraints);
 }
 
 function excludesHost(
@@ -444,9 +503,13 @@ function shadowingNodeModules(worktree, mainRoot) {
 
 function checkNoInstall(worktree, mainRoot, base) {
   const problems = compareDependencyFiles(worktree, base);
-  const shadowRoots = shadowingNodeModules(worktree, mainRoot).map((folder) =>
-    path.dirname(folder),
-  );
+  for (const folder of shadowingNodeModules(worktree, mainRoot)) {
+    problems.push(
+      `${
+        path.relative(worktree, folder) || folder
+      }: node_modules shadows the validated main installation`,
+    );
+  }
   const worktreeManifest = currentFile(worktree, "package.json");
   const mainManifest = currentFile(mainRoot, "package.json");
   const worktreeLock = currentFile(worktree, "package-lock.json");
@@ -482,11 +545,6 @@ function checkNoInstall(worktree, mainRoot, base) {
     try {
       const lock = JSON.parse(worktreeLock);
       problems.push(...checkInstalledTree(mainRoot, lock));
-      for (const root of shadowRoots) {
-        for (const problem of checkInstalledTree(root, lock)) {
-          problems.push(`${path.relative(worktree, root) || root}: ${problem}`);
-        }
-      }
     } catch (error) {
       problems.push(`cannot check the main node_modules (${error.message})`);
     }
@@ -504,28 +562,37 @@ function main() {
     return;
   }
   const worktree = git(process.cwd(), ["rev-parse", "--show-toplevel"]).trim();
-  const commonDir = git(worktree, [
-    "rev-parse",
-    "--path-format=absolute",
-    "--git-common-dir",
-  ]).trim();
-  const mainRoot = path.resolve(commonDir, "..");
-  if (!isNestedWorktree(worktree, mainRoot)) {
-    throw new Error(
-      "this checker is only for a worktree under the main checkout's .claude/worktrees",
+  clearInstallMarker(worktree);
+  try {
+    const mainRoot = mainCheckoutRoot(worktree);
+    if (!isNestedWorktree(worktree, mainRoot)) {
+      throw new Error(
+        "this checker is only for a worktree under the main checkout's .claude/worktrees",
+      );
+    }
+    const baseSha = git(worktree, [
+      "rev-parse",
+      "--verify",
+      `${base}^{commit}`,
+    ]).trim();
+    const problems = checkNoInstall(worktree, mainRoot, baseSha);
+    if (problems.length > 0) {
+      for (const problem of problems.slice(0, 20))
+        console.error(`- ${problem}`);
+      if (problems.length > 20)
+        console.error(`- ... and ${problems.length - 20} more`);
+      console.error("Run npm install in this worktree.");
+      process.exitCode = 1;
+      return;
+    }
+    writeInstallMarker(worktree, mainRoot, baseSha);
+    console.log(
+      "No-install check passed. Run npm run copy:mz in this worktree.",
     );
+  } catch (error) {
+    clearInstallMarker(worktree);
+    throw error;
   }
-  git(worktree, ["rev-parse", "--verify", `${base}^{commit}`]);
-  const problems = checkNoInstall(worktree, mainRoot, base);
-  if (problems.length > 0) {
-    for (const problem of problems.slice(0, 20)) console.error(`- ${problem}`);
-    if (problems.length > 20)
-      console.error(`- ... and ${problems.length - 20} more`);
-    console.error("Run npm install in this worktree.");
-    process.exitCode = 1;
-    return;
-  }
-  console.log("No-install check passed. Run npm run copy:mz in this worktree.");
 }
 
 if (require.main === module) {
@@ -539,10 +606,15 @@ if (require.main === module) {
 
 module.exports = {
   checkInstalledTree,
+  checkList,
   checkNoInstall,
   compareDependencyFiles,
   dependencySnapshot,
   excludesHost,
+  installMarkerPath,
   isNestedWorktree,
+  mainCheckoutRoot,
   shadowingNodeModules,
+  clearInstallMarker,
+  writeInstallMarker,
 };

@@ -12,12 +12,12 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 const require = createRequire(import.meta.url);
-const { copyMiniZinc, resolveFromMain } = require("./copyMz.cjs") as {
+const { copyMiniZinc, resolveFromInstall } = require("./copyMz.cjs") as {
   copyMiniZinc: (
     rootDir?: string,
     resolve?: (request: string) => string,
   ) => void;
-  resolveFromMain: (request: string, rootDir?: string) => string;
+  resolveFromInstall: (request: string, rootDir?: string) => string;
 };
 
 const files = ["minizinc-worker.js", "minizinc.wasm", "minizinc.data"];
@@ -85,7 +85,7 @@ describe("copyMiniZinc", () => {
     try {
       makeMiniZinc(main, "1.0.0", "main");
       makeMiniZinc(worktree, "0.0.1", "stale");
-      copyMiniZinc(worktree, (request) => resolveFromMain(request, main));
+      copyMiniZinc(worktree, (request) => resolveFromInstall(request, main));
       for (const file of files) {
         assert.equal(
           readFileSync(path.join(worktree, "public", file), "utf8"),

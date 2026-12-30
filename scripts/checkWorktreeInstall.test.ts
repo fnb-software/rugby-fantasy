@@ -35,11 +35,18 @@ type LockEntry = {
   optional?: boolean;
   link?: boolean;
   resolved?: string;
-  os?: string[];
-  cpu?: string[];
-  libc?: string[];
+  os?: string | string[];
+  cpu?: string | string[];
+  libc?: string | string[];
 };
 type Lock = { packages: Record<string, LockEntry> };
+type Manifest = {
+  scripts: Record<string, string>;
+  dependencies: Record<string, string>;
+  devEngines: { runtime: { name: string; version: string } };
+  os: string[];
+  gypfile: boolean;
+};
 
 function writePackage(root: string, key: string, version: string) {
   const folder = path.join(root, ...key.split("/"));
@@ -81,6 +88,10 @@ describe("excludesHost", () => {
     assert.equal(excludesHost({ os: ["darwin"] }, host), true);
     assert.equal(excludesHost({ cpu: ["arm64"] }, host), true);
     assert.equal(excludesHost({ libc: ["musl"] }, host), true);
+    assert.equal(excludesHost({ os: ["any"] }, host), false);
+    assert.equal(excludesHost({ cpu: ["any"] }, host), false);
+    assert.equal(excludesHost({ libc: ["any"] }, host), false);
+    assert.equal(excludesHost({ os: "any" }, host), false);
     assert.equal(
       excludesHost({ os: ["linux"], cpu: ["x64"], libc: ["glibc"] }, host),
       false,
@@ -146,6 +157,22 @@ describe("checkInstalledTree", () => {
     });
   });
 
+  it("does not excuse missing optional packages with an any constraint", () => {
+    for (const field of ["os", "cpu", "libc"] as const) {
+      withInstalledTree((root, lock) => {
+        const optional = lock.packages["node_modules/optional"];
+        optional.os = undefined;
+        optional.cpu = undefined;
+        optional.libc = undefined;
+        optional[field] = ["any"];
+        assert.match(
+          checkInstalledTree(root, lock).join("\n"),
+          /optional: missing installed package/,
+        );
+      });
+    }
+  });
+
   it("detects a missing workspace link", () => {
     withInstalledTree((root, lock) => {
       unlinkSync(path.join(root, "node_modules/workspace"));
@@ -180,8 +207,17 @@ function withRepository(run: (root: string, base: string) => void) {
     writeFileSync(
       path.join(root, "package.json"),
       JSON.stringify({
-        scripts: { copy: "old", postinstall: "old-post" },
+        scripts: {
+          copy: "old",
+          postinstall: "old-post",
+          dependencies: "old-dependencies",
+          prepack: "old-prepack",
+          build: "old-build",
+        },
         dependencies: { example: "1.0.0" },
+        devEngines: { runtime: { name: "node", version: "1" } },
+        os: ["linux"],
+        gypfile: false,
       }),
     );
     writeFileSync(
@@ -206,6 +242,19 @@ function withRepository(run: (root: string, base: string) => void) {
   }
 }
 
+function withManifestChange(change: (manifest: Manifest) => void) {
+  withRepository((root, base) => {
+    const file = path.join(root, "package.json");
+    const manifest = JSON.parse(readFileSync(file, "utf8")) as Manifest;
+    change(manifest);
+    writeFileSync(file, JSON.stringify(manifest));
+    assert.match(
+      compareDependencyFiles(root, base).join("\n"),
+      /install-relevant manifest fields changed/,
+    );
+  });
+}
+
 describe("compareDependencyFiles", () => {
   it("allows an unrelated package.json script change", () => {
     withRepository((root, base) => {
@@ -225,7 +274,7 @@ describe("compareDependencyFiles", () => {
       writeFileSync(file, JSON.stringify(manifest));
       assert.match(
         compareDependencyFiles(root, base).join("\n"),
-        /dependency declarations or lifecycle scripts changed/,
+        /install-relevant manifest fields changed/,
       );
     });
   });
@@ -238,8 +287,44 @@ describe("compareDependencyFiles", () => {
       writeFileSync(file, JSON.stringify(manifest));
       assert.match(
         compareDependencyFiles(root, base).join("\n"),
-        /dependency declarations or lifecycle scripts changed/,
+        /install-relevant manifest fields changed/,
       );
+    });
+  });
+
+  it("rejects scripts.dependencies changes", () => {
+    withManifestChange((manifest) => {
+      manifest.scripts.dependencies = "new-dependencies";
+    });
+  });
+
+  it("rejects scripts.prepack changes", () => {
+    withManifestChange((manifest) => {
+      manifest.scripts.prepack = "new-prepack";
+    });
+  });
+
+  it("rejects scripts.build changes", () => {
+    withManifestChange((manifest) => {
+      manifest.scripts.build = "new-build";
+    });
+  });
+
+  it("rejects devEngines changes", () => {
+    withManifestChange((manifest) => {
+      manifest.devEngines.runtime.version = "2";
+    });
+  });
+
+  it("rejects os changes", () => {
+    withManifestChange((manifest) => {
+      manifest.os = ["win32"];
+    });
+  });
+
+  it("rejects gypfile changes", () => {
+    withManifestChange((manifest) => {
+      manifest.gypfile = true;
     });
   });
 
