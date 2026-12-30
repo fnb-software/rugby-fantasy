@@ -1,4 +1,5 @@
 {
   "githubApp": "fnb-gh-agents",
-  "leadOnlyScripts": []
+  "leadOnlyScripts": [],
+  "tools": ["vibe"]
 }
