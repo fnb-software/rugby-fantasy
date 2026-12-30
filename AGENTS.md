@@ -28,7 +28,7 @@ The flow for the weekly pick is [TeamBuilder.tsx](app/2027/top14/team-builder/Te
 ## Commands
 
 ```bash
-npm install                      # also copies the MiniZinc wasm into public/
+npm install                      # also copies the MiniZinc files into public/
 npm run dev                      # http://localhost:3000
 npm run dev:local                # this computer only, local data, sign-in without Google ("Local data")
 npm run build

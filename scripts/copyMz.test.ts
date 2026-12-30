@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {
-  mkdtempSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -12,11 +12,12 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 const require = createRequire(import.meta.url);
-const { copyMiniZinc } = require("./copyMz.cjs") as {
+const { copyMiniZinc, resolveFromMain } = require("./copyMz.cjs") as {
   copyMiniZinc: (
     rootDir?: string,
     resolve?: (request: string) => string,
   ) => void;
+  resolveFromMain: (request: string, rootDir?: string) => string;
 };
 
 const files = ["minizinc-worker.js", "minizinc.wasm", "minizinc.data"];
@@ -33,6 +34,24 @@ function makeFixture() {
     sources.set(`minizinc/${file}`, source);
   }
   return { root, sources };
+}
+
+function makeMiniZinc(root: string, version: string, prefix: string) {
+  const folder = path.join(root, "node_modules/minizinc");
+  mkdirSync(path.join(folder, "dist"), { recursive: true });
+  writeFileSync(
+    path.join(folder, "package.json"),
+    JSON.stringify({
+      name: "minizinc",
+      version,
+      exports: Object.fromEntries(
+        files.map((file) => [`./${file}`, `./dist/${file}`]),
+      ),
+    }),
+  );
+  for (const file of files) {
+    writeFileSync(path.join(folder, "dist", file), `${prefix} ${file}`);
+  }
 }
 
 describe("copyMiniZinc", () => {
@@ -52,6 +71,25 @@ describe("copyMiniZinc", () => {
         assert.equal(
           readFileSync(path.join(root, "public", file), "utf8"),
           `new ${file}`,
+        );
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("uses the main minizinc instead of a stale worktree-local copy", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "copy-mz-shadow-"));
+    const main = path.join(root, "main");
+    const worktree = path.join(root, "worktree");
+    try {
+      makeMiniZinc(main, "1.0.0", "main");
+      makeMiniZinc(worktree, "0.0.1", "stale");
+      copyMiniZinc(worktree, (request) => resolveFromMain(request, main));
+      for (const file of files) {
+        assert.equal(
+          readFileSync(path.join(worktree, "public", file), "utf8"),
+          `main ${file}`,
         );
       }
     } finally {

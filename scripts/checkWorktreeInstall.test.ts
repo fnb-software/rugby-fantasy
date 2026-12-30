@@ -5,6 +5,8 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createRequire } from "node:module";
@@ -13,15 +15,31 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 const require = createRequire(import.meta.url);
-const { checkInstalledTree, compareDependencyFiles } =
-  require("./checkWorktreeInstall.cjs") as {
-    checkInstalledTree: (root: string, lock: object) => string[];
-    compareDependencyFiles: (root: string, base: string) => string[];
-  };
-
-type Lock = {
-  packages: Record<string, { version?: string; optional?: boolean }>;
+const {
+  checkInstalledTree,
+  compareDependencyFiles,
+  excludesHost,
+  shadowingNodeModules,
+} = require("./checkWorktreeInstall.cjs") as {
+  checkInstalledTree: (root: string, lock: object) => string[];
+  compareDependencyFiles: (root: string, base: string) => string[];
+  excludesHost: (
+    entry: LockEntry,
+    host: { os: string; cpu: string; libc?: string },
+  ) => boolean;
+  shadowingNodeModules: (worktree: string, mainRoot: string) => string[];
 };
+
+type LockEntry = {
+  version?: string;
+  optional?: boolean;
+  link?: boolean;
+  resolved?: string;
+  os?: string[];
+  cpu?: string[];
+  libc?: string[];
+};
+type Lock = { packages: Record<string, LockEntry> };
 
 function writePackage(root: string, key: string, version: string) {
   const folder = path.join(root, ...key.split("/"));
@@ -35,10 +53,21 @@ function withInstalledTree(run: (root: string, lock: Lock) => void) {
     packages: {
       "": {},
       "node_modules/required": { version: "1.0.0" },
-      "node_modules/optional": { version: "1.0.0", optional: true },
+      "node_modules/optional": {
+        version: "1.0.0",
+        optional: true,
+        os: ["another-os"],
+      },
+      "node_modules/workspace": { resolved: "workspace", link: true },
     },
   };
   writePackage(root, "node_modules/required", "1.0.0");
+  writePackage(root, "workspace", "1.0.0");
+  symlinkSync(
+    path.join(root, "workspace"),
+    path.join(root, "node_modules/workspace"),
+    process.platform === "win32" ? "junction" : "dir",
+  );
   try {
     run(root, lock);
   } finally {
@@ -46,8 +75,21 @@ function withInstalledTree(run: (root: string, lock: Lock) => void) {
   }
 }
 
+describe("excludesHost", () => {
+  it("recognizes os, cpu and libc constraints", () => {
+    const host = { os: "linux", cpu: "x64", libc: "glibc" };
+    assert.equal(excludesHost({ os: ["darwin"] }, host), true);
+    assert.equal(excludesHost({ cpu: ["arm64"] }, host), true);
+    assert.equal(excludesHost({ libc: ["musl"] }, host), true);
+    assert.equal(
+      excludesHost({ os: ["linux"], cpu: ["x64"], libc: ["glibc"] }, host),
+      false,
+    );
+  });
+});
+
 describe("checkInstalledTree", () => {
-  it("accepts matching packages and an absent optional platform package", () => {
+  it("accepts matching packages, a valid workspace link and an excluded optional package", () => {
     withInstalledTree((root, lock) => {
       assert.deepEqual(checkInstalledTree(root, lock), []);
     });
@@ -82,6 +124,47 @@ describe("checkInstalledTree", () => {
       );
     });
   });
+
+  it("does not excuse a missing optional package for the current platform", () => {
+    withInstalledTree((root, lock) => {
+      lock.packages["node_modules/optional"].os = [process.platform];
+      assert.match(
+        checkInstalledTree(root, lock).join("\n"),
+        /optional: missing installed package/,
+      );
+    });
+  });
+
+  it("does not excuse a missing optional package for the current CPU", () => {
+    withInstalledTree((root, lock) => {
+      lock.packages["node_modules/optional"].os = undefined;
+      lock.packages["node_modules/optional"].cpu = [process.arch];
+      assert.match(
+        checkInstalledTree(root, lock).join("\n"),
+        /optional: missing installed package/,
+      );
+    });
+  });
+
+  it("detects a missing workspace link", () => {
+    withInstalledTree((root, lock) => {
+      unlinkSync(path.join(root, "node_modules/workspace"));
+      assert.match(
+        checkInstalledTree(root, lock).join("\n"),
+        /workspace: missing workspace link/,
+      );
+    });
+  });
+
+  it("detects a workspace link with a missing target", () => {
+    withInstalledTree((root, lock) => {
+      rmSync(path.join(root, "workspace"), { recursive: true });
+      assert.match(
+        checkInstalledTree(root, lock).join("\n"),
+        /workspace link target is missing/,
+      );
+    });
+  });
 });
 
 function git(root: string, ...args: string[]) {
@@ -97,7 +180,7 @@ function withRepository(run: (root: string, base: string) => void) {
     writeFileSync(
       path.join(root, "package.json"),
       JSON.stringify({
-        scripts: { copy: "old" },
+        scripts: { copy: "old", postinstall: "old-post" },
         dependencies: { example: "1.0.0" },
       }),
     );
@@ -105,6 +188,7 @@ function withRepository(run: (root: string, base: string) => void) {
       path.join(root, "package-lock.json"),
       '{"lockfileVersion":3,"packages":{}}',
     );
+    writeFileSync(path.join(root, ".npmrc"), "fund=false\n");
     mkdirSync(path.join(root, "extension"));
     writeFileSync(
       path.join(root, "extension/package.json"),
@@ -123,7 +207,7 @@ function withRepository(run: (root: string, base: string) => void) {
 }
 
 describe("compareDependencyFiles", () => {
-  it("allows a package.json script-only change", () => {
+  it("allows an unrelated package.json script change", () => {
     withRepository((root, base) => {
       const file = path.join(root, "package.json");
       const manifest = JSON.parse(readFileSync(file, "utf8"));
@@ -141,7 +225,20 @@ describe("compareDependencyFiles", () => {
       writeFileSync(file, JSON.stringify(manifest));
       assert.match(
         compareDependencyFiles(root, base).join("\n"),
-        /package.json: dependency declarations changed/,
+        /dependency declarations or lifecycle scripts changed/,
+      );
+    });
+  });
+
+  it("rejects a postinstall-only change", () => {
+    withRepository((root, base) => {
+      const file = path.join(root, "package.json");
+      const manifest = JSON.parse(readFileSync(file, "utf8"));
+      manifest.scripts.postinstall = "new-post";
+      writeFileSync(file, JSON.stringify(manifest));
+      assert.match(
+        compareDependencyFiles(root, base).join("\n"),
+        /dependency declarations or lifecycle scripts changed/,
       );
     });
   });
@@ -157,5 +254,38 @@ describe("compareDependencyFiles", () => {
         /extension.*package-lock\.json: lockfile changed/,
       );
     });
+  });
+
+  it("rejects package-manager configuration changes", () => {
+    withRepository((root, base) => {
+      writeFileSync(path.join(root, ".npmrc"), "fund=true\n");
+      assert.match(
+        compareDependencyFiles(root, base).join("\n"),
+        /\.npmrc: package-manager configuration changed/,
+      );
+    });
+  });
+});
+
+describe("shadowingNodeModules", () => {
+  it("finds a stale worktree-local minizinc installation", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "shadowing-"));
+    const main = path.join(root, "main");
+    const worktree = path.join(main, ".claude", "worktrees", "test");
+    try {
+      writePackage(main, "node_modules/minizinc", "1.0.0");
+      writePackage(worktree, "node_modules/minizinc", "0.0.1");
+      assert.deepEqual(shadowingNodeModules(worktree, main), [
+        path.join(worktree, "node_modules"),
+      ]);
+      assert.match(
+        checkInstalledTree(worktree, {
+          packages: { "node_modules/minizinc": { version: "1.0.0" } },
+        }).join("\n"),
+        /minizinc.*does not match lockfile 1.0.0/,
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

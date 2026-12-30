@@ -10,10 +10,25 @@ const LOCKFILE_NAMES = new Set([
   "yarn.lock",
   "pnpm-lock.yaml",
 ]);
+const PACKAGE_MANAGER_CONFIG_NAMES = new Set([
+  ".npmrc",
+  ".yarnrc",
+  ".yarnrc.yml",
+  ".pnpmrc",
+  "bunfig.toml",
+]);
+const LIFECYCLE_SCRIPTS = [
+  "preinstall",
+  "install",
+  "postinstall",
+  "prepublish",
+  "preprepare",
+  "prepare",
+  "postprepare",
+];
 
-// package.json also contains scripts, which do not affect the installed tree.
-// Keep the install-relevant fields together so a script-only edit can use the
-// main checkout's dependencies.
+// Keep install inputs together. Unrelated script edits are allowed, but npm
+// lifecycle scripts can change what an install does and are compared too.
 const DEPENDENCY_FIELDS = [
   "dependencies",
   "devDependencies",
@@ -41,9 +56,13 @@ function gitPaths(root, args) {
   return git(root, args).split("\0").filter(Boolean);
 }
 
-function isDependencyFile(file) {
+function isInstallFile(file) {
   const name = path.posix.basename(file);
-  return name === "package.json" || LOCKFILE_NAMES.has(name);
+  return (
+    name === "package.json" ||
+    LOCKFILE_NAMES.has(name) ||
+    PACKAGE_MANAGER_CONFIG_NAMES.has(name)
+  );
 }
 
 function currentFile(root, file) {
@@ -68,11 +87,21 @@ function dependencySnapshot(manifest) {
   for (const field of DEPENDENCY_FIELDS) {
     if (Object.hasOwn(manifest, field)) snapshot[field] = manifest[field];
   }
+  const scripts = {};
+  if (manifest.scripts && typeof manifest.scripts === "object") {
+    for (const name of LIFECYCLE_SCRIPTS) {
+      if (Object.hasOwn(manifest.scripts, name)) {
+        scripts[name] = manifest.scripts[name];
+      }
+    }
+  }
+  if (Object.keys(scripts).length > 0) snapshot.scripts = scripts;
   return snapshot;
 }
 
-// Compare every dependency manifest and lockfile in the index, the base and
-// new files. A package.json may change its scripts, but not its install inputs.
+// Compare every install input in the index, the base and new files. Repository
+// package-manager config is compared too; global/user config is not read or
+// changed, and a passing check never runs npm install.
 function compareDependencyFiles(root, base) {
   const baseFiles = gitPaths(root, [
     "ls-tree",
@@ -87,22 +116,27 @@ function compareDependencyFiles(root, base) {
     ...gitPaths(root, ["ls-files", "--others", "--exclude-standard", "-z"]),
   ];
   const files = [...new Set([...baseFiles, ...currentFiles])]
-    .filter(isDependencyFile)
+    .filter(isInstallFile)
     .sort();
   const problems = [];
 
   for (const file of files) {
     const before = baseFile(root, base, file);
     const after = currentFile(root, file);
+    const name = path.posix.basename(file);
     if (before === null || after === null) {
       if (before !== after) {
-        problems.push(`${file}: dependency file was added or deleted`);
+        problems.push(`${file}: install file was added or deleted`);
       }
       continue;
     }
     if (normalizeText(before) === normalizeText(after)) continue;
 
-    if (path.posix.basename(file) !== "package.json") {
+    if (PACKAGE_MANAGER_CONFIG_NAMES.has(name)) {
+      problems.push(`${file}: package-manager configuration changed`);
+      continue;
+    }
+    if (name !== "package.json") {
       problems.push(`${file}: lockfile changed`);
       continue;
     }
@@ -122,23 +156,72 @@ function compareDependencyFiles(root, base) {
         dependencySnapshot(afterManifest),
       )
     ) {
-      problems.push(`${file}: dependency declarations changed`);
+      problems.push(
+        `${file}: dependency declarations or lifecycle scripts changed`,
+      );
     }
   }
   return problems;
 }
 
+function hostLibc() {
+  if (process.platform !== "linux") return undefined;
+  const configured = process.config?.variables?.node_libc;
+  if (typeof configured === "string") return configured;
+  try {
+    if (process.report?.getReport().header.glibcVersionRuntime) return "glibc";
+  } catch {
+    // An unknown libc must not make a constrained optional package disappear.
+  }
+  return undefined;
+}
+
+function constraintExcludes(constraints, actual) {
+  const values = Array.isArray(constraints) ? constraints : [constraints];
+  if (values.length === 0 || actual == null) return false;
+  const negative = values
+    .filter((value) => typeof value === "string" && value.startsWith("!"))
+    .map((value) => value.slice(1));
+  if (negative.includes(actual)) return true;
+  const positive = values.filter(
+    (value) => typeof value === "string" && !value.startsWith("!"),
+  );
+  return positive.length > 0 && !positive.includes(actual);
+}
+
+function excludesHost(
+  entry,
+  host = {
+    os: process.platform,
+    cpu: process.arch,
+    libc: hostLibc(),
+  },
+) {
+  return ["os", "cpu", "libc"].some(
+    (field) =>
+      entry[field] != null && constraintExcludes(entry[field], host[field]),
+  );
+}
+
+function pathExists(folder) {
+  try {
+    fs.lstatSync(folder);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Return installed package paths keyed like the packages map in package-lock.
-// Optional packages for other platforms are absent and are handled by the
-// caller; an actually installed package still has to agree with the lockfile.
 function installedPackages(root) {
   const packages = new Map();
   const nodeModules = path.join(root, "node_modules");
-  if (!fs.existsSync(nodeModules)) return packages;
+  if (!pathExists(nodeModules)) return packages;
 
   function add(folder, key) {
-    if (fs.existsSync(path.join(folder, "package.json")))
+    if (pathExists(path.join(folder, "package.json"))) {
       packages.set(key, folder);
+    }
   }
 
   function walk(folder, prefix) {
@@ -179,9 +262,82 @@ function installedPackages(root) {
   return packages;
 }
 
+function checkWorkspaceLink(root, key, entry) {
+  const link = path.join(root, ...key.split("/"));
+  if (!pathExists(link)) return [`${key}: missing workspace link`];
+  if (!entry.resolved) return [`${key}: workspace link has no target`];
+  const target = path.resolve(root, entry.resolved);
+  try {
+    if (!fs.statSync(target).isDirectory()) {
+      return [`${key}: workspace link target is not a directory`];
+    }
+    const actualTarget = fs.realpathSync(link);
+    const expectedTarget = fs.realpathSync(target);
+    if (actualTarget !== expectedTarget) {
+      return [
+        `${key}: workspace link points to ${actualTarget}, expected ${expectedTarget}`,
+      ];
+    }
+  } catch (error) {
+    return [`${key}: workspace link target is missing (${error.message})`];
+  }
+  return [];
+}
+
+function dependencyKey(packages, parent, name) {
+  let base = parent;
+  while (base) {
+    const nested = `${base}/node_modules/${name}`;
+    if (packages[nested]) return nested;
+    const index = base.lastIndexOf("/node_modules/");
+    base = index >= 0 ? base.slice(0, index) : "";
+  }
+  const root = `node_modules/${name}`;
+  return packages[root] ? root : null;
+}
+
+// Work out which lock entries are reachable on this host. An optional package
+// below a host-excluded package is absent for the same reason; an
+// unconstrained optional package on a current-host path is still required.
+function hostDependencySets(lock) {
+  const packages = lock.packages;
+  const required = new Set();
+  const excluded = new Set();
+  const seenExcluded = new Set();
+
+  function visit(key, viaExcluded = false) {
+    const entry = packages[key];
+    if (!entry) return;
+    const isExcluded = viaExcluded || excludesHost(entry);
+    if (isExcluded) {
+      excluded.add(key);
+      if (seenExcluded.has(key)) return;
+      seenExcluded.add(key);
+    } else {
+      if (required.has(key)) return;
+      required.add(key);
+    }
+    for (const field of [
+      "dependencies",
+      "optionalDependencies",
+      "devDependencies",
+    ]) {
+      for (const name of Object.keys(entry[field] || {})) {
+        const dependency = dependencyKey(packages, key, name);
+        if (dependency) visit(dependency, isExcluded);
+      }
+    }
+  }
+
+  for (const key of Object.keys(packages)) {
+    if (!key || !key.includes("node_modules/")) visit(key);
+  }
+  return { required, excluded };
+}
+
 // Check the installed tree itself, not just package.json versus package-lock.
-// Missing optional packages are normal on other platforms. Missing required,
-// stale, invalid and extraneous installed packages all fail the check.
+// Only optional packages constrained away from this host, or below such a
+// package, may be absent. Links must exist and resolve to their locked targets.
 function checkInstalledTree(root, lock) {
   if (typeof lock === "string")
     lock = JSON.parse(fs.readFileSync(lock, "utf8"));
@@ -192,7 +348,7 @@ function checkInstalledTree(root, lock) {
   ) {
     return ["lockfile has no packages map"];
   }
-  if (!fs.existsSync(path.join(root, "node_modules")))
+  if (!pathExists(path.join(root, "node_modules")))
     return ["node_modules is missing"];
 
   const expected = new Map();
@@ -205,13 +361,21 @@ function checkInstalledTree(root, lock) {
     }
   }
   const actual = installedPackages(root);
+  const { required, excluded } = hostDependencySets(lock);
   const problems = [];
 
   for (const [key, entry] of expected) {
-    if (entry.link) continue;
+    if (entry.link) {
+      problems.push(...checkWorkspaceLink(root, key, entry));
+      continue;
+    }
     const folder = actual.get(key);
     if (!folder) {
-      if (!entry.optional) problems.push(`${key}: missing installed package`);
+      const mayBeAbsent =
+        entry.optional &&
+        !required.has(key) &&
+        (excludesHost(entry) || excluded.has(key));
+      if (!mayBeAbsent) problems.push(`${key}: missing installed package`);
       continue;
     }
     let manifest;
@@ -253,8 +417,36 @@ function isNestedWorktree(worktree, mainRoot) {
   );
 }
 
+// Node resolves from the worktree upwards. Find any such node_modules before
+// the validated main checkout so each one can be validated instead of winning
+// silently through a stale local copy.
+function shadowingNodeModules(worktree, mainRoot) {
+  const found = [];
+  const main = path.resolve(mainRoot);
+  let current = path.resolve(worktree);
+  while (current !== main) {
+    const relative = path.relative(main, current);
+    if (
+      relative === ".." ||
+      relative.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(relative)
+    ) {
+      break;
+    }
+    const candidate = path.join(current, "node_modules");
+    if (pathExists(candidate)) found.push(candidate);
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  return found;
+}
+
 function checkNoInstall(worktree, mainRoot, base) {
   const problems = compareDependencyFiles(worktree, base);
+  const shadowRoots = shadowingNodeModules(worktree, mainRoot).map((folder) =>
+    path.dirname(folder),
+  );
   const worktreeManifest = currentFile(worktree, "package.json");
   const mainManifest = currentFile(mainRoot, "package.json");
   const worktreeLock = currentFile(worktree, "package-lock.json");
@@ -271,7 +463,7 @@ function checkNoInstall(worktree, mainRoot, base) {
         )
       ) {
         problems.push(
-          "main checkout package.json dependency declarations differ from the worktree",
+          "main checkout package.json install-relevant fields differ from the worktree",
         );
       }
     } catch (error) {
@@ -288,7 +480,13 @@ function checkNoInstall(worktree, mainRoot, base) {
 
   if (worktreeLock !== null) {
     try {
-      problems.push(...checkInstalledTree(mainRoot, JSON.parse(worktreeLock)));
+      const lock = JSON.parse(worktreeLock);
+      problems.push(...checkInstalledTree(mainRoot, lock));
+      for (const root of shadowRoots) {
+        for (const problem of checkInstalledTree(root, lock)) {
+          problems.push(`${path.relative(worktree, root) || root}: ${problem}`);
+        }
+      }
     } catch (error) {
       problems.push(`cannot check the main node_modules (${error.message})`);
     }
@@ -344,5 +542,7 @@ module.exports = {
   checkNoInstall,
   compareDependencyFiles,
   dependencySnapshot,
+  excludesHost,
   isNestedWorktree,
+  shadowingNodeModules,
 };
