@@ -20,9 +20,9 @@ export async function watch({ repo, since, seen, gh, pause }) {
   for (;;) {
     const comments = await attempt(['api', '--paginate', `repos/${repo}/issues/comments?since=${since}&per_page=100`,
       '--jq', `${mine} .[] | select(mine and .created_at > "${since}") | "\\(.created_at) \\(.html_url)\\n\\(.body)"`]);
-    const issues = comments === null ? null : await attempt(['api', `repos/${repo}/issues?per_page=100`,
+    const issues = await attempt(['api', '--paginate', `repos/${repo}/issues?per_page=100`,
       '--jq', `${mine} .[] | select(mine and .pull_request == null and .number > ${seen}) | "new issue #\\(.number): \\(.title)"`]);
-    if (issues !== null && (comments || issues)) return [comments, issues].filter(Boolean).join('\n');
+    if (comments || issues) return [comments, issues].filter(Boolean).join('\n');
     await pause();
   }
 }

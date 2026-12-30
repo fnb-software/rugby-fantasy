@@ -22,6 +22,14 @@ const LIST = '.worktreeinclude';
 const SHOWN = 40; // files named in the output, of each kind
 const IGNORED = ['ls-files', '-z', '--others', '--ignored', '--exclude-standard'];
 
+// Project rules keep secrets and main-tree-only notes out of worktrees; local data is copied only by the explicit setup step.
+const projectExcluded = (file) => {
+  const parts = file.split('/');
+  return parts.some((part) => part.toLowerCase().startsWith('.env'))
+    || parts[0].toLowerCase() === '.local-data'
+    || file.toLowerCase() === 'docs/next-steps.md';
+};
+
 function git(dir, args, input) {
   try {
     return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', input, maxBuffer: 256 * 1024 * 1024, stdio: ['pipe', 'pipe', 'pipe'] });
@@ -149,6 +157,10 @@ function copyLocal(from, to) {
   };
   const allowed = [];
   for (const file of wanted(source, readFileSync(list, 'utf8'))) {
+    if (projectExcluded(file)) {
+      left.push({ file, why: 'excluded by project rules' });
+      continue;
+    }
     attempt(file, () => {
       const path = join(source, file);
       if (!lstatSync(path).isFile()) return void left.push({ file, why: 'it is a link or not a regular file' });
