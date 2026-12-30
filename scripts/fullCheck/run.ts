@@ -95,6 +95,7 @@ function runTests(root: string) {
     `--test-reporter-destination=${report}`,
     'app/**/*.test.ts',
     '2027/**/*.test.ts',
+    'scripts/*.test.ts',
   ]);
   return parseTests(readFileSync(report, 'utf8'), status, root);
 }

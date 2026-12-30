@@ -33,7 +33,7 @@ npm run dev                      # http://localhost:3000
 npm run dev:local                # this computer only, local data, sign-in without Google ("Local data")
 npm run build
 npm run lint                     # ESLint with Next's rules, the extension included, past seasons not
-npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts"
+npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts" "scripts/*.test.ts"
 npx tsx --test "scripts/fullCheck/*.test.ts"   # the CI comparison's own tests
 npx tsc --noEmit                 # leaves tsconfig.tsbuildinfo behind; delete it
 cd 2027/top14 && npm run update:rounds    # regenerate data/rounds.js; stops on an API error

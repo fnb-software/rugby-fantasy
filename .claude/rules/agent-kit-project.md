@@ -8,12 +8,18 @@ A personal tool for picking a team in La Grande Mêlée, a fantasy Top 14 game: 
 
 ## Commands and checks
 
-In a fresh clone or worktree, `npm install` first (it also copies the MiniZinc wasm into `public/`). After the last edit:
+In a fresh clone, `npm install` first (it also copies the MiniZinc files into `public/`). In a worktree under the main checkout's `.claude/worktrees`, you may skip `npm install` only when this command passes from the worktree root, with the pull request's base branch or SHA in place of `main`:
+
+```bash
+node scripts/checkWorktreeInstall.cjs main
+```
+
+The checker compares the worktree's dependency declarations and lockfiles with that base, including the root and extension `package.json` and lockfiles. A `package.json` script-only change is allowed; a dependency or lockfile change is not. It also checks the main checkout's root `node_modules` against the root lockfile, detecting missing, stale and extraneous installed packages (optional packages for other platforms may be absent), and requires the main checkout's root manifest and lockfile to agree with the worktree. If the command fails, or the worktree is elsewhere, run `npm install` as before. If it passes, skip the install but explicitly run `npm run copy:mz` in the worktree, because its `postinstall` did not run. After the last edit:
 
 | Command | After changing | Result to expect |
 | --- | --- | --- |
 | `npx tsc --noEmit` | TypeScript or JavaScript outside `extension/`, or dependencies | Errors already exist on the base: compare with the base, add none. Delete `tsconfig.tsbuildinfo` afterwards. |
-| `npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts"` | `app/`, `2027/`, or dependencies | Three tests of `getDzn.test.ts` already fail on the base: no other may. |
+| `npx tsx --test "app/**/*.test.ts" "2027/**/*.test.ts" "scripts/*.test.ts"` | `app/`, `2027/`, `scripts/` outside `fullCheck/`, or dependencies | Three tests of `getDzn.test.ts` already fail on the base: no other may. |
 | `npx tsx --test "scripts/fullCheck/*.test.ts"` | `scripts/fullCheck/` | All pass. |
 | `npm run lint` | TypeScript or JavaScript, `eslint.config.mjs`, or dependencies | Errors and warnings already exist on the base, so it exits non-zero: compare with the base by file and rule, add none. |
 | `npm run build` | app code, models, configuration, dependencies | Passes without secrets. It ignores type errors, so it says nothing about types. |
