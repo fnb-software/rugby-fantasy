@@ -1,0 +1,29 @@
+# >>> agent-kit >>> written by `npx --no agent-kit sync`, which rewrites this block: change the kit, not it.
+[[hooks]]
+name = "agent-kit-guard-git"
+type = "pre_tool"
+command = 'node .vibe/hooks/agent-kit-guard-git.mjs "$BASH_VERSION"'
+strict = true
+timeout = 60
+
+[[hooks]]
+name = "agent-kit-guard-browser"
+type = "pre_tool"
+command = 'node .vibe/hooks/agent-kit-guard-browser.mjs "$BASH_VERSION"'
+strict = true
+timeout = 60
+
+[[hooks]]
+name = "agent-kit-guard-project"
+type = "pre_tool"
+command = 'node .vibe/hooks/agent-kit-guard-project.mjs "$BASH_VERSION"'
+strict = true
+timeout = 60
+
+[[hooks]]
+name = "agent-kit-guard-role"
+type = "pre_agent"
+command = 'node .vibe/hooks/agent-kit-guard-role.mjs'
+strict = true
+timeout = 60
+# <<< agent-kit <<<
