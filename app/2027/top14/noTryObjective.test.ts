@@ -221,14 +221,14 @@ describe("experiment fixture loading", () => {
     assert.equal(calls, 0);
   });
 
-  it("returns empty fixtures when admin fixture loading fails", async () => {
+  it("preserves admin fixture loading failure", async () => {
     const fixtures = await getExperimentFixtures({
       isAdmin: true,
       loadFixtures: async () => {
         throw new Error("malformed results JSON");
       },
     });
-    assert.deepEqual(fixtures, {});
+    assert.equal(fixtures, null);
   });
 
   it("returns admin fixtures when loading succeeds", async () => {
@@ -258,6 +258,18 @@ describe("completed-round check", () => {
       complete: false,
       reason: "unfinished matches",
     });
+  });
+
+  it("reports unavailable fixture data separately from unfinished matches", () => {
+    assert.deepEqual(
+      getRoundCompletion({
+        players: appearancePlayers(),
+        fixtures: {},
+        round: 1,
+        fixturesUnavailable: true,
+      }),
+      { complete: false, reason: "fixture data unavailable" },
+    );
   });
 
   it("rejects short player data", () => {

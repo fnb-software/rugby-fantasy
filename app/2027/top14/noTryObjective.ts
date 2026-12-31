@@ -48,7 +48,10 @@ type PastPrediction = {
 
 export type RoundCompletion = {
   complete: boolean;
-  reason?: 'unfinished matches' | 'short player data';
+  reason?:
+    | 'unfinished matches'
+    | 'short player data'
+    | 'fixture data unavailable';
 };
 
 // The difference is the actual try score: 15 per forward try and 10 per back
@@ -148,11 +151,16 @@ export const getRoundCompletion = ({
   players,
   fixtures,
   round,
+  fixturesUnavailable = false,
 }: {
   players: Parameters<typeof getRoundStatuses>[0]['players'];
   fixtures: Record<number, Match[]>;
   round: number;
+  fixturesUnavailable?: boolean;
 }): RoundCompletion => {
+  if (fixturesUnavailable) {
+    return { complete: false, reason: 'fixture data unavailable' };
+  }
   // getRoundStatuses expects every key it iterates to have an array. Normalize
   // only absent arrays in a new object; valid fixture inputs are untouched.
   const completeFixtures = Object.fromEntries(
@@ -176,20 +184,21 @@ export const getRoundCompletion = ({
   return { complete: !!status && !status.unsettled, reason };
 };
 
-// Fixture data is needed only by the admin experiment. Non-admins and failed
-// reads get an empty map so the normal solver can render with the experiment off.
+// Fixture data is needed only by the admin experiment. Non-admins get an empty
+// map; failed admin reads return null so the caller can distinguish unavailable
+// fixture data from an incomplete round while the normal solver still renders.
 export const getExperimentFixtures = async ({
   isAdmin,
   loadFixtures,
 }: {
   isAdmin: boolean;
   loadFixtures: () => Promise<Record<number, Match[]>>;
-}): Promise<Record<number, Match[]>> => {
+}): Promise<Record<number, Match[]> | null> => {
   if (!isAdmin) return {};
   try {
     return await loadFixtures();
   } catch {
-    return {};
+    return null;
   }
 };
 

@@ -57,7 +57,8 @@ const Fantasy = async ({
       endRound={currentRound - 1}
       isAdmin={isAdmin}
       budget={budget}
-      fixtures={fixtures}
+      fixtures={fixtures ?? {}}
+      fixturesUnavailable={fixtures === null}
     />
   );
 };

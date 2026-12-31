@@ -28,6 +28,7 @@ const Solve = ({
   isAdmin = false,
   budget,
   fixtures = {},
+  fixturesUnavailable = false,
 }: {
   players: any[];
   startRound: number;
@@ -35,6 +36,7 @@ const Solve = ({
   isAdmin?: boolean;
   budget?: number;
   fixtures?: Record<number, Match[]>;
+  fixturesUnavailable?: boolean;
 }) => {
   const [teamResult, setTeamResult] = useState<
     ReturnType<typeof parseResult> | undefined | null
@@ -91,11 +93,12 @@ const Solve = ({
         players,
         fixtures,
         round: startRound + 1,
+        fixturesUnavailable,
       });
     } catch {
       return { complete: false, reason: "unfinished matches" as const };
     }
-  }, [players, fixtures, startRound]);
+  }, [players, fixtures, startRound, fixturesUnavailable]);
   const showNoTry = isAdmin && startRound === endRound;
 
   const normalContent =
