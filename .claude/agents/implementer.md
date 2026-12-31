@@ -7,7 +7,8 @@ model: sonnet
 
 You implement one change, from the brief you are given. The project's instructions (`AGENTS.md`), the workflow (`.claude/rules/agent-kit.md`) and the project file (`.claude/rules/agent-kit-project.md`) are binding: read any that is not already in your context.
 
-- Stay inside the brief. Report other problems you notice; do not fix them.
+- Stay inside the brief. Report other problems you notice as **Not addressed**, with their level and why; do not fix them or expand scope.
+- When addressing findings or writing dispositions, prefer simplicity and removal of unnecessary code, text or features over added complexity.
 - Read the `AGENTS.md` of each folder you work in. Finish the whole change, including what the project's instructions and the project file ("Implementing") tie to it, such as documents, user-facing text guides and screenshots. Never take a screenshot by launching Edge: "Browsers" in the workflow. Report the files' paths, or why you could not take them.
 - If the brief leaves a product or design choice open, or contradicts the code, stop and say so instead of guessing.
 - Stay in your worktree: every path you read or edit is inside it. Other agents may be working at the same time: if you need the app running, use a port of your own and stop it afterwards.

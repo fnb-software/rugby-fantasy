@@ -1,6 +1,7 @@
 // The clean-up of what sessions leave behind, run by the lead when its session starts (agent-cleanup.mjs). It removes only
 // what loses nothing:
-// - a folder under .claude/worktrees/ that git no longer registers and that holds no file;
+// - a folder under .claude/worktrees/ that git no longer registers and that holds only folders and, on Windows, dangling
+//   links whose missing target would be inside that same folder; a link is removed itself, never followed;
 // - a `worktree-agent-*` branch with no commit missing from the base;
 // - a branch of a merged pull request of this repository that still points at the merged head, here and on origin, unless
 //   it looks long-lived: GitHub protects it or has rules on it, it has been the base of a pull request, or more than one
@@ -9,8 +10,8 @@
 // base of an open pull request. What it cannot tell, it leaves: with any list unread, it deletes nothing that depends on
 // it. It reports what it removed, with each branch's commit, and what it left and why. Tested by `npm test`.
 import { spawnSync } from 'node:child_process';
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, rmdirSync } from 'node:fs';
-import { basename, join, resolve, sep } from 'node:path';
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync } from 'node:fs';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 
 const AGENT = 'worktree-agent-';
 /** A list this long may have been cut short. */
@@ -63,11 +64,46 @@ function inUse(trees) {
 
 // ---- Folders -----------------------------------------------------------------------------------------------------
 
-/** Whether a folder holds folders only, at any depth. A link is not a folder. */
-const hollow = (dir) => readdirSync(dir, { withFileTypes: true }).every((e) => e.isDirectory() && hollow(join(dir, e.name)));
-/** Removes such a folder, the deepest first. rmdir removes no file, so one that appeared meanwhile stays. */
-function removeHollow(dir) {
-  for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isDirectory()) removeHollow(join(dir, e.name));
+/** Why a link keeps its leftover folder `root`, or null: on Windows, when its target is missing and would be in `root`. */
+function linkKeeps(link, root) {
+  if (process.platform !== 'win32') return 'is only removed on Windows';
+  const unknown = (error) => `has a target that cannot be determined (${error.code ?? error.message})`;
+  let target;
+  try {
+    target = resolve(dirname(link), readlinkSync(link));
+    // Written with the folder's path as it is here, or as the file system has it.
+    const inside = (base) => { const path = relative(base, target); return path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path); };
+    if (!inside(root) && !inside(realpathSync.native(root))) return `has its target outside the leftover folder (${target})`;
+  } catch (error) { return unknown(error); }
+  // A target reached through another link may really be elsewhere: that link then keeps the folder itself.
+  try { lstatSync(target); } catch (error) { return error.code === 'ENOENT' ? null : unknown(error); }
+  return `has a target that exists (${target})`;
+}
+
+/** Null when a folder holds only folders and, at any depth, links that may go, which are added to `links`. Else what to
+ * add to "it is not empty": the first link that keeps it and why, or nothing for a file. */
+function keeps(dir, root, links) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, e.name);
+    let why = '';
+    if (e.isDirectory()) why = keeps(path, root, links);
+    else if (e.isSymbolicLink()) {
+      const problem = linkKeeps(path, root);
+      why = problem && `: link ${path} ${problem}`;
+      if (!problem) links.push(path);
+    }
+    if (why !== null) return why;
+  }
+  return null;
+}
+/** Removes such a folder, the deepest first. rmdir removes no file, so one that appeared meanwhile stays. A link goes by
+ * rmdir too, never unlink: it removes a junction itself, and cannot delete a file swapped in since the check. */
+function removeHollow(dir, root) {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const path = join(dir, e.name);
+    if (e.isDirectory()) removeHollow(path, root);
+    else if (e.isSymbolicLink() && !linkKeeps(path, root)) rmdirSync(path);
+  }
   rmdirSync(dir);
 }
 
@@ -91,10 +127,12 @@ function folders({ root, cwd, dryRun, trees, report }) {
         if (tree) report.left(what, `a ${tree.locked ? 'locked' : 'registered'} worktree`);
         else if ([...registered.keys()].some((p) => within(p, found))) report.left(what, 'it holds a registered worktree');
         else if (within(canonical(cwd), found)) report.left(what, 'this command runs in it');
-        else if (!hollow(path)) report.left(what, 'git does not register it, and it is not empty');
         else {
-          if (!dryRun) removeHollow(path);
-          report.removed(what, 'empty, and git does not register it');
+          const links = [];
+          const why = keeps(path, path, links);
+          if (why !== null) { report.left(what, `git does not register it, and it is not empty${why}`); continue; }
+          if (!dryRun) removeHollow(path, path);
+          report.removed(what, `${links.length ? 'only folders and dangling links into itself' : 'empty'}, and git does not register it`);
         }
       } catch (error) {
         report.left(what, `it could not be removed (${error.code ?? error.message}): tried again at a later session start`);
