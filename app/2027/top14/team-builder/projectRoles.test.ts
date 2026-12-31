@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_SWITCHES } from './builderSettings.js';
-import { DEFAULT_OPTIONS } from './builderPrediction.js';
+import { DEFAULT_OPTIONS, describeOptions } from './builderPrediction.js';
 import { MAX_BENCH_TRIES, projectPlayer } from './projectPlayer.js';
 import { projectRoles } from './projectRoles.js';
 
@@ -30,6 +30,7 @@ describe('builder defaults', () => {
       benchPrice: true,
       benchThinRecords: true,
       benchStarts: true,
+      benchStartsOverride: 'default',
     });
   });
 
@@ -41,7 +42,33 @@ describe('builder defaults', () => {
       price: true,
       benchPrice: true,
       starts: true,
+      benchStartsOverride: 'default',
     });
+  });
+
+  it('keep the default option label byte-identical', () => {
+    assert.equal(
+      describeOptions(DEFAULT_OPTIONS),
+      'starters: home, price · bench: try cap, thin, price, starts',
+    );
+  });
+
+  it('label Starts by minutes when that override is enabled', () => {
+    assert.equal(
+      describeOptions({ ...DEFAULT_OPTIONS, benchStartsOverride: 'minutes' }),
+      'starters: home, price · bench: try cap, thin, price, starts by minutes',
+    );
+  });
+
+  it('suppress the starts label while the master is off, even with minutes retained', () => {
+    assert.equal(
+      describeOptions({
+        ...DEFAULT_OPTIONS,
+        starts: false,
+        benchStartsOverride: 'minutes',
+      }),
+      'starters: home, price · bench: try cap, thin, price',
+    );
   });
 });
 

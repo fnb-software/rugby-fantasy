@@ -25,6 +25,7 @@ const makeSettings = (
   benchPrice: true,
   benchThinRecords: true,
   benchStarts: true,
+  benchStartsOverride: 'default',
   owner: '',
   maxRound: 0,
   budget: undefined,
@@ -117,6 +118,25 @@ describe('describeSettings', () => {
     assert.deepEqual(describeChange({}, { benchStarts: false }), [
       'Bench starts on',
     ]);
+  });
+
+  it('describes a saved Starts by minutes choice', () => {
+    assert.deepEqual(describeChange({ benchStartsOverride: 'minutes' }), [
+      'Bench starts scale (bench): Starts by minutes',
+    ]);
+  });
+
+  it('describes a saved Use default choice', () => {
+    assert.deepEqual(describeChange({}, { benchStartsOverride: 'minutes' }), [
+      'Bench starts scale (bench): Use default',
+    ]);
+  });
+
+  it('keeps the Bench starts master comparison beside the scale', () => {
+    assert.deepEqual(
+      describeChange({ benchStarts: false, benchStartsOverride: 'minutes' }),
+      ['Bench starts off', 'Bench starts scale (bench): Starts by minutes'],
+    );
   });
 
   it('tells a bench switch from the starters one', () => {

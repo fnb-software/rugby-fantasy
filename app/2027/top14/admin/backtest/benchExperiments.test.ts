@@ -78,18 +78,19 @@ const makeRound = () => {
 const benchOf = (predictions: { expectedSubPoints: number }[]) =>
   predictions.map((p) => p.expectedSubPoints);
 
-const builderBench = (options: Partial<BuilderOptions> = {}) => {
+const builderPredictions = (options: Partial<BuilderOptions> = {}) => {
   const { players, fixtures, round } = makeRound();
-  return benchOf(
-    getBuilderPrediction({
-      players,
-      fixtures,
-      round,
-      bookMargins: { Pau: 8 },
-      options: { ...DEFAULT_OPTIONS, ...options },
-    })!,
-  );
+  return getBuilderPrediction({
+    players,
+    fixtures,
+    round,
+    bookMargins: { Pau: 8 },
+    options: { ...DEFAULT_OPTIONS, ...options },
+  })!;
 };
+
+const builderBench = (options: Partial<BuilderOptions> = {}) =>
+  benchOf(builderPredictions(options));
 
 const columns = predictBench(makeRound());
 const [builderSection] = BENCH_SECTIONS;
@@ -100,8 +101,33 @@ describe('bench columns', () => {
     assert.equal(new Set(keys).size, keys.length);
   });
 
-  it('score the bench as the team builder does under "Team builder"', () => {
-    assert.deepEqual(benchOf(columns[BENCH_REFERENCE.key]!), builderBench());
+  it('keep DEFAULT_OPTIONS equal to BENCH_REFERENCE on the bench', () => {
+    assert.deepEqual(builderBench(), benchOf(columns[BENCH_REFERENCE.key]!));
+  });
+
+  it('match the existing minutes column when enabled with minutes', () => {
+    const predicted = builderPredictions({ benchStartsOverride: 'minutes' });
+    assert.deepEqual(benchOf(predicted), benchOf(columns.minutes!));
+    for (const p of predicted) {
+      assert.ok(Number.isFinite(p.expectedStarterPoints));
+      assert.ok(Number.isFinite(p.expectedSubPoints));
+    }
+  });
+
+  it('ignore a retained minutes override while starts are disabled', () => {
+    assert.deepEqual(
+      builderPredictions({ starts: false, benchStartsOverride: 'minutes' }),
+      builderPredictions({ starts: false }),
+    );
+  });
+
+  it('leave starter scores identical for either scale', () => {
+    const position = builderPredictions();
+    const minutes = builderPredictions({ benchStartsOverride: 'minutes' });
+    assert.deepEqual(
+      minutes.map((p) => p.expectedStarterPoints),
+      position.map((p) => p.expectedStarterPoints),
+    );
   });
 
   it('give "Plain" the basic formula', () => {

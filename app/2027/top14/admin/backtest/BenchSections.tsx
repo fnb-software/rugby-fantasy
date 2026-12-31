@@ -73,7 +73,7 @@ const TEXTS: Record<
   },
   promising: {
     builderHeading: 'Team builder + it',
-    why: 'Bench ideas not adopted whose "It adds: correlation" was green on at least one side and group of bench players, on rounds 4 to 13 of 2026/27. They were sorted once: the list does not follow later figures. With this many ideas and figures, a green can be luck.',
+    why: 'Bench ideas whose "It adds: correlation" was green on at least one side and group of bench players, on rounds 4 to 13 of 2026/27. They were sorted once: the list does not follow later figures. With this many ideas and figures, a green can be luck.',
     read: [
       '"Starts by minutes" replaces bench starts: a start is scaled by the player\'s bench minutes over their start minutes. Its green is on "Plain + it", where most of what it adds is counting starts at all.',
       '"Bench split" adds half a point to a forward on a bench of five forwards or fewer, and takes it off on a bench of six or more, from the saved lineups. Its green was only just above zero, on the top 15 of "Team builder + it". It comes from rounds 4 to 11, so judge it from round 12; 2025/26, under other substitution rules, did not show it.',
