@@ -37,9 +37,15 @@ import { getSolverPool } from './getSolverPool';
 import { MAX_BENCH_TRIES } from './projectPlayer';
 import { projectRoles } from './projectRoles';
 import {
+  BENCH_STARTS_LABEL,
+  BENCH_STARTS_SCALE_DISABLED_TOOLTIP,
+  BENCH_STARTS_SCALE_LABEL,
+  BENCH_STARTS_SCALE_OPTIONS,
   BENCH_TITLE,
   DEFAULT_SWITCHES,
+  getBenchStartsScale,
   STARTERS_TITLE,
+  type BenchStartsOverride,
 } from './builderSettings';
 import ParameterGroup from './ParameterGroup';
 import { getBenchSplit } from './benchSplit';
@@ -285,6 +291,13 @@ const TeamBuilder = ({
   const [useBenchStarts, setUseBenchStarts] = useState(
     DEFAULT_SWITCHES.benchStarts,
   );
+  const [benchStartsOverride, setBenchStartsOverride] = useState(
+    DEFAULT_SWITCHES.benchStartsOverride,
+  );
+  const benchStartsScale = getBenchStartsScale({
+    enabled: useBenchStarts,
+    override: benchStartsOverride,
+  });
   const benchMaxTries = useBenchTryCap ? MAX_BENCH_TRIES : undefined;
   // the round still to be played goes by today's prices; both price functions get
   // the whole snapshot, which holds a past round's real prices
@@ -502,10 +515,10 @@ const TeamBuilder = ({
     const slump = isTeamsheetSub ? undefined : slumps.get(p.id);
     // a bench player's starts count too, brought down to bench level
     const withStarts =
-      useBenchStarts && thinRole === 'sub' && !maxRound
+      benchStartsScale && thinRole === 'sub' && !maxRound
         ? getBenchWithStarts({
             projection: benchProjection,
-            scale: 'position',
+            scale: benchStartsScale,
             typicalSub: benchTypicalScores[`${p.position}:sub`] ?? 0,
             typicalStarter: benchTypicalScores[`${p.position}:starter`] ?? 0,
             typicalSubMinutes: baselines[p.position].subMinutes,
@@ -775,6 +788,7 @@ const TeamBuilder = ({
         benchPrice: useBenchPrice,
         benchThinRecords: useBenchThin,
         benchStarts: useBenchStarts,
+        benchStartsOverride,
         owner,
         maxRound: maxRound || 0,
         budget,
@@ -1017,7 +1031,35 @@ const TeamBuilder = ({
               'Mixes a starter’s average with what his price implies for his position, counted as 5 matches: a cheap player doing well is mostly luck',
             )}
           </ParameterGroup>
-          <ParameterGroup title={BENCH_TITLE}>
+          <ParameterGroup
+            title={BENCH_TITLE}
+            promising={
+              <label className="flex items-center gap-1">
+                {BENCH_STARTS_SCALE_LABEL}
+                <select
+                  className="rounded border border-slate-300 bg-white px-1 py-0.5 disabled:opacity-50"
+                  value={benchStartsOverride}
+                  disabled={!useBenchStarts}
+                  title={
+                    !useBenchStarts
+                      ? BENCH_STARTS_SCALE_DISABLED_TOOLTIP
+                      : undefined
+                  }
+                  onChange={(e) =>
+                    setBenchStartsOverride(
+                      e.target.value as BenchStartsOverride,
+                    )
+                  }
+                >
+                  {BENCH_STARTS_SCALE_OPTIONS.map(({ value, label }) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            }
+          >
             {toggle(
               'Price pull',
               useBenchPrice,
@@ -1037,7 +1079,7 @@ const TeamBuilder = ({
               'Mixes the average of a bench player with 0 or 1 earlier appearance, starts counted with “Bench starts”, with the typical score for their position',
             )}
             {toggle(
-              'Bench starts',
+              BENCH_STARTS_LABEL,
               useBenchStarts,
               setUseBenchStarts,
               'A bench player’s average takes in their starts too, each counted for the typical bench score over the typical start score of the position',

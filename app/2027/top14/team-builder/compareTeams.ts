@@ -2,7 +2,11 @@
 
 import { POSITIONS } from '../slots';
 import { POSITION_LABELS } from '../statsUtil';
-import type { BuilderSwitches } from './builderSettings';
+import {
+  BENCH_STARTS_LABEL,
+  BENCH_STARTS_SCALE_LABELS,
+  type BuilderSwitches,
+} from './builderSettings';
 
 // everything that shapes a pick
 export type PickSettings = BuilderSwitches & {
@@ -107,6 +111,13 @@ export const describeSettings = ({
       lines.push(`${label} ${saved[key] ? 'on' : 'off'}`);
     }
   }
+  const savedOverride = saved.benchStartsOverride ?? 'default';
+  const screenOverride = screen.benchStartsOverride ?? 'default';
+  if (savedOverride !== screenOverride) {
+    lines.push(
+      `Bench starts scale (bench): ${BENCH_STARTS_SCALE_LABELS[savedOverride]}`,
+    );
+  }
   if (saved.matchModifier !== screen.matchModifier) {
     lines.push(
       `Match modifier (starters): ${MATCH_MODIFIERS[saved.matchModifier]}`,
@@ -196,7 +207,7 @@ const TOGGLES = [
   ['priceShrink', 'Price pull (starters)'],
   ['benchPrice', 'Price pull (bench)'],
   ['benchThinRecords', 'Blending for thin records (bench)'],
-  ['benchStarts', 'Bench starts'],
+  ['benchStarts', BENCH_STARTS_LABEL],
 ] as const;
 
 const MATCH_MODIFIERS = {
