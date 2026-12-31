@@ -41,6 +41,12 @@ export const BENCH_STARTS_SCALE_OPTIONS: {
 ];
 export const BENCH_STARTS_SCALE_DISABLED_TOOLTIP =
   'Turn Bench starts on to choose a scale.';
+export const BENCH_STARTS_TOOLTIPS: Record<BenchStartsOverride, string> = {
+  default:
+    'A bench player’s average takes in their starts too, each counted for the typical bench score over the typical start score of the position',
+  minutes:
+    'A bench player’s average takes in their starts too, each counted for the ratio of their bench minutes over their start minutes',
+};
 
 // The master switch wins: a retained override never adjusts while it is off.
 export const getBenchStartsScale = ({

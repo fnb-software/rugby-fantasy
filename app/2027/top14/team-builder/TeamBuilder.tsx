@@ -41,6 +41,7 @@ import {
   BENCH_STARTS_SCALE_DISABLED_TOOLTIP,
   BENCH_STARTS_SCALE_LABEL,
   BENCH_STARTS_SCALE_OPTIONS,
+  BENCH_STARTS_TOOLTIPS,
   BENCH_TITLE,
   DEFAULT_SWITCHES,
   getBenchStartsScale,
@@ -1082,7 +1083,7 @@ const TeamBuilder = ({
               BENCH_STARTS_LABEL,
               useBenchStarts,
               setUseBenchStarts,
-              'A bench player’s average takes in their starts too, each counted for the typical bench score over the typical start score of the position',
+              BENCH_STARTS_TOOLTIPS[benchStartsOverride],
             )}
           </ParameterGroup>
         </div>
