@@ -13,9 +13,15 @@ import { getPlayersBefore } from './playersBefore';
 import { getVenueModel, getVenueModifier } from './venueModifier';
 import { getPriceModels, PRICE_WEIGHT } from './priceShrink';
 import {
+  BENCH_STARTS_LABEL,
+  BENCH_STARTS_SCALE_DISABLED_TOOLTIP,
+  BENCH_STARTS_SCALE_LABEL,
+  BENCH_STARTS_SCALE_OPTIONS,
   BENCH_TITLE,
   DEFAULT_SWITCHES,
+  getBenchStartsScale,
   STARTERS_TITLE,
+  type BenchStartsOverride,
 } from './builderSettings';
 
 // Club -> margin from that club's point of view, from the home margins by home
@@ -49,8 +55,10 @@ export type BuilderOptions = {
   // averages pulled toward what the price implies
   price: boolean;
   benchPrice: boolean;
-  // starts counted for bench players, scaled by position
+  // whether starts are counted for bench players
   starts: boolean;
+  // the Promising scale used when starts are enabled
+  benchStartsOverride: BenchStartsOverride;
 };
 
 export const DEFAULT_OPTIONS: BuilderOptions = {
@@ -60,12 +68,27 @@ export const DEFAULT_OPTIONS: BuilderOptions = {
   price: DEFAULT_SWITCHES.priceShrink,
   benchPrice: DEFAULT_SWITCHES.benchPrice,
   starts: DEFAULT_SWITCHES.benchStarts,
+  benchStartsOverride: DEFAULT_SWITCHES.benchStartsOverride,
 };
 
-// the page's checkboxes, grouped and labelled as the team builder's
+type BooleanOptionKey = {
+  [K in keyof BuilderOptions]: BuilderOptions[K] extends boolean ? K : never;
+}[keyof BuilderOptions];
+
+type PromisingSelect = {
+  key: 'benchStartsOverride';
+  label: string;
+  options: typeof BENCH_STARTS_SCALE_OPTIONS;
+  master: 'starts';
+  disabledTooltip: string;
+};
+
+// The page's checkboxes, grouped and labelled as the team builder's. A group
+// has Promising select metadata only when it has a Promising control.
 export const OPTION_GROUPS: {
   title: string;
-  options: [keyof BuilderOptions, string][];
+  options: [BooleanOptionKey, string][];
+  promising?: PromisingSelect;
 }[] = [
   {
     title: STARTERS_TITLE,
@@ -80,8 +103,15 @@ export const OPTION_GROUPS: {
       ['benchPrice', 'Price pull'],
       ['benchTries', 'Try cap (half a try)'],
       ['benchThin', 'Blending for thin records'],
-      ['starts', 'Bench starts'],
+      ['starts', BENCH_STARTS_LABEL],
     ],
+    promising: {
+      key: 'benchStartsOverride',
+      label: BENCH_STARTS_SCALE_LABEL,
+      options: BENCH_STARTS_SCALE_OPTIONS,
+      master: 'starts',
+      disabledTooltip: BENCH_STARTS_SCALE_DISABLED_TOOLTIP,
+    },
   },
 ];
 
@@ -90,11 +120,16 @@ export const OPTION_GROUPS: {
 export const describeOptions = (o: BuilderOptions): string => {
   const list = (names: (string | false)[]) => names.filter(Boolean).join(', ');
   const starters = list([o.venue && 'home', o.price && 'price']);
+  const startsScale = getBenchStartsScale({
+    enabled: o.starts,
+    override: o.benchStartsOverride,
+  });
   const bench = list([
     o.benchTries && 'try cap',
     o.benchThin && 'thin',
     o.benchPrice && 'price',
-    o.starts && 'starts',
+    startsScale === 'position' && 'starts',
+    startsScale === 'minutes' && 'starts by minutes',
   ]);
   return (
     [starters && `starters: ${starters}`, bench && `bench: ${bench}`]
@@ -133,10 +168,14 @@ export const getBuilderPrediction = ({
   const benchMaxTries = options.benchTries ? MAX_BENCH_TRIES : Infinity;
   const typical = getRoleTypicalScores(players, round, { benchMaxTries });
   const baselines = getBaselines(getPlayersBefore(players, round));
+  const benchStartsScale = getBenchStartsScale({
+    enabled: options.starts,
+    override: options.benchStartsOverride,
+  });
   return predictRound({
-    benchStarts: options.starts
+    benchStarts: benchStartsScale
       ? {
-          scale: 'position',
+          scale: benchStartsScale,
           typical: typical.bench,
           minutes: baselines,
         }
