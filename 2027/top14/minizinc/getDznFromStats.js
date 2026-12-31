@@ -31,7 +31,7 @@ const TEAM_SIZE = 18;
 const getDznFromStats = ({
   players: allPlayers,
   lockedPlayers,
-  maxCost,
+  maxCost = /** @type {any} */ (undefined),
   reservePlayers = [],
   objectiveOverrides = /** @type {any} */ (undefined),
 }) => {
