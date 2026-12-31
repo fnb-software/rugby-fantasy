@@ -46,44 +46,9 @@ type PastPrediction = {
   hasTeamsheet?: boolean;
 };
 
-const experimentalError = (message: string) =>
-  new Error(`No-try objective experiment: ${message}`);
-
-const getRequiredRoundDetail = (player: RawPlayer, round: number) => {
-  if (!Number.isInteger(round) || round < 1) {
-    throw experimentalError(`round ${round} is not a 1-based round`);
-  }
-  const detail = player?.stats?.detail?.find((r: RawRound) => r.numero === round);
-  if (!detail) {
-    throw experimentalError(
-      `missing raw stats for player ${player?.id ?? 'unknown'} in round ${round}`,
-    );
-  }
-  if (!Array.isArray(detail.stats)) {
-    throw experimentalError(
-      `missing raw stat details for player ${player?.id ?? 'unknown'} in round ${round}`,
-    );
-  }
-  if (typeof player?.position !== 'string') {
-    throw experimentalError(
-      `missing position for player ${player?.id ?? 'unknown'} in round ${round}`,
-    );
-  }
-  return detail;
-};
-
-const getDeductionForDetail = (player: RawPlayer, detail: RawRound) => {
-  try {
-    const getPoints = getRoundPlayerOnlyPoints(player);
-    const getPointsWithoutTries = getRoundPlayerOnlyPoints(player, {
-      maxTries: 0,
-    });
-    return getPoints(detail) - getPointsWithoutTries(detail);
-  } catch {
-    throw experimentalError(
-      `invalid raw stat details for player ${player?.id ?? 'unknown'}`,
-    );
-  }
+export type RoundCompletion = {
+  complete: boolean;
+  reason?: 'unfinished matches' | 'short player data';
 };
 
 // The difference is the actual try score: 15 per forward try and 10 per back
@@ -104,11 +69,6 @@ export const getNoTryObjectivePoints = (player: RawPlayer, round: number): numbe
   }
   return actual - getDeductionForDetail(player, detail);
 };
-
-// Aliases kept as verbs for callers that think in terms of a value rather than
-// a points total.
-export const getNoTryObjectiveValue = getNoTryObjectivePoints;
-export const getTryPoints = getTryPointDeduction;
 
 // The admin builder filters on the original round score before it emits any
 // value. Only players that can reach that emission need an override; players
@@ -182,11 +142,6 @@ export const getPastRoundObjectiveOverrides = ({
   return overrides;
 };
 
-export type RoundCompletion = {
-  complete: boolean;
-  reason?: 'unfinished matches' | 'short player data';
-};
-
 // Use the backtest's own completeness rules, but do not wait for teamsheets:
 // these experiments only need finished matches and the full player snapshot.
 export const getRoundCompletion = ({
@@ -221,8 +176,59 @@ export const getRoundCompletion = ({
   return { complete: !!status && !status.unsettled, reason };
 };
 
-export const isRoundComplete = (input: {
-  players: Parameters<typeof getRoundStatuses>[0]['players'];
-  fixtures: Record<number, Match[]>;
-  round: number;
-}): boolean => getRoundCompletion(input).complete;
+// Fixture data is needed only by the admin experiment. Non-admins and failed
+// reads get an empty map so the normal solver can render with the experiment off.
+export const getExperimentFixtures = async ({
+  isAdmin,
+  loadFixtures,
+}: {
+  isAdmin: boolean;
+  loadFixtures: () => Promise<Record<number, Match[]>>;
+}): Promise<Record<number, Match[]>> => {
+  if (!isAdmin) return {};
+  try {
+    return await loadFixtures();
+  } catch {
+    return {};
+  }
+};
+
+const experimentalError = (message: string) =>
+  new Error(`No-try objective experiment: ${message}`);
+
+const getRequiredRoundDetail = (player: RawPlayer, round: number) => {
+  if (!Number.isInteger(round) || round < 1) {
+    throw experimentalError(`round ${round} is not a 1-based round`);
+  }
+  const detail = player?.stats?.detail?.find((r: RawRound) => r.numero === round);
+  if (!detail) {
+    throw experimentalError(
+      `missing raw stats for player ${player?.id ?? 'unknown'} in round ${round}`,
+    );
+  }
+  if (!Array.isArray(detail.stats)) {
+    throw experimentalError(
+      `missing raw stat details for player ${player?.id ?? 'unknown'} in round ${round}`,
+    );
+  }
+  if (typeof player?.position !== 'string') {
+    throw experimentalError(
+      `missing position for player ${player?.id ?? 'unknown'} in round ${round}`,
+    );
+  }
+  return detail;
+};
+
+const getDeductionForDetail = (player: RawPlayer, detail: RawRound) => {
+  try {
+    const getPoints = getRoundPlayerOnlyPoints(player);
+    const getPointsWithoutTries = getRoundPlayerOnlyPoints(player, {
+      maxTries: 0,
+    });
+    return getPoints(detail) - getPointsWithoutTries(detail);
+  } catch {
+    throw experimentalError(
+      `invalid raw stat details for player ${player?.id ?? 'unknown'}`,
+    );
+  }
+};

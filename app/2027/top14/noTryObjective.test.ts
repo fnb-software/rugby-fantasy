@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import {
   NO_TRY_OBJECTIVE_LABEL,
   getAdminObjectiveOverrides,
+  getExperimentFixtures,
   getNoTryObjectivePoints,
   getPastRoundObjectiveOverrides,
   getRoundCompletion,
   getTryPointDeduction,
-  isRoundComplete,
 } from "./noTryObjective";
 import type { RawPlayer } from "./noTryObjective";
 import type { Match } from "./admin/backtest/backtest";
@@ -207,6 +207,40 @@ describe("admin objective overrides", () => {
   });
 });
 
+describe("experiment fixture loading", () => {
+  it("does not read fixtures for non-admins", async () => {
+    let calls = 0;
+    const fixtures = await getExperimentFixtures({
+      isAdmin: false,
+      loadFixtures: async () => {
+        calls += 1;
+        throw new Error("non-admin read must not happen");
+      },
+    });
+    assert.deepEqual(fixtures, {});
+    assert.equal(calls, 0);
+  });
+
+  it("returns empty fixtures when admin fixture loading fails", async () => {
+    const fixtures = await getExperimentFixtures({
+      isAdmin: true,
+      loadFixtures: async () => {
+        throw new Error("malformed results JSON");
+      },
+    });
+    assert.deepEqual(fixtures, {});
+  });
+
+  it("returns admin fixtures when loading succeeds", async () => {
+    const expected = { 1: [] };
+    const fixtures = await getExperimentFixtures({
+      isAdmin: true,
+      loadFixtures: async () => expected,
+    });
+    assert.equal(fixtures, expected);
+  });
+});
+
 describe("completed-round check", () => {
   it("accepts finished matches with twenty appearances per club", () => {
     const players = appearancePlayers();
@@ -215,7 +249,6 @@ describe("completed-round check", () => {
       complete: true,
       reason: undefined,
     });
-    assert.equal(isRoundComplete({ players, fixtures, round: 1 }), true);
   });
 
   it("rejects unfinished matches", () => {
