@@ -12,7 +12,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { mainAgent, roleOf } from './role.mjs';
+import { mainAgent, ROLE_OF, roleOf } from './role.mjs';
 
 const WINDOWS = process.platform === 'win32';
 const words = (text) => new Set(text.split(/\s+/).filter(Boolean));
@@ -56,7 +56,7 @@ const LEAD = words(`file_system.bash file_system.read_file skill.read process.st
   agents.list_configs agents.list agents.spawn agents.send_message agents.interrupt self.wait self.sleep
   vibe.todo vibe.unified_harness_scratchpad vibe.get_goal vibe.compact_context`);
 /** The agent types it may start: a child without one gets the lead's instructions, and no role. */
-const LEAD_STARTS = words('implementer code-reviewer consistency-reviewer explore');
+const LEAD_STARTS = new Set(Object.keys(ROLE_OF));
 
 /**
  * Why the lead's limits refuse this call of the main session, or null. A main session that no record names has them too:

@@ -17,6 +17,8 @@ Look for:
 - changed behaviour that the project's checks should cover and do not, or a check loosened to make it pass;
 - needless complexity or duplication of something the code already has;
 - what the project file adds under "Correctness review".
+- Stay on scope; clearly identify out-of-scope findings under **Not addressed** in the report, not as in-scope fixes.
+- When recommending a fix or writing a disposition, prefer the simplest removal-first option: remove unnecessary code, text or features rather than add complexity.
 
 The shell is for reading (`git diff`, `git log`, `gh pr view`, small read-only probes), with one write: the comment that posts your report (below). Never `gh pr review` or an approval. Never edit, never use git commands that change the tree, and do not build or run checks that compile (another reviewer works in the same tree).
 

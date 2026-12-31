@@ -16,7 +16,12 @@ import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const ROLES = ['implementer', 'code-reviewer', 'consistency-reviewer'];
+/** The agents that have a role, and which: those of the free set and of the paid one (agents.mjs) have the same limits.
+ * `explore` is the kit's read-only exploration role; `explore-paid` and every other name remain unknown. */
+export const ROLE_OF = {
+  ...Object.fromEntries(['implementer', 'code-reviewer', 'consistency-reviewer'].flatMap((role) => [[role, role], [`${role}-paid`, role]])),
+  explore: 'explore',
+};
 /** The folder the own-project guard seals. */
 export const SEALED = join(homedir(), '.agent-kit');
 const RECORDS = join(SEALED, 'vibe-sessions');
@@ -66,9 +71,9 @@ export function mainAgent({ session_id: id }) {
 export function roleOf({ session_id: id, parent_session_id: parent }) {
   try {
     const own = read(id);
-    if (!id.startsWith('child-') || own.session_id !== id || own.parent_session_id !== parent || !ROLES.includes(own.agent_name)) return 'unknown';
+    if (!id.startsWith('child-') || own.session_id !== id || own.parent_session_id !== parent || !Object.hasOwn(ROLE_OF, own.agent_name)) return 'unknown';
     const above = read(parent);
-    return above.session_id === parent && text(above.agent_name) && above.agent_name !== own.agent_name ? own.agent_name : 'unknown';
+    return above.session_id === parent && text(above.agent_name) && above.agent_name !== own.agent_name ? ROLE_OF[own.agent_name] : 'unknown';
   } catch {
     return 'unknown';
   }

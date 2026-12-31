@@ -1,7 +1,7 @@
 // Vibe pre_tool hook around core/project-rules.mjs: the shell tools and the file tools. Installed at
 // .claude/agent-kit/adapters/vibe/ and loaded by .vibe/hooks/agent-kit-guard-project.mjs. It reads no project config.
-// It also holds each role to what its agent file gives it: the reviewers and an unknown subagent write no file with the
-// file tools, and an implementer writes nothing in the main working tree (role.mjs, and ../claude for the parity: there
+// It also holds each role to what its agent file gives it: the reviewers, explore and an unknown subagent write no file
+// with the file tools, and an implementer writes nothing in the main working tree (role.mjs, and ../claude for the parity: there
 // each implementer has its own worktree).
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

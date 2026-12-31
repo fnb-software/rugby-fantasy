@@ -17,7 +17,7 @@
 // project, `curl` on the GitHub API, MCP tools that write files or to GitHub, and an edit of this file.
 // It can also refuse what changes nothing: a `>` in a bash arithmetic test run from a folder outside, a file command that
 // would only print its help there, or, in another repository, a git command that only reads but is not known here as such
-// (`git branch -avv`, with its flags combined).
+// (`git bisect terms`).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
