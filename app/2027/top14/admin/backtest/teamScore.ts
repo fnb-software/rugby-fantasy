@@ -3,9 +3,13 @@ import getDznFromStats from '../../../../../2027/top14/minizinc/getDznFromStats'
 import { solve } from '../../solve';
 import { getSolverPool } from '../../team-builder/getSolverPool';
 import { scoreTeam, type Prediction } from './backtest';
+import type { ObjectiveOverrides } from '../../noTryObjective';
 
 // The team the solver picks from `pool`
-export const solveTeam = (pool: Prediction[]) =>
+export const solveTeam = (
+  pool: Prediction[],
+  objectiveOverrides?: ObjectiveOverrides,
+) =>
   solve({
     fantasyModel,
     dznString: getDznFromStats({
@@ -20,6 +24,7 @@ export const solveTeam = (pool: Prediction[]) =>
       }),
       lockedPlayers: [],
       maxCost: undefined,
+      objectiveOverrides,
     }),
   });
 

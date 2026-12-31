@@ -33,6 +33,7 @@ const getDznFromStats = ({
   lockedPlayers,
   maxCost,
   reservePlayers = [],
+  objectiveOverrides = /** @type {any} */ (undefined),
 }) => {
   const getPlayerScore = (p) => (p.expectedStarterPoints || 0).toFixed(1);
   const getPlayerCost = (p) => p.valeur;
@@ -175,9 +176,9 @@ const getDznFromStats = ({
 
   const data = `Players = {${players.map((p) => `'${p.id}'`)}};
   cost = [${players.map((p) => getPlayerCost(p) * 10 || 0)}];
-  value = [${players.map((p) => getPlayerScore(p) * 10 || 0)}];
+  value = [${players.map((p) => getObjectiveValue(p, getPlayerScore, objectiveOverrides, false))}];
   position = [${players.map((p) => p.id_position)}];
-  sub_value = [${players.map((p) => getPlayerSub(p) * 10 || 0)}];
+  sub_value = [${players.map((p) => getObjectiveValue(p, getPlayerSub, objectiveOverrides, true))}];
   squad = [${players.map((p) => p.id_club)}];
   squadIds = [${squadIds}];
   lbound = [${squadIds.map(() => 0)}];
@@ -194,5 +195,36 @@ const getDznFromStats = ({
   console.log(data);
   return data;
 };
+
+// The normal score strings and their toFixed(1) rounding stay in this builder.
+// An override is a raw game-points value; a numeric override covers both
+// objective arrays, while an object can mask value and subValue separately.
+// The helper returns the final emitted integer, just as the original map
+// expression did for normal scores.
+function getObjectiveValue(p, getNormalScore, objectiveOverrides, sub) {
+  if (objectiveOverrides === undefined) return getNormalScore(p) * 10 || 0;
+  if (p.id < 0) return 0;
+  const override =
+    typeof objectiveOverrides?.get === "function"
+      ? objectiveOverrides.get(p.id)
+      : objectiveOverrides?.[p.id];
+  if (override === undefined || override === null) {
+    throw new Error(
+      `No-try objective experiment: missing objective override for real player ${p.id}.`,
+    );
+  }
+  const value =
+    typeof override === "object"
+      ? sub
+        ? override.subValue
+        : override.value
+      : override;
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(
+      `No-try objective experiment: missing ${sub ? "sub_value" : "value"} override for real player ${p.id}.`,
+    );
+  }
+  return Math.round(Number(value.toFixed(1)) * 10) || 0;
+}
 
 export default getDznFromStats;

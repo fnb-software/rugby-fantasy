@@ -1,6 +1,11 @@
 'use client';
 import { useMemo, useState } from 'react';
-import type { Margins, Match } from './admin/backtest/backtest';
+import {
+  predictRound,
+  withHindsight,
+  type Margins,
+  type Match,
+} from './admin/backtest/backtest';
 import {
   DEFAULT_OPTIONS,
   describeOptions,
@@ -14,6 +19,11 @@ import { getTeamScorer } from './myTeamScore';
 import { getActualAppearance } from './team-builder/actualAppearance';
 import { inShirtOrder } from './inShirtOrder';
 import ParameterGroup from './team-builder/ParameterGroup';
+import {
+  NO_TRY_OBJECTIVE_LABEL,
+  getPastRoundObjectiveOverrides,
+  getRoundCompletion,
+} from './noTryObjective';
 
 export type Comparison = {
   players: any[];
@@ -42,6 +52,8 @@ const RoundComparison = ({
 }) => {
   const { players, fixtures, bookMargins, myTeams, leaderTeams } = comparison;
   const [solved, setSolved] = useState<Solved[]>([]);
+  const [noTryResult, setNoTryResult] = useState<Solved | undefined>();
+  const [noTrySolving, setNoTrySolving] = useState(false);
   const [options, setOptions] = useState<BuilderOptions>(DEFAULT_OPTIONS);
   const [solving, setSolving] = useState(false);
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
@@ -49,6 +61,10 @@ const RoundComparison = ({
   const hasStats = players.some((p) => getActualAppearance(p, round));
   const hasOdds = Object.keys(bookMargins[String(round)] ?? {}).length > 0;
   const label = describeOptions(options);
+  const completion = useMemo(
+    () => getRoundCompletion({ players, fixtures, round }),
+    [players, fixtures, round],
+  );
 
   const solveRound = async () => {
     setSolving(true);
@@ -71,6 +87,47 @@ const RoundComparison = ({
     // the same options again replace their team
     setSolved((s) => [...s.filter((x) => x.label !== label), result]);
     setSolving(false);
+  };
+
+  const solveNoTryRound = async () => {
+    setNoTrySolving(true);
+    try {
+      // Best-possible hindsight predictions, built from the original snapshot.
+      // solveTeam applies the same normal getSolverPool as every other caller.
+      const predictions = withHindsight(
+        predictRound({
+          players,
+          matches: fixtures[round] ?? [],
+          round,
+          margins: {},
+        }),
+      );
+      if (!predictions.length) {
+        throw new Error(
+          'No-try objective experiment: no raw player details for this round.',
+        );
+      }
+      const objectiveOverrides = getPastRoundObjectiveOverrides({
+        players,
+        predictions,
+        round,
+      });
+      const { teamIds, captainId } = await solveTeam(
+        predictions,
+        objectiveOverrides,
+      );
+      setNoTryResult({
+        label: NO_TRY_OBJECTIVE_LABEL,
+        team: { teamIds, captainId },
+      });
+    } catch (e) {
+      setNoTryResult({
+        label: NO_TRY_OBJECTIVE_LABEL,
+        error: e instanceof Error ? e.message : 'No team found',
+      });
+    } finally {
+      setNoTrySolving(false);
+    }
   };
 
   const best = new Set(bestIds);
@@ -110,8 +167,27 @@ const RoundComparison = ({
         >
           {solving ? 'Solving...' : 'Solve this round'}
         </button>
-        {solved.length > 0 && (
-          <button className="underline" onClick={() => setSolved([])}>
+        <button
+          className="border rounded px-2 py-1 disabled:opacity-50"
+          disabled={noTrySolving || !completion.complete}
+          onClick={solveNoTryRound}
+          aria-busy={noTrySolving}
+        >
+          {NO_TRY_OBJECTIVE_LABEL}
+        </button>
+        {!completion.complete && (
+          <span className="basis-full text-center text-gray-500">
+            No-try objective experiment unavailable: {completion.reason}.
+          </span>
+        )}
+        {(solved.length > 0 || noTryResult) && (
+          <button
+            className="underline"
+            onClick={() => {
+              setSolved([]);
+              setNoTryResult(undefined);
+            }}
+          >
             Clear solver teams
           </button>
         )}
@@ -145,6 +221,22 @@ const RoundComparison = ({
             )}
           </div>
         ))}
+        {noTryResult && (
+          <div key={NO_TRY_OBJECTIVE_LABEL}>
+            <h3 className="font-bold">{NO_TRY_OBJECTIVE_LABEL}</h3>
+            {noTryResult.team ? (
+              <TeamColumn
+                team={noTryResult.team}
+                score={scoreOf(noTryResult.team, round)}
+                round={round}
+                byId={byId}
+                best={best}
+              />
+            ) : (
+              <div className="text-sm text-gray-500">{noTryResult.error}</div>
+            )}
+          </div>
+        )}
         <div>
           <h3 className="font-bold">Best of the top 3 leaders</h3>
           {leader ? (
