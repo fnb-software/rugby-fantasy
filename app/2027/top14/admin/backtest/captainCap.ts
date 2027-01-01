@@ -27,8 +27,9 @@ export type CapRound = { round: number } & Record<CapWay, Prediction[]>;
 // rates them
 const SHARED = 30;
 
-// Null without a round
-export const compareCaptains = (rounds: CapRound[]) => {
+// Null without a round. A round whose starters have no points yet is left out.
+export const compareCaptains = (all: CapRound[]) => {
+  const rounds = all.filter(({ plain }) => getTopPick(plain, 'captain'));
   if (!rounds.length) return null;
   const picks = rounds.map((round) => pickCaptains(round));
   const shared = rounds.map(({ plain }) => getShared(plain));

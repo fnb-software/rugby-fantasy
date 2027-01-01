@@ -135,6 +135,12 @@ describe('the periods', () => {
     );
   });
 
+  it('leaves out a round whose starters have no points yet', () => {
+    const unscored = { round: 14, plain: [], builder: [], capped: [] };
+    assert.equal(compareCaptains([...rounds, unscored])!.rounds, 4);
+    assert.equal(compareCaptains([unscored]), null);
+  });
+
   it('has nothing to say without a round', () => {
     assert.equal(compareCaptains([]), null);
   });

@@ -9,7 +9,7 @@ import {
 import { GapCell } from './AccuracyCells';
 import Explanation from './Explanation';
 import { LAST_SEASON } from './lastSeason';
-import { POINTS_DIGITS } from './tone';
+import { formatDifference, POINTS_DIGITS } from './tone';
 import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 
 const COLUMNS = [
@@ -66,7 +66,7 @@ const CaptainCapSection = ({
     <section className="flex flex-col gap-2">
       <h2 className="font-bold">Captain: margins capped at ±5{suffix}</h2>
       <Explanation
-        why="With big margins held back, the formula picked a better captain on average, which may be luck. The cap is shown here only: nothing picks with it."
+        why="With big margins held back, the formula picked a better captain on average, which may be luck. Nothing picks with the cap."
         read={[
           `Each way chooses from every starter, as in "Captain, chosen from everyone", and uses ${margins}. The capped way is "Team builder" with no margin above 5 points either way.`,
           `"Captain points a round" is the way's own average, doubled, with the 95% range of that average from resampling whole rounds. "Against Team builder" is the difference in that average, with the 95% range of the difference: green or red when the whole range is on one side of zero. With few rounds both ranges say little.`,
@@ -74,7 +74,7 @@ const CaptainCapSection = ({
           '"Pick in the top 10" counts the rounds where the captain was among the ten best actual scores of that round\'s starters, ties included.',
           '"First five" is the average actual score, not doubled, of the five starters the way rates highest.',
           '"Correlation, 30 starters" says how well the way ranks the 30 starters "Plain" rates highest each round, the same 30 for all three.',
-          `Round 4 on includes the rounds that suggested the cap; round ${CAP_STARTS[1]} on does not. ${LAST_SEASON} starts at round 4 and is never pooled.`,
+          `"From round" does not change this table. Round 4 on includes the rounds that suggested the cap; round ${CAP_STARTS[1]} on does not. ${LAST_SEASON} starts at round 4 and is never pooled.`,
         ]}
       />
       <TableScroll>
@@ -129,7 +129,11 @@ const WayRows = ({ comparison }: { comparison: CaptainComparison }) => {
           ) : (
             <GapCell gap={way.against} digits={POINTS_DIGITS} />
           )}
-          <td>{show(way.againstWithoutBest)}</td>
+          <td>
+            {way.againstWithoutBest === null
+              ? '-'
+              : formatDifference(way.againstWithoutBest, POINTS_DIGITS)}
+          </td>
           <td className={COLUMN_GROUP}>
             {way.topTen} of {rounds}
           </td>
