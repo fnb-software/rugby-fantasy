@@ -112,7 +112,7 @@ Remove an entry when you fix it.
 
 With `LOCAL_DATA_DIR=.local-data` in `.env.development.local`, `npm run dev` keeps all data in that gitignored folder instead of the store (`app/lib/blob.ts`; import `get` and `put` from there, never from `@vercel/blob`). To refresh players into it, load the extension built by `cd extension && npm run build:firefox:local` (or `build:chrome:local`), in `extension/.output/*-localapp`. Remove the line, and use the usual build, to go back.
 
-**Opening the pages without Google** (agents included): `npm run dev:local -- -p 3107` starts the app on 127.0.0.1 with `.local-data/` and offers "Continue as local admin" on `/signin`. It needs no `.env*` file. A worktree has no `.local-data/`: copy the main folder's into it first (only read the main one); saves stay in the copy. How it works and what it blocks: [docs/local-dev.md](docs/local-dev.md).
+**Opening the pages without Google** (for the user; not for agents until the agent kit allows it, see "Opening the pages" in `.claude/rules/agent-kit-project.md`): `npm run dev:local -- -p 3107` starts the app on 127.0.0.1 with `.local-data/` and offers "Continue as local admin" on `/signin`. It needs no `.env*` file. A worktree has no `.local-data/`: copy the main folder's into it first (only read the main one); saves stay in the copy. How it works and what it blocks: [docs/local-dev.md](docs/local-dev.md).
 
 ## Blob quota
 

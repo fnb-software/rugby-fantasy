@@ -7,7 +7,8 @@ Blob bucket as production but isolated by a key prefix.
 ## Local data only, without Google
 
 To open the app with the data in `.local-data/`, with no Vercel, Google or
-`.env*` setup (this is how agents see the `/2027/top14` pages):
+`.env*` setup (agents do not use this until the agent kit allows it: "Opening the
+pages" in `.claude/rules/agent-kit-project.md`):
 
 ```bash
 npm install
