@@ -27,7 +27,8 @@ import { useLastSeason } from './useLastSeason';
 import type { Lineups } from './shirtNumbers';
 import { getVenueModel } from '../../team-builder/venueModifier';
 import { getPlayedPriceMargins } from '../../team-builder/priceMargin';
-import { predictVariant, REFERENCE } from './experiments';
+import { predictPlain, predictVariant, REFERENCE } from './experiments';
+import { STARTER_FORMULA } from '../../team-builder/builderSettings';
 import { getMarginGap, getResultMargins, moveMargins } from './marginWhatIf';
 import type { MyTeams } from '../../myTeam';
 import { COMPARABLE, getTeamScores } from '../../myTeamScore';
@@ -39,6 +40,8 @@ import {
   BEST_COLUMN,
   createResultsCache,
   methodColumn,
+  type Column,
+  type ResultsCache,
   type RoundStatus,
   type SavedResults,
 } from './savedResults';
@@ -47,15 +50,32 @@ import { format, percent, solveAndScore } from './teamScore';
 
 type Method = 'current' | 'all' | 'half';
 
+// the inputs a column predicting as "Team builder" solves from
+const BUILDER_INPUTS = {
+  wet: STARTER_FORMULA.wet,
+  referee: STARTER_FORMULA.referee,
+};
 // The solved methods
 // `version`: bump it to discard that column's saved scores (savedResults.ts)
-const METHODS: { method: Method; label: string; version?: number }[] = [
-  { method: 'current', label: 'Plain' },
+const METHODS: {
+  method: Method;
+  label: string;
+  version?: number;
+  wet?: boolean;
+  referee?: boolean;
+}[] = [
+  // the price pull alone (`predictPlain`)
+  { method: 'current', label: 'Plain', version: 2 },
   // what the team builder does by default (`REFERENCE` of experiments.ts)
-  { method: 'all', label: 'Team builder' },
+  { method: 'all', label: 'Team builder', version: 2, ...BUILDER_INPUTS },
   // hindsight: the builder with margins moved toward the real results, to see
   // what better margins would be worth
-  { method: 'half', label: 'Builder, margins half way to the results' },
+  {
+    method: 'half',
+    label: 'Builder, margins half way to the results',
+    version: 2,
+    ...BUILDER_INPUTS,
+  },
 ];
 // How far the what-if moves the source's margins
 const MARGIN_SHARE: Partial<Record<Method, number>> = { half: 0.5 };
@@ -70,6 +90,8 @@ type TeamScores = {
   error?: string;
 };
 
+const NO_CLUBS: Record<number, string[]> = {};
+
 const BacktestRunner = ({
   players,
   fixtures,
@@ -81,8 +103,8 @@ const BacktestRunner = ({
   eachLeader = [],
   leagueTeams = [],
   bookMargins = {},
-  wetClubs = {},
-  refereeClubs = {},
+  wetClubs = NO_CLUBS,
+  refereeClubs = NO_CLUBS,
   recentMinutes = {},
   saved,
   savedUnreadable = false,
@@ -209,6 +231,8 @@ const BacktestRunner = ({
               margins: used,
               venueModel,
               variant: REFERENCE,
+              wetClubs: wetClubs[round],
+              refereeClubs: refereeClubs[round],
             })
           : null;
       };
@@ -224,7 +248,7 @@ const BacktestRunner = ({
         // results don't depend on margins, so none are needed here
         everyone: predictRound({ players, matches, round, margins: {} }),
         current: margins
-          ? predictRound({ players, matches, round, margins })
+          ? predictPlain({ players, matches, round, margins })
           : null,
         all: predict('all'),
         half: predict('half'),
@@ -236,7 +260,7 @@ const BacktestRunner = ({
       if (!cache.has(key)) cache.set(key, predictAllMethods(source, round));
       return cache.get(key)!;
     };
-  }, [players, fixtures]);
+  }, [players, fixtures, wetClubs, refereeClubs]);
   const captainSources = useMemo(
     () =>
       computed.captain
@@ -269,6 +293,26 @@ const BacktestRunner = ({
   const scoredRounds = allRounds.filter(
     (round) => round >= Math.max(fromRound, minAppearances + 1),
   );
+
+  const solves = countSolves({
+    cache: results,
+    rounds: scoredRounds,
+    columns: (round) => [
+      BEST_COLUMN,
+      ...sources.flatMap((source) => {
+        if (!source.clubMargins[String(round)]) return [];
+        return METHODS.flatMap((column) => {
+          // a what-if needs the round's results
+          const none =
+            MARGIN_SHARE[column.method] !== undefined &&
+            !getResultMargins(fixtures[round] ?? []);
+          return none
+            ? []
+            : [onSource(methodColumn(column, minAppearances), source.key)];
+        });
+      }),
+    ],
+  });
 
   const run = async () => {
     setRunning(true);
@@ -504,8 +548,9 @@ const BacktestRunner = ({
             why="The test that counts: what the team the solver picks would really have scored. It shows whether an adjustment gets you more points."
             read={[
               'Each cell is the real score of the team solved for that round with that method, under the bookmakers\' margins unless others are ticked under "Margins"; each ticked source has its own table.',
-              '"Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings: no home adjustment, no price pull, no cap on tries, no mix for thin records, no bench starts.',
-              '"Team builder" is what the team builder does by default: "Plain" with the home adjustment for starters, starters\' and bench averages pulled toward what the price implies and, for bench scores only, at most half a try counted a match, bench starts, and the thin-record mix where there is no price.',
+              '"Plain" is the price pull alone: a player\'s average individual points in the role, pulled toward what their price implies for starters, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s other settings: no home adjustment, slump, wet or referee, no mix for thin records and, for bench scores, no price pull, cap on tries or bench starts.',
+              '"Team builder" is what the team builder does by default: "Plain" with, for starters, the home adjustment, the slump rule, the thin-record mix, wet and referee and, for bench scores, the price pull, at most half a try counted a match, bench starts and the thin-record mix where there is no price.',
+              'A match without saved weather counts as dry, one without a saved referee as another\'s. Until a round has both, observed weather included, its "Team builder" scores are not saved.',
               'Neither the supersub nor the captain\'s bonus is counted anywhere in this table, yours, the leaders\' and the league\'s included (the captain scores once): both are mostly luck, hid the rest, and have their own sections below. Scores are therefore lower than in the game.',
               '"Best possible" is the team the solver picks knowing the results, then scored the same way (the solver still weighs a supersub, so a slightly higher total may exist). "Your team", the leaders and the league are the teams saved by "Save my picks", scored in the same way on the stats of your last "Refresh players".',
               'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',
@@ -531,6 +576,11 @@ const BacktestRunner = ({
             saved yet needs up to {METHODS.length * sources.length + 1} solves, so
             this can take a while.
           </p>
+          {!running && (
+            <p className="text-gray-600">
+              A run now needs {solves} solves.
+            </p>
+          )}
           <button
             onClick={run}
             disabled={running || solvingPast || scoredRounds.length === 0}
@@ -633,6 +683,23 @@ const BacktestRunner = ({
 };
 
 // --- helpers ---
+
+// How many scores a run would solve: those not saved yet
+const countSolves = ({
+  cache,
+  rounds,
+  columns,
+}: {
+  cache: ResultsCache;
+  rounds: number[];
+  columns: (round: number) => Column[];
+}) =>
+  rounds.reduce(
+    (count, round) =>
+      count +
+      columns(round).filter((column) => !cache.isSaved(round, column)).length,
+    0,
+  );
 
 // One margin source's solved teams, round by round
 const SolverTable = ({

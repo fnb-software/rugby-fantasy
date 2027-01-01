@@ -1,6 +1,6 @@
 // Players in these referees' matches beat the projection in 2025/26 and to round
-// 11 of 2026/27 (more carries and tackles, fewer penalties). Only the backtest's
-// experiment uses it.
+// 11 of 2026/27 (more carries and tackles, fewer penalties). Part of the
+// starters' formula (STARTER_FORMULA); the backtest also tries it on the bench.
 export const HIGH_SCORING_REFEREES = ['Benoit Rousselet'];
 // added to everyone in such a match
 export const REFEREE_POINTS = 1.5;

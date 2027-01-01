@@ -125,6 +125,22 @@ const ExperimentRunner = ({
     variants,
   });
   const busy = running || accuracyState.measuring;
+  // what a run would solve: the scores not saved yet
+  const solves = rounds.reduce((count, round) => {
+    const columns = [
+      BEST_COLUMN,
+      ...sources
+        .filter(({ clubMargins }) => clubMargins[String(round)])
+        .flatMap(({ key }) =>
+          variants.map((variant) =>
+            onSource(experimentColumn(variant), key),
+          ),
+        ),
+    ];
+    return (
+      count + columns.filter((column) => !cache.isSaved(round, column)).length
+    );
+  }, 0);
   const pastHost = getPastHost(sources);
   useEffect(() => onBusy(busy), [busy, onBusy]);
 
@@ -198,8 +214,8 @@ const ExperimentRunner = ({
         why="Shows what each of the team builder's parameters is still worth, and whether another idea would add to them, without running the whole backtest. Three tables, one row per parameter: the team builder's own, the promising ones, and the others."
         read={[
           '"Team builder" is the same column as in "Solver team score" below: the parameters of the first table, and its bench settings (half a try a match at most, bench starts scaled by position, the bench price pull, the thin-record mix), on the bookmakers\' margins unless others are ticked under "Margins". With several ticked, each has its own tables, and a column is always compared with the team builder on the same margins.',
-          '"Plain" here is the projection with none of the first table\'s parameters: average individual points, plus the team points of the predicted margin. The bench is still scored as the team builder does, so it differs from the full backtest\'s "Plain" in bench scores only. Every column of these three tables changes starters\' scores only. What an idea does to the bench is measured in the Supersub section.',
-          '"Plain + it" is the parameter on its own, against "Plain". "Team builder without it" (first table) or "Team builder + it" (the others) is what it does among the rest, against "Team builder". A replacement (another weight) takes the place of what it replaces.',
+          '"Plain" here is the projection with the price pull alone among the first table\'s parameters. The bench is still scored as the team builder does, so it differs from the full backtest\'s "Plain" in bench scores only. Every column of these three tables changes starters\' scores only. What an idea does to the bench is measured in the Supersub section.',
+          '"Plain + it" is the price pull with that one parameter, against "Plain": what it adds on top of the price pull. "Team builder without it" (first table) or "Team builder + it" (the others) is what it does among the rest, against "Team builder". A replacement (another weight) takes the place of what it replaces.',
           '"It adds" is with it minus without it: above zero, it helps. The first table\'s "Team builder without it" side reads the other way, "Without it" being without minus with: below zero, it helps. "Error · correlation" is the column\'s own: the average gap in points between prediction and result (lower is better), and how well it orders players (higher is better). The differences in correlation and in points a round come with a 95% range from resampling whole rounds: green or red when the whole range is on one side of zero, anything else could be luck. With fewer than three rounds, or a gap that shows as zero, neither colour.',
           '"Measure accuracy" solves nothing and measures every column. "Run experiments" solves only the columns ticked under "Solve", with "Team builder", and "Plain" when a "Plain + it" is ticked. "It adds: points a round" is the solved teams\' real score with it minus without it, and "Rounds better with it" how many rounds it beat ("Without it: points a round" and "Rounds better without it" say the same of removing it), over the rounds of the last run; under it is how many rounds it did worse, the rest scoring the same.',
           'Choose on past rounds, judge on later ones: set "From round" after the rounds an idea was drawn from, then press the buttons again. The tables show what you last measured and ran. A gain that comes from one round, or flips sign, is luck.',
@@ -215,8 +231,10 @@ const ExperimentRunner = ({
         disabled={running || accuracyState.measuring}
       />
       <p className="max-w-2xl text-gray-600">
-        A round needs {variants.length * sources.length + 1} scores, and only
-        those not saved yet are solved; measuring accuracy solves nothing.
+        A round has up to {variants.length * sources.length + 1} scores, and
+        only those not saved yet are solved
+        {running ? '' : `: a run now needs ${solves} solves`}. Measuring
+        accuracy solves nothing.
       </p>
       {progress && <p className="text-gray-600">{progress}</p>}
       <div className="flex gap-2">

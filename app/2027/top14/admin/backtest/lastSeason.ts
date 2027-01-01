@@ -68,8 +68,9 @@ export type SeasonInputs = {
 
 export type RoundScores = { round: number; scores: Record<string, number> };
 
-// Why the season has nothing to say about a column, else undefined. Such a
-// column is not predicted or solved: it would show as an idea with no effect.
+// Why the season has nothing to say about what a column tests, else undefined.
+// Such a column is not predicted or solved: it would show as an idea with no
+// effect. "Team builder" tests none: wet and referee just do nothing in it.
 export const getUnavailable = ({
   wet,
   referee,
@@ -82,6 +83,9 @@ export const getUnavailable = ({
   if (rest) return 'no European or international matches';
   return undefined;
 };
+
+export const getColumnUnavailable = ({ about = {} }: Variant) =>
+  getUnavailable(about);
 
 // Last season's rounds file as this season's code reads fixtures. It gives the
 // result of a match in English.
@@ -234,7 +238,7 @@ export const getRoundPairs = (
   const reference = predict(REFERENCE);
   return Object.fromEntries(
     variants
-      .filter((variant) => !getUnavailable(variant))
+      .filter((variant) => !getColumnUnavailable(variant))
       .flatMap((variant) => {
         const predictions =
           variant.key === REFERENCE.key ? reference : predict(variant);
@@ -261,7 +265,7 @@ export const getSavedScores = (
         variants.flatMap((variant) => {
           const { id, version } = experimentColumn(variant);
           const entry = columns?.[id];
-          return entry?.[0] === version && !getUnavailable(variant)
+          return entry?.[0] === version && !getColumnUnavailable(variant)
             ? [[variant.key, entry[1]]]
             : [];
         }),

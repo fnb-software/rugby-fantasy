@@ -18,6 +18,10 @@ import type { MyTeam, MyTeams } from './myTeam';
 import { getTeamScorer } from './myTeamScore';
 import { getActualAppearance } from './team-builder/actualAppearance';
 import { inShirtOrder } from './inShirtOrder';
+import MissingInputsNote from './MissingInputsNote';
+import { getWetClubs } from './matchHints';
+import { getHighScoringClubs } from './referees';
+import type { Weather } from './weather';
 import ParameterGroup, {
   PromisingSelect,
 } from './team-builder/ParameterGroup';
@@ -32,6 +36,9 @@ export type Comparison = {
   fixtures: Record<number, Match[]>;
   // home margins by home club, by round
   bookMargins: Record<string, Margins>;
+  // as saved from the admin page: by round, then home club
+  weather: Record<string, Record<string, Weather>>;
+  referees: Record<string, Record<string, string>>;
   // your real team and the best of the top 3 leaders, by round
   myTeams: MyTeams;
   leaderTeams: MyTeams;
@@ -53,6 +60,9 @@ const RoundComparison = ({
   comparison: Comparison;
 }) => {
   const { players, fixtures, bookMargins, myTeams, leaderTeams } = comparison;
+  const matches = fixtures[round] ?? [];
+  const weather = comparison.weather[String(round)] ?? {};
+  const referees = comparison.referees[String(round)] ?? {};
   const [solved, setSolved] = useState<Solved[]>([]);
   const [noTryResult, setNoTryResult] = useState<Solved | undefined>();
   const [noTrySolving, setNoTrySolving] = useState(false);
@@ -78,6 +88,8 @@ const RoundComparison = ({
         bookMargins: bookMargins[String(round)],
         round,
         options,
+        wetClubs: getWetClubs(matches, weather),
+        refereeClubs: getHighScoringClubs(matches, referees),
       });
       if (!predictions) throw new Error('No margins');
       const { teamIds, captainId } = await solveTeam(predictions);
@@ -185,6 +197,13 @@ const RoundComparison = ({
               </ParameterGroup>
             ))}
           </div>
+        </div>
+        <div className="flex basis-full justify-center">
+          <MissingInputsNote
+            matches={matches}
+            weather={options.wet ? weather : undefined}
+            referees={options.referee ? referees : undefined}
+          />
         </div>
         <button
           className="border rounded px-2 py-1 disabled:opacity-50"

@@ -1,5 +1,6 @@
-// Wet matches. The backtest tries an adjustment on them; it is in no score of
-// the team builder. Evidence in docs/next-steps.md ("Weather").
+// Wet matches. Part of the starters' formula (STARTER_FORMULA); the backtest
+// also tries the adjustment on the bench. Evidence in docs/next-steps.md
+// ("Weather").
 import type { Weather } from './weather';
 
 // mm over the match, as tested

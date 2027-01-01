@@ -179,7 +179,7 @@ describe('saved scores', () => {
   const saved: SavedResults = {
     version: RESULTS_VERSION,
     rounds: {
-      3: { 'exp:reference': [1, 500, 2], 'run:all:min0': [1, 400, 2] },
+      3: { 'exp:builder': [1, 500, 2], 'run:all:min0': [1, 400, 2] },
     },
   };
   const solve = (points: number) => async () => ({ points, optimal: true });
@@ -214,8 +214,8 @@ describe('saved scores', () => {
     assert.equal(sent.length, 1);
     assert.deepEqual(sent[0]!.rounds['3'], {
       ...saved.rounds['3'],
-      'exp:reference@price': [1, 600],
-      'exp:reference@halfWay': [1, 700, 2],
+      'exp:builder@price': [1, 600],
+      'exp:builder@halfWay': [1, 700, 2],
     });
 
     const again = cache.startRun();
@@ -240,15 +240,15 @@ describe('compareSources', () => {
     book: {
       rounds: [3, 4],
       pairs: {
-        3: { 'starters:reference': [pair] },
-        4: { 'starters:reference': [{ predicted: 0, actual: 100 }] },
+        3: { 'starters:builder': [pair] },
+        4: { 'starters:builder': [{ predicted: 0, actual: 100 }] },
       },
     },
-    price: { rounds: [3], pairs: { 3: { 'starters:reference': [pair] } } },
+    price: { rounds: [3], pairs: { 3: { 'starters:builder': [pair] } } },
   };
   const solved = [
-    { round: 3, scores: { book: { reference: 400 }, price: { reference: 440 } } },
-    { round: 4, scores: { book: { reference: 900 } } },
+    { round: 3, scores: { book: { builder: 400 }, price: { builder: 440 } } },
+    { round: 4, scores: { book: { builder: 900 } } },
   ];
   const compared = compareSources({
     keys: ['book', 'price'],

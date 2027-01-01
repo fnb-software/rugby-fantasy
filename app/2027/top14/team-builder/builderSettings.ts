@@ -1,21 +1,48 @@
+import { WET_POINTS } from '../matchHints';
+import { REFEREE_POINTS } from '../referees';
 import type { StartsScale } from './benchStarts';
 import { HEAVY_PRICE_WEIGHT, PRICE_WEIGHT } from './priceShrink';
 import { PLATEAU_FADE, SLOW_FADE, type Fade } from './projectPlayer';
+import { THIN_MAX_COUNT, THIN_WEIGHT } from './thinRecord';
 
 export type BenchStartsOverride = 'default' | 'minutes';
 export type PriceWeightOverride = 'default' | 'heavy';
 export type FadeOverride = 'default' | 'slow' | 'plateau';
+
+// The starters' formula: what the team builder does by default, and the
+// backtest's "Team builder". A review changes only this.
+export const STARTER_FORMULA = {
+  // raise it with any change here: the backtest then solves its columns again
+  revision: 1,
+  // the first round it is judged from and reviewed at
+  reviewRound: 12,
+  // home and margin modifier (venueModifier.ts)
+  venue: true,
+  price: { weight: PRICE_WEIGHT },
+  // outliers in a slump moved this far toward their last starts (slump.ts)
+  slump: { weight: 0.75 },
+  thin: { maxCount: THIN_MAX_COUNT, weight: THIN_WEIGHT },
+  // WET_POINTS in a wet match
+  wet: true,
+  // REFEREE_POINTS in a high-scoring referee's match
+  referee: true,
+};
 
 // What the team builder's scoring switches are set to on opening it. Starters
 // and bench players each have their own where a parameter applies to both.
 // Nothing keeps a changed switch: every visit starts from these.
 export const DEFAULT_SWITCHES = {
   // starters' home and margin modifier (venueModifier.ts), or none
-  matchModifier: 'venue' as 'off' | 'venue',
+  matchModifier: (STARTER_FORMULA.venue ? 'venue' : 'off') as 'off' | 'venue',
+  // the starters' formula beside the price pull and the match modifier
+  slump: !!STARTER_FORMULA.slump,
+  starterThinRecords: !!STARTER_FORMULA.thin,
+  wet: STARTER_FORMULA.wet,
+  referee: STARTER_FORMULA.referee,
   // at most half a try a match counted in a bench average
   benchTryCap: true,
   // averages pulled toward what the price implies
-  priceShrink: true,
+  priceShrink: !!STARTER_FORMULA.price,
   // how many matches an enabled starters' price pull counts the price as
   priceWeightOverride: 'default' as PriceWeightOverride,
   // starters' older starts weighing less
@@ -32,6 +59,11 @@ export const DEFAULT_SWITCHES = {
 export const STARTERS_TITLE = 'Starters';
 export const BENCH_TITLE = 'Bench (teamsheet bench players)';
 export const PROMISING_TITLE = 'Promising';
+
+export const SLUMP_LABEL = 'Slump (3/4 on the last 2 starts)';
+export const STARTER_THIN_LABEL = 'Blending for thin records';
+export const WET_LABEL = `Wet (${WET_POINTS})`;
+export const REFEREE_LABEL = `Referee (+${REFEREE_POINTS})`;
 
 // Shared wording for the Bench starts master and its Promising override.
 export const BENCH_STARTS_LABEL = 'Bench starts';

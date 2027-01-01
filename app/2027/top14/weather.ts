@@ -1,5 +1,6 @@
-// Weather of each match, at the home club's ground around kick-off. For display
-// only: no score uses it. Data from Open-Meteo.
+// Weather of each match, at the home club's ground around kick-off. Shown on
+// the fixtures, and its rain counts in the starters' scores (matchHints.ts).
+// Data from Open-Meteo.
 
 type Venue = { latitude: number; longitude: number } | { indoor: true };
 

@@ -2,6 +2,7 @@
 // solves only what is missing. Apart from more odds, and a new upload of the
 // player snapshot for the scores marked with one, nothing checks that they still
 // hold: discarding them is part of the change that makes them wrong.
+import { STARTER_FORMULA } from '../../team-builder/builderSettings';
 import { hasEntries, type Teamsheet } from '../../teamsheets';
 import { isFinished } from '../../results';
 import { isSettled, type Weather } from '../../weather';
@@ -51,31 +52,49 @@ export const BEST_COLUMN: Column = {
   usesOdds: false,
 };
 
-// min appearances changes the picks, so each value is saved on its own
-export const methodColumn = (
-  { method, version = 1 }: { method: string; version?: number },
-  minAppearances: number,
+// a solved column: every one of them goes by the starters' formula
+const solvedColumn = (
+  id: string,
+  version: number,
+  { wet, referee }: { wet?: boolean; referee?: boolean },
 ): Column => ({
-  id: `run:${method}:min${Math.max(0, minAppearances)}`,
-  version,
-  needs: [],
-  usesOdds: true,
-});
-
-export const experimentColumn = ({
-  key,
-  version = 1,
-  wet,
-  referee,
-}: Variant): Column => ({
-  id: `exp:${key}`,
-  version,
+  id,
+  version: version + STARTER_FORMULA.revision - 1,
   needs: [
     ...(wet ? ['weather' as const] : []),
     ...(referee ? ['referees' as const] : []),
   ],
   usesOdds: true,
 });
+
+// min appearances changes the picks, so each value is saved on its own
+export const methodColumn = (
+  {
+    method,
+    version = 1,
+    ...inputs
+  }: {
+    method: string;
+    version?: number;
+    wet?: boolean;
+    referee?: boolean;
+  },
+  minAppearances: number,
+): Column =>
+  solvedColumn(
+    `run:${method}:min${Math.max(0, minAppearances)}`,
+    version,
+    inputs,
+  );
+
+export const experimentColumn = ({
+  key,
+  savedAs = key,
+  version = 1,
+  wet,
+  referee,
+}: Variant): Column =>
+  solvedColumn(`exp:${savedAs}`, version, { wet, referee });
 
 // what of the player snapshot tells whether a round is complete
 type SnapshotPlayer = {
@@ -122,7 +141,8 @@ export const getRoundStatuses = ({
   bookMargins: Record<string, Record<string, number>>;
   weather: Record<number, Record<string, Weather>>;
   referees: Record<number, Record<string, string>>;
-  // a season that is over: no teamsheets are to come
+  // a season that is over: no teamsheets are to come, nor any weather or
+  // referee it lacks, which hold nothing back
   past?: boolean;
 }): Record<number, RoundStatus> => {
   // round -> club -> players who appeared
@@ -175,7 +195,7 @@ export const getRoundStatuses = ({
             !past &&
             round === lastPlayed &&
             (unsettled === 'players' || unsettled === 'teamsheets'),
-          missing: getMissing(round),
+          missing: past ? [] : getMissing(round),
           matches: fixtures[round].length,
           withOdds: fixtures[round].filter(
             (m) => bookMargins[String(round)]?.[m.clubdom] !== undefined,
@@ -285,28 +305,35 @@ export const createResultsCache = ({
   let sent = 0;
   let queue = Promise.resolve();
 
+  // The saved score of a column, if it still counts. One marked with an upload
+  // time counts only for that snapshot.
+  const find = (
+    round: number,
+    { id, version, usesOdds }: Column,
+  ): number | undefined => {
+    const withOdds = statuses[round]?.withOdds ?? 0;
+    const saved = results.rounds[round]?.[id];
+    return saved?.[0] === version &&
+      !(usesOdds && (saved[2] ?? 0) < withOdds) &&
+      (saved[3] === undefined || saved[3] === snapshotAt)
+      ? saved[1]
+      : undefined;
+  };
+
   // One "Run" click. After a failed save it tries no more; the next run does.
   const startRun = () => {
     let failed = false;
     return {
       // the saved score, or else what `solve` gives. A saved score is reused
       // even if the round could not be saved now: players leave the snapshot.
-      // One marked with an upload time is reused only for that snapshot.
       score: async (
         round: number,
         column: Column,
         solve: () => Promise<Solved>,
       ): Promise<number> => {
-        const { id, version, usesOdds } = column;
-        const withOdds = statuses[round]?.withOdds ?? 0;
-        const saved = results.rounds[round]?.[id];
-        if (
-          saved?.[0] === version &&
-          !(usesOdds && (saved[2] ?? 0) < withOdds) &&
-          (saved[3] === undefined || saved[3] === snapshotAt)
-        ) {
-          return saved[1];
-        }
+        const { id } = column;
+        const saved = find(round, column);
+        if (saved !== undefined) return saved;
         const { points, optimal } = await solve();
         // not optimal: cut off by the time limit, another run may do better
         const entry = optimal ? toEntry(round, column, points) : null;
@@ -341,7 +368,11 @@ export const createResultsCache = ({
     };
   };
 
-  return { startRun };
+  // whether a run would reuse the column's score instead of solving it
+  const isSaved = (round: number, column: Column) =>
+    find(round, column) !== undefined;
+
+  return { startRun, isSaved };
 };
 
 export type ResultsCache = ReturnType<typeof createResultsCache>;

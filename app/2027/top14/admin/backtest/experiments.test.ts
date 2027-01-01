@@ -8,15 +8,24 @@ import {
   getHalfWayMargins,
   getRemovalGain,
   getScoreGain,
+  getSides,
   getVariants,
   PLAIN,
+  predictPlain,
   predictVariant,
   REFERENCE,
   SECTIONS,
   VARIANTS,
   type Variant,
 } from './experiments.js';
-import { experimentColumn, RESULTS_VERSION } from './savedResults.js';
+import {
+  createResultsCache,
+  experimentColumn,
+  methodColumn,
+  RESULTS_VERSION,
+} from './savedResults.js';
+import { onSource, type SourceKey } from './marginSources.js';
+import { STARTER_FORMULA } from '../../team-builder/builderSettings.js';
 import { predictRound } from './backtest.js';
 import {
   DEFAULT_OPTIONS,
@@ -27,7 +36,7 @@ import { getVenueModel } from '../../team-builder/venueModifier.js';
 
 // the ideas that would move a bench score too if nothing held them to starters
 const BOTH_ROLES = [
-  'teamPointsSpread', 'wet', 'cards', 'referee', 'marginCap5',
+  'teamPointsSpread', 'cards', 'marginCap5',
   'fade90', 'plateau', 'form50', 'form100',
 ];
 
@@ -35,7 +44,8 @@ const BOTH_ROLES = [
 const settingsOf = (variant: Variant) =>
   Object.fromEntries(
     Object.entries(variant).filter(
-      ([field]) => !['key', 'label', 'version'].includes(field),
+      ([field]) =>
+        !['key', 'label', 'version', 'savedAs', 'about'].includes(field),
     ),
   );
 
@@ -126,31 +136,42 @@ describe('team builder parameters', () => {
     });
   });
 
-  it('are on one at a time in the "Plain + it" columns', () => {
+  it('are added to the price pull in the "Plain + it" columns', () => {
     builderSection!.rows.forEach(({ alone }, i) => {
+      const { settings, baseline } = BUILDER_PARAMETERS[i]!;
       assert.deepEqual(
-        settingsOf(alone.variant),
-        BUILDER_PARAMETERS[i]!.settings,
+        alone && settingsOf(alone.variant),
+        baseline ? undefined : { ...settingsOf(PLAIN), ...settings },
       );
     });
   });
 
+  it('have "Plain" as the price pull alone', () => {
+    assert.deepEqual(settingsOf(PLAIN), { price: STARTER_FORMULA.price });
+  });
+
   it('are compared as with minus without', () => {
     for (const { alone, builder } of builderSection!.rows) {
+      if (alone) {
+        assert.deepEqual(
+          [alone.having, alone.lacking],
+          [alone.variant.key, PLAIN.key],
+        );
+      }
       assert.deepEqual(
-        [alone.having, alone.lacking, builder.having, builder.lacking],
-        [alone.variant.key, PLAIN.key, REFERENCE.key, builder.variant.key],
+        [builder.having, builder.lacking],
+        [REFERENCE.key, builder.variant.key],
       );
     }
   });
 });
 
-describe('parameters the team builder has off for starters', () => {
+describe('the try cap, which the team builder has off for starters', () => {
   const data = makeRound();
   const starters = (variant: Variant) =>
     predictVariant({ ...data, variant }).map((p) => p.expectedStarterPoints);
 
-  for (const key of ['tries', 'thin']) {
+  for (const key of ['tries']) {
     it(`are "it adds" rows that move starter scores: ${key}`, () => {
       const variant = VARIANTS.find((v) => v.key === key)!;
       assert.notDeepEqual(starters(variant), starters(REFERENCE));
@@ -165,7 +186,11 @@ describe('ideas', () => {
     for (const { alone, builder } of rows) {
       assert.deepEqual(settingsOf(builder.variant), {
         ...settingsOf(REFERENCE),
-        ...settingsOf(alone.variant),
+        // "Plain + it" holds the price pull, which the idea may replace
+        ...settingsOf(alone!.variant),
+        ...(alone!.variant.price === PLAIN.price
+          ? { price: REFERENCE.price }
+          : {}),
       });
     }
   });
@@ -173,8 +198,8 @@ describe('ideas', () => {
   it('are compared as with minus without', () => {
     for (const { alone, builder } of rows) {
       assert.deepEqual(
-        [alone.having, alone.lacking, builder.having, builder.lacking],
-        [alone.variant.key, PLAIN.key, builder.variant.key, REFERENCE.key],
+        [alone!.having, alone!.lacking, builder.having, builder.lacking],
+        [alone!.variant.key, PLAIN.key, builder.variant.key, REFERENCE.key],
       );
     }
   });
@@ -189,7 +214,7 @@ describe('columns', () => {
   it('are all in the captain tables but the thin-record one', () => {
     const builderSide = SECTIONS.flatMap(({ rows }) =>
       rows.map((row) => row.builder.variant.key),
-    ).filter((key) => key !== 'thin');
+    ).filter((key) => key !== 'noThin');
     assert.deepEqual(
       CAPTAIN_VARIANTS.map((v) => v.key).sort(),
       builderSide.sort(),
@@ -199,19 +224,16 @@ describe('columns', () => {
   it('solve Plain only when it is compared with', () => {
     assert.deepEqual(
       getVariants(['noPrice']).map((v) => v.key),
-      ['reference', 'noPrice'],
+      [REFERENCE.key, 'noPrice'],
     );
     assert.deepEqual(
-      getVariants(['plain:price']).map((v) => v.key),
-      ['reference', 'plain', 'plain:price'],
+      getVariants(['plain:venue']).map((v) => v.key),
+      [REFERENCE.key, 'plain', 'plain:venue'],
     );
   });
 
-  it('start with both sides of the team builder parameters ticked', () => {
-    for (const { alone, builder } of builderSection!.rows) {
-      assert.ok(DEFAULT_CHOICE.includes(alone.variant.key));
-      assert.ok(DEFAULT_CHOICE.includes(builder.variant.key));
-    }
+  it('start with only what needed no new solving ticked', () => {
+    assert.deepEqual(DEFAULT_CHOICE, ['plain:venue']);
   });
 });
 
@@ -270,13 +292,17 @@ describe('predictVariant', () => {
     );
   });
 
-  it('gives Plain the starter scores of the basic formula', () => {
+  it('gives both "Plain" columns the same starter scores', () => {
     const data = makeRound();
+    const starters = (predictions: { expectedStarterPoints: number }[]) =>
+      predictions.map((p) => p.expectedStarterPoints);
     assert.deepEqual(
-      predictVariant({ ...data, variant: PLAIN }).map(
-        (p) => p.expectedStarterPoints,
-      ),
-      predictRound(data).map((p) => p.expectedStarterPoints),
+      starters(predictVariant({ ...data, variant: PLAIN })),
+      starters(predictPlain(data)),
+    );
+    assert.notDeepEqual(
+      starters(predictPlain(data)),
+      starters(predictRound(data)),
     );
   });
 
@@ -284,10 +310,9 @@ describe('predictVariant', () => {
     const data = makeRound();
     const bench = (variant: Variant) =>
       predictVariant({ ...data, variant }).map((p) => p.expectedSubPoints);
-    const columns = builderSection!.rows.flatMap(({ alone, builder }) => [
-      alone.variant,
-      builder.variant,
-    ]);
+    const columns = builderSection!.rows
+      .flatMap(getSides)
+      .map(({ variant }) => variant);
     for (const variant of [PLAIN, ...columns]) {
       assert.deepEqual(bench(variant), bench(REFERENCE), variant.label);
     }
@@ -336,13 +361,6 @@ describe('starter ideas', () => {
     }
   });
 
-  it('are solved again where they used to move bench scores', () => {
-    const bumped = VARIANTS.filter((v) => v.version === 2).map((v) => v.key);
-    assert.deepEqual(
-      bumped.sort(),
-      BOTH_ROLES.flatMap((key) => [key, `plain:${key}`]).sort(),
-    );
-  });
 });
 
 // changing any of these loses the scores users have saved for that column:
@@ -354,48 +372,116 @@ describe('saved solved scores', () => {
       return `${id} v${version}`;
     });
     assert.equal(RESULTS_VERSION, 2);
+    assert.equal(STARTER_FORMULA.revision, 1);
     assert.deepEqual(saved.sort(), [
-      'exp:backUnits v1',
-      'exp:benchGames v1',
-      'exp:cards v2',
-      'exp:fade90 v2',
-      'exp:form100 v2',
-      'exp:form50 v2',
-      'exp:marginCap5 v2',
-      'exp:noPrice v1',
+      'exp:backUnits v2',
+      'exp:benchGames v2',
+      'exp:builder v1',
+      'exp:cards v3',
+      'exp:fade90 v3',
+      'exp:form100 v3',
+      'exp:form50 v3',
+      'exp:marginCap5 v3',
+      'exp:noHomeMargin v1',
+      'exp:noPrice v2',
+      'exp:noReferee v1',
+      'exp:noSlump v1',
+      'exp:noThin v1',
       'exp:noVenue v1',
-      'exp:plain v1',
-      'exp:plain:backUnits v1',
-      'exp:plain:benchGames v1',
-      'exp:plain:cards v2',
-      'exp:plain:fade90 v2',
-      'exp:plain:form100 v2',
-      'exp:plain:form50 v2',
-      'exp:plain:marginCap5 v2',
-      'exp:plain:plateau v2',
-      'exp:plain:price v1',
+      'exp:noWet v1',
+      'exp:plain:backUnits v2',
+      'exp:plain:benchGames v2',
+      'exp:plain:cards v3',
+      'exp:plain:fade90 v3',
+      'exp:plain:form100 v3',
+      'exp:plain:form50 v3',
+      'exp:plain:marginCap5 v3',
+      'exp:plain:plateau v3',
       'exp:plain:price8 v1',
-      'exp:plain:referee v2',
-      'exp:plain:rest v1',
-      'exp:plain:slump v1',
-      'exp:plain:slump75 v1',
-      'exp:plain:teamPointsSpread v2',
-      'exp:plain:thin v1',
-      'exp:plain:tries v1',
-      'exp:plain:venue v1',
-      'exp:plain:wet v2',
-      'exp:plateau v2',
-      'exp:price8 v1',
-      'exp:referee v2',
+      'exp:plain:referee v3',
+      'exp:plain:rest v2',
+      'exp:plain:slump v2',
+      'exp:plain:slump75 v2',
+      'exp:plain:teamPointsSpread v3',
+      'exp:plain:thin v2',
+      'exp:plain:tries v2',
+      'exp:plain:wet v3',
+      'exp:plateau v3',
+      'exp:price8 v2',
       'exp:reference v1',
-      'exp:rest v1',
-      'exp:slump v1',
-      'exp:slump75 v1',
-      'exp:teamPointsSpread v2',
-      'exp:thin v1',
-      'exp:tries v1',
-      'exp:wet v2',
+      'exp:rest v2',
+      'exp:slump v2',
+      'exp:teamPointsSpread v3',
+      'exp:tries v2',
     ]);
+  });
+
+  // what an earlier run saved, before the formula had the four modifiers
+  const makeCache = (source: SourceKey) => {
+    const suffix = source === 'book' ? '' : `@${source}`;
+    return createResultsCache({
+      initial: {
+        version: RESULTS_VERSION,
+        rounds: {
+          4: Object.fromEntries(
+            [
+              ['exp:noVenue', 100],
+              ['exp:reference', 200],
+              ['run:all:min0', 300],
+              ['run:half:min0', 400],
+              ['run:current:min0', 500],
+            ].map(([id, points]) => [
+              `${id}${suffix}`,
+              [1, points as number, 7] as [number, number, number],
+            ]),
+          ),
+        },
+      },
+      statuses: { 4: { missing: [], matches: 7, withOdds: 7 } },
+      send: async () => {},
+      onSaved: () => {},
+    });
+  };
+  const noSolve = () => Promise.reject(new Error('solved again'));
+
+  for (const source of ['book', 'price', 'halfWay'] as const) {
+    it(`are reused under the new names on "${source}"`, async () => {
+      const saving = makeCache(source).startRun();
+      const alone = builderSection!.rows[0]!.alone!.variant;
+      assert.deepEqual(
+        await Promise.all(
+          [PLAIN, alone].map((variant) =>
+            saving.score(
+              4,
+              onSource(experimentColumn(variant), source),
+              noSolve,
+            ),
+          ),
+        ),
+        [100, 200],
+      );
+    });
+
+    it(`are not taken for the new formula on "${source}"`, () => {
+      const cache = makeCache(source);
+      const columns = [
+        experimentColumn(REFERENCE),
+        ...['current', 'all', 'half'].map((method) =>
+          methodColumn({ method, version: 2 }, 0),
+        ),
+      ];
+      for (const column of columns) {
+        assert.equal(cache.isSaved(4, onSource(column, source)), false);
+      }
+    });
+  }
+
+  it('need the weather and the referees for "Team builder"', () => {
+    assert.deepEqual(experimentColumn(REFERENCE).needs, [
+      'weather',
+      'referees',
+    ]);
+    assert.deepEqual(experimentColumn(PLAIN).needs, []);
   });
 });
 
@@ -463,7 +549,7 @@ describe('sides shown as a removal', () => {
   it('are the "Team builder without it" ones only', () => {
     for (const { key, rows } of SECTIONS) {
       for (const { alone, builder } of rows) {
-        assert.equal(!!alone.removal, false);
+        assert.equal(!!alone?.removal, false);
         assert.equal(!!builder.removal, key === 'builder');
       }
     }

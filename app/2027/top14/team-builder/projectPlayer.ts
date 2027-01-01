@@ -18,7 +18,7 @@ export const PLATEAU_FADE: Fade = (ago) =>
 // Used when a player has no appearance in a role, so team points still show.
 const DEFAULT_STARTER_MINUTES = 60;
 const DEFAULT_SUB_MINUTES = 20;
-const MATCH_MINUTES = 80;
+export const MATCH_MINUTES = 80;
 
 // Expected points for a player in one fixture, as a starter and as a sub:
 // average individual points in that role, plus the team points for the

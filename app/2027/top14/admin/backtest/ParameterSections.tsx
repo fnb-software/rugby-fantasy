@@ -8,6 +8,7 @@ import {
 import {
   getRemovalGain,
   getScoreGain,
+  getSides,
   PLAIN,
   REFERENCE,
   SECTIONS,
@@ -32,11 +33,12 @@ import { GapCell, RoundsCell } from './AccuracyCells';
 import Explanation from './Explanation';
 import TableScroll, { COLUMN_GROUP } from './TableScroll';
 import {
-  getUnavailable,
+  getColumnUnavailable,
   LAST_SEASON,
   type RoundScores as SeasonScores,
 } from './lastSeason';
 import type { Source, SourceKey } from './marginSources';
+import { STARTER_FORMULA } from '../../team-builder/builderSettings';
 import { WET_POINTS } from '../../matchHints';
 import { REFEREE_POINTS } from '../../referees';
 
@@ -48,8 +50,13 @@ const TEXTS: Record<
     builderHeading: 'Team builder without it',
     why: 'The parameters the team builder has on by default, each on its own: one can start doing worse while the others make up for it, and the "Team builder" column would not show it. "Team builder" is made of exactly these.',
     read: [
+      `They were adopted together, as one formula, first to be reviewed from round ${STARTER_FORMULA.reviewRound}: judged one by one, most were too small to prove.`,
+      '"Price pull" pulls a starter\'s average toward what their price implies for their position, counted as 5 matches. "Plain" is this alone, so it has no "Plain + it".',
       '"Home and margin" adjusts a starter for playing at home or away and for the predicted margin, from their earlier starts.',
-      '"Price pull" pulls a starter\'s average toward what their price implies for their position, counted as 5 matches.',
+      '"Slump: 3/4" changes only starters who are in the best tenth of their position by average (4 starts or more) and whose last 2 starts average 60% of it or less: their average becomes a quarter the season and three quarters those 2, before the price pull. It was chosen on matches up to round 12, so judge it from round 13, mostly on the "slumping outliers" accuracy table below.',
+      '"Blending for thin records" mixes the average and expected minutes of a starter with 0 or 1 earlier start with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price, so expect small differences.',
+      `"Wet" takes ${-WET_POINTS} points off the starter score of everyone in a wet match. It needs the round's weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.`,
+      `"Referee" adds ${REFEREE_POINTS} points to the starter score of everyone in a match refereed by Benoit Rousselet, whose matches produced more points than projected (more carries and tackles, fewer penalties). It needs the referees saved from the admin page, and only rounds he refereed can differ. He was picked on matches up to round 11, so judge it from round 12.`,
       'On the "Team builder without it" side, the figures are what removing the parameter does, without minus with, like "Gain on reference" in the solved teams below: below zero is good for the parameter (green), above zero bad (red). "Without it: correlation" and "Without it: points a round" are coloured only when their whole 95% range is on one side of zero, and never with fewer than three rounds or when the figure shows as zero. "Rounds better without it" is green when the team did better without it in fewer rounds than it did worse, red when in more: it is not tested for luck, however small the gap.',
     ],
   },
@@ -58,12 +65,8 @@ const TEXTS: Record<
     why: 'Ideas not adopted that are worth testing further, picked by hand.',
     read: [
       '"Backs: pack and backline" changes backs only: instead of home and margin, each earlier start is corrected for what their back line and their pack were worth against the other side\'s (average price) and home or away, and the coming match\'s is added back; who played stands in for the teamsheets. Forwards keep home and margin in the team builder, and get neither in "Plain + it". It was chosen on matches up to round 11, so judge it from round 12.',
-      '"Slump: 3/4" changes only starters who are in the best tenth of their position by average (4 starts or more) and whose last 2 starts average 60% of it or less: their average becomes a quarter the season and three quarters those 2, before the price pull. It was chosen on matches up to round 12, so judge it from round 13, mostly on the "slumping outliers" accuracy table below.',
       '"Try cap" counts at most one try a match in a starter\'s average. Team points and the game\'s real scores are untouched, and the bench keeps its own cap of half a try on both sides. The team builder had it on until it showed no measurable difference here; it has no setting there now.',
       '"Rest" takes a point from a starter for each 80 minutes above 120 played in the 28 days before the match, in all competitions, and gives it for fewer (Europe and internationals once "Import matches" has run on the admin page). It was drawn from matches up to round 11, so judge it from round 12.',
-      `"Wet" takes ${-WET_POINTS} points off the starter score of everyone in a wet match. It needs the round's weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.`,
-      `"Referee" adds ${REFEREE_POINTS} points to the starter score of everyone in a match refereed by Benoit Rousselet, whose matches produced more points than projected (more carries and tackles, fewer penalties). It needs the referees saved from the admin page, and only rounds he refereed can differ. He was picked on matches up to round 11, so judge it from round 12.`,
-      '"Blending for thin records" mixes the average and expected minutes of a starter with 0 or 1 earlier start with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price, so expect small differences. The team builder had it on until it was found to change the starters\' correlation by almost nothing; it has no setting there now.',
     ],
   },
   other: {
@@ -72,7 +75,7 @@ const TEXTS: Record<
     read: [
       '"First card forgiven": with a red or orange card earlier in the season, the first such match is left out of the player\'s average; otherwise the first yellow card\'s 10 points are given back. It was chosen on matches up to round 11, so judge it from round 12.',
       '"Bench games at half" adds a starter\'s bench games to their average, scaled up by the position\'s typical start score over its typical bench score, each counted as half a game. Only starter rows can differ. It was chosen on matches up to round 11, so judge it from round 12.',
-      '"Slump: half" is "Slump: 3/4" of the promising parameters, the same players, with half the season and half those 2 starts. Judge it from round 13, on the same table.',
+      '"Slump: half" replaces the "Slump: 3/4" of the team builder\'s parameters, the same players, with half the season and half those 2 starts. Judge it from round 13, on the same table.',
       '"Fade 0.9" weights each earlier start by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
       '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
       '"Win bonus by chance of winning" averages a starter\'s team points over the likely spread of the result instead of taking them at the predicted margin.',
@@ -188,7 +191,7 @@ const ParameterSections = ({
 
   const pastCells = (side: Side) => {
     if (!past) return null;
-    const reason = getUnavailable(side.variant);
+    const reason = getColumnUnavailable(side.variant);
     return reason ? (
       <td className={`${COLUMN_GROUP} !text-center text-gray-500`} colSpan={4}>
         Not available: {reason}
@@ -240,7 +243,16 @@ const ParameterSections = ({
   const row = ({ name, alone, builder }: Row) => (
     <tr key={name}>
       <td className="text-left">{name}</td>
-      {sideCells(alone)}
+      {alone ? (
+        sideCells(alone)
+      ) : (
+        <td
+          className={`${COLUMN_GROUP} !text-center text-gray-500`}
+          colSpan={span}
+        >
+          In &quot;Plain&quot;
+        </td>
+      )}
       {sideCells(builder)}
     </tr>
   );
@@ -372,7 +384,7 @@ const FigureHeadings = ({
 const getSideGains = (scores: RoundScores[]): Map<Side, ScoreGain | null> =>
   new Map(
     SECTIONS.flatMap(({ rows }) => rows)
-      .flatMap(({ alone, builder }) => [alone, builder])
+      .flatMap(getSides)
       .map((side) => [
         side,
         side.removal
@@ -414,17 +426,12 @@ const measureSides = (
   };
   measure(PLAIN.key);
   measure(REFERENCE.key);
-  for (const { alone, builder } of SECTIONS.flatMap(({ rows }) => rows)) {
-    for (const side of [alone, builder]) {
-      const gap = getCorrelationGap(
-        byRound(side.having),
-        byRound(side.lacking),
-      );
-      measure(side.variant.key).gaps.set(
-        side,
-        gap && side.removal ? reverseGap(gap) : gap,
-      );
-    }
+  for (const side of SECTIONS.flatMap(({ rows }) => rows).flatMap(getSides)) {
+    const gap = getCorrelationGap(byRound(side.having), byRound(side.lacking));
+    measure(side.variant.key).gaps.set(
+      side,
+      gap && side.removal ? reverseGap(gap) : gap,
+    );
   }
   return measures;
 };
