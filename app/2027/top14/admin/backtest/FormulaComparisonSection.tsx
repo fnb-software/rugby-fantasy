@@ -378,9 +378,7 @@ const ChangeTable = ({
     <table className="text-right">
       <thead>
         <tr>
-          <th className="text-left" rowSpan={2}>
-            Change
-          </th>
+          <th></th>
           {seasons.map(({ title }) => (
             <th key={title} className={COLUMN_GROUP} colSpan={3}>
               {title}
@@ -388,6 +386,8 @@ const ChangeTable = ({
           ))}
         </tr>
         <tr>
+          {/* no rowSpan: "Copy results" would shift the columns */}
+          <th className="text-left">Change</th>
           {seasons.map(({ title }) => (
             <Fragment key={title}>
               <th className={COLUMN_GROUP}>Correlation</th>
