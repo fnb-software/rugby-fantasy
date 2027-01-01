@@ -348,7 +348,7 @@ export const AccuracyTables = memo(function AccuracyTables({
         Prediction accuracy: slumping outliers
       </h3>
       <p className="max-w-2xl text-gray-600">
-        Only the starters the &quot;Slump&quot; experiments change, all rounds
+        Only the starters the slump rule changes, all rounds
         together: in the best tenth of their position by average, with their
         last {SLUMP_GAMES} starts far below it. The same players for every
         column, with their number in brackets. There are few, so compare the
