@@ -12,6 +12,8 @@ const GAP_REASONS: Record<OddsGap, string> = {
   afterDeadline:
     "bookmakers have handicaps, but none from before the round's first kickoff; fetching again will not fill it",
   oneSided: 'the handicaps are too one-sided to read a margin from',
+  roundStarted:
+    'the round has started, so current odds are not used; fetch again once the match has been played',
 };
 
 const BookmakerOddsEditor = ({

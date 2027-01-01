@@ -12,7 +12,11 @@ export type FixtureOdds = {
 export type RoundOdds = Record<string, FixtureOdds>;
 
 // why a match has no margin
-export type OddsGap = 'noHandicap' | 'afterDeadline' | 'oneSided';
+export type OddsGap =
+  | 'noHandicap'
+  | 'afterDeadline'
+  | 'oneSided'
+  | 'roundStarted';
 export type MissingOdds = { match: string; reason: OddsGap };
 
 // OddsPapi defines no full-time rugby handicap beyond this, so a margin at it

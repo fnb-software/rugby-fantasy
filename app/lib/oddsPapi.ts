@@ -78,7 +78,8 @@ export type HandicapLines = Map<
 >;
 
 // Fetches what is missing for one round. Once the round has started, saved
-// values are kept: they are what could be known at the deadline.
+// values are kept and current odds are not used: only what could be known at the
+// deadline counts.
 export const fetchRoundOdds = async (
   matches: OddsMatch[],
   saved: RoundOdds,
@@ -92,10 +93,12 @@ export const fetchRoundOdds = async (
   let noOdds: string[] = [];
   // by home club, why each bookmaker's handicaps gave no margin
   const gaps: Record<string, OddsGap[]> = {};
-  if (wanted.length) {
+  // once the round has started, current odds are from after the deadline
+  const upcoming = started ? [] : wanted;
+  const played = wanted.filter((m) => new Date(m.date_match) <= now);
+  if (upcoming.length || played.length) {
     const lines = getHandicapLines(await get('markets', {}, DELAY_MS));
-    const upcoming = wanted.filter((m) => new Date(m.date_match) > now);
-    const played = wanted.filter((m) => new Date(m.date_match) <= now);
+    let asked = false;
     const books: Record<string, Record<string, number>> = {};
     const add = (match: OddsMatch, book: string, markets?: ApiMarkets) => {
       if (!markets) return;
@@ -108,6 +111,7 @@ export const fetchRoundOdds = async (
     };
 
     if (upcoming.length) {
+      asked = true;
       for (const book of BOOKMAKERS) {
         const fixtures: (ApiFixture & {
           bookmakerOdds?: Record<string, { markets: ApiMarkets }>;
@@ -137,6 +141,7 @@ export const fetchRoundOdds = async (
       for (const match of played) {
         const found = findFixture(fixtures, match);
         if (!found) continue;
+        asked = true;
         const history: {
           bookmakers?: Record<string, { markets: ApiMarkets }>;
         } = await get(
@@ -151,7 +156,7 @@ export const fetchRoundOdds = async (
     }
 
     noOdds = BOOKMAKERS.filter(
-      (book) => !Object.values(books).some((byBook) => book in byBook),
+      (book) => asked && !Object.values(books).some((byBook) => book in byBook),
     );
     for (const [home, byBook] of Object.entries(books)) {
       odds[home] = toFixtureOdds(byBook, now);
@@ -163,7 +168,10 @@ export const fetchRoundOdds = async (
       .filter((m) => !odds[m.clubdom])
       .map((m) => ({
         match: `${m.clubdom} - ${m.clubext}`,
-        reason: getGapReason(gaps[m.clubdom]),
+        reason:
+          started && new Date(m.date_match) > now
+            ? 'roundStarted'
+            : getGapReason(gaps[m.clubdom]),
       })),
     noOdds,
   };

@@ -1,6 +1,7 @@
-import { describe, it } from "node:test";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import {
+  fetchRoundOdds,
   findFixture,
   getBookmakerMargin,
   getGapReason,
@@ -97,6 +98,112 @@ describe("getBookmakerMargin", () => {
     ];
     const away = [price(1.9, "2026-09-05T10:00:00.000000+00:00")];
     assert.equal(margin(market(10, home, away)), 4.5);
+  });
+});
+
+describe("fetchRoundOdds", () => {
+  const first = "2026-09-05T13:00:00.000Z";
+  const matches = [
+    { clubdom: "Pau", clubext: "Lyon", date_match: first },
+    {
+      clubdom: "Toulouse",
+      clubext: "Toulon",
+      date_match: "2026-09-06T19:00:00.000Z",
+    },
+  ];
+  const ids: Record<string, [number, number]> = {
+    Pau: [78973, 52812],
+    Toulouse: [4217, 5760],
+  };
+  const fixtures = matches.map((m) => ({
+    fixtureId: m.clubdom,
+    participant1Id: ids[m.clubdom]![0],
+    participant2Id: ids[m.clubdom]![1],
+    startTime: m.date_match,
+  }));
+  const saved = { Pau: { margin: 3, books: { bet365: 3 }, fetchedAt: first } };
+  const beforeRound = new Date("2026-09-04T12:00:00.000Z");
+  const firstDay = new Date("2026-09-05T18:00:00.000Z");
+  const afterRound = new Date("2026-09-07T12:00:00.000Z");
+
+  let requests: string[];
+  // when the prices in the history were made
+  let historyTime: string;
+
+  const respond = (endpoint: string) => {
+    if (endpoint === "markets") return [definition(10, -4.5)];
+    if (endpoint === "fixtures") return fixtures;
+    const markets = (createdAt?: string) =>
+      market(10, price(1.9, createdAt), price(1.9, createdAt));
+    if (endpoint === "historical-odds") {
+      const history = market(
+        10,
+        [price(1.9, historyTime)],
+        [price(1.9, historyTime)],
+      );
+      return { bookmakers: { bet365: { markets: history } } };
+    }
+    return fixtures.map((f) => ({
+      ...f,
+      bookmakerOdds: { bet365: { markets: markets() } },
+    }));
+  };
+
+  beforeEach(() => {
+    requests = [];
+    historyTime = "2026-09-05T10:00:00.000Z";
+    process.env.ODDSPAPI_KEY = "fake";
+    mock.method(globalThis, "fetch", async (url: string) => {
+      const endpoint = new URL(url).pathname.split("/").at(-1)!;
+      requests.push(endpoint);
+      return Response.json(respond(endpoint));
+    });
+    // no waiting between calls
+    mock.method(globalThis, "setTimeout", (done: () => void) => done());
+  });
+  afterEach(() => {
+    mock.restoreAll();
+    delete process.env.ODDSPAPI_KEY;
+  });
+
+  it("uses current odds before the round starts", async () => {
+    const { odds } = await fetchRoundOdds(matches, {}, beforeRound);
+    assert.equal(odds.Toulouse?.margin, 4.5);
+  });
+
+  it("says why an unplayed match of a started round is empty", async () => {
+    const { missing } = await fetchRoundOdds(matches, saved, firstDay);
+    assert.deepEqual(missing, [
+      { match: "Toulouse - Toulon", reason: "roundStarted" },
+    ]);
+  });
+
+  it("asks nothing when only unplayed matches are left", async () => {
+    const { noOdds } = await fetchRoundOdds(matches, saved, firstDay);
+    assert.deepEqual([requests, noOdds], [[], []]);
+  });
+
+  it("asks for no current odds once the round has started", async () => {
+    await fetchRoundOdds(matches, {}, firstDay);
+    assert.deepEqual(requests, ["markets", "fixtures", "historical-odds"]);
+  });
+
+  it("reads a played match's odds from before the deadline", async () => {
+    const { odds } = await fetchRoundOdds(matches, saved, afterRound);
+    assert.equal(odds.Toulouse?.margin, 4.5);
+  });
+
+  it("does not use a played match's later odds", async () => {
+    historyTime = "2026-09-05T14:00:00.000Z";
+    const { missing } = await fetchRoundOdds(matches, saved, afterRound);
+    assert.deepEqual(missing, [
+      { match: "Toulouse - Toulon", reason: "afterDeadline" },
+    ]);
+  });
+
+  it("keeps a saved margin once the round has started", async () => {
+    const { odds } = await fetchRoundOdds(matches, saved, afterRound);
+    assert.equal(odds.Pau?.margin, 3);
   });
 });
 
