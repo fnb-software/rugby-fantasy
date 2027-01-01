@@ -70,7 +70,7 @@ const TEXTS: Record<
     builderHeading: 'Team builder without it',
     why: 'A supersub\'s points count three times if they come off the bench, and half if they start: it is one of the two deciding picks. These are the parameters the team builder has on by default for bench players, each on its own.',
     read: [
-      '"Team builder" is what the team builder does by default for bench players: the four parameters below. "Plain" is the price pull alone: a player\'s average individual points off the bench, pulled toward what their price implies, plus the team points of the predicted margin for the minutes they usually play. The price pull is already in "Plain", so it has no "Plain + it" row. There is no home adjustment in either: it changes starters only, so it has no row here.',
+      '"Team builder" is what the team builder does by default for bench players: the four parameters below. "Plain" is the price pull alone: a player\'s average individual points off the bench, pulled toward what their price implies, plus the team points of the predicted margin for the minutes they usually play. The price pull is already in "Plain", so it has no "Plain + it". There is no home adjustment in either: it changes starters only, so it has no row here.',
       '"Price pull" pulls a bench player\'s average toward what their price implies for a bench player of their position, counted as 5 matches.',
       '"Try cap (half a try)" counts at most half a try a match in the average.',
       '"Blending for thin records" mixes the average and expected minutes of a player with 0 or 1 earlier appearance with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price.',
