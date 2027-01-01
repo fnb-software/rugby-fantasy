@@ -36,14 +36,14 @@ const lines = (text) => text.split(/\r?\n/).filter(Boolean);
 const firstLine = (error) => lines(error.message)[0];
 
 /** A path as the file system has it, comparable whatever case it was typed in. */
-function canonical(path) {
+export function canonical(path) {
   const found = tried(() => realpathSync.native(path), resolve(path));
   return process.platform === 'win32' || process.platform === 'darwin' ? found.toLowerCase() : found;
 }
 const within = (path, root) => path === root || path.startsWith(root.endsWith(sep) ? root : root + sep);
 
 /** `{ path, branch, locked }` of every worktree git registers, the main one first. */
-function worktrees(root) {
+export function worktrees(root) {
   return git(root, 'worktree', 'list', '--porcelain').split(/\r?\n\r?\n/).map((block) => ({
     path: /^worktree (.+)$/m.exec(block)?.[1],
     branch: /^branch refs\/heads\/(.+)$/m.exec(block)?.[1] ?? null,
@@ -201,7 +201,7 @@ function lasting(repo, gh, hub, name) {
 }
 
 /** The line of a failed push that says why. */
-function reason(output) {
+export function reason(output) {
   const all = lines(output);
   for (const pattern of [/^\s*! \[/, /^remote: error/, /^(error|fatal):/]) {
     const found = all.find((line) => pattern.test(line));

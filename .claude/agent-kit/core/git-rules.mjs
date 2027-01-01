@@ -1,7 +1,7 @@
 // The git and gh guard, two rules. In every session, a commit, merge, push or gh write that agent-gh.mjs can run must go
 // through it, so that it shows as the agents' GitHub App (the script itself falls back to the user's account without the app).
 // And subagents may not write with git or gh beyond a short list, the lead-only scripts included (the kit's clean-up and
-// the project's), which write to git or GitHub themselves. A tool adapter calls `configure` once, then `refusal` for each command. Tested by `npm test`.
+// screenshot publisher, and the project's), which write to git or GitHub themselves. A tool adapter calls `configure` once, then `refusal` for each command. Tested by `npm test`.
 // It reads the command text to catch mistakes. It is not a sandbox: a script, an alias, a variable holding the command,
 // `curl` on the GitHub API or an edit of this file all get past it. So does another script named agent-gh.mjs.
 // A lead-only script is only seen run by npm, `node --run`, node or its own name: pnpm, yarn, bun, npx and other
@@ -15,8 +15,10 @@ const MARKER = '<!-- agent -->';
 const WRAPPER = 'agent-gh.mjs'; // runs a git or gh command as the agents' GitHub App
 const APP_WRITES = ['commit', 'merge', 'push']; // the git writes that carry an author or a login
 const COMMENTERS = ['implementer', 'code-reviewer', 'consistency-reviewer'];
-// The kit's own lead-only script, whatever the project lists: the clean-up, which deletes branches (agent-cleanup.mjs).
-const CLEANUP = { file: 'agent-cleanup.mjs', name: "the lead's clean-up" };
+// The kit's own lead-only scripts, whatever the project lists: the clean-up, which deletes branches, folders and screenshot
+// refs (agent-cleanup.mjs), and the screenshot publisher, which has no dry run (agent-screenshots.mjs).
+const KIT_SCRIPTS = [{ file: 'agent-cleanup.mjs', name: "the lead's clean-up" },
+  { file: 'agent-screenshots.mjs', name: "the lead's screenshot publisher", noDryRun: true }];
 const UNREADABLE = 'the command cannot be read';
 const UNREADABLE_HINT = 'Simplify its quoting, or pass the text with --body-file - (git commit: -F -) and a quoted heredoc.';
 
@@ -28,7 +30,7 @@ let MAIN_RULE;
 /** `config`: see config.mjs. `asApp` and `script`: the wrapper's usual command and its full path. `tool`: the agent tool's name. */
 export function configure({ config, asApp, script, tool }) {
   AS_APP = asApp;
-  LEAD_ONLY = [CLEANUP, ...config.leadOnlyScripts.map((s) => ({ npm: s.npmScript, file: name(s.file), name: s.name ?? s.npmScript }))];
+  LEAD_ONLY = [...KIT_SCRIPTS, ...config.leadOnlyScripts.map((s) => ({ npm: s.npmScript, file: name(s.file), name: s.name ?? s.npmScript }))];
   RULES = {
     implementer: `You may: git switch <branch the lead created>, add, commit, merge origin/<base>, push [-u] origin <that branch>, and gh pr comment (body starting "${MARKER}"). Commit, merge, push and comment as the app: ${AS_APP} <git|gh> ... The lead does the rest: report what is needed.`,
     reviewer: `You may only read, and post your report with ${AS_APP} gh pr comment <number> --body-file - (first line "${MARKER}").`,
@@ -38,7 +40,7 @@ export function configure({ config, asApp, script, tool }) {
   MAIN_RULE = `In every ${tool} session, a commit, merge, push or gh write runs as the agents' GitHub App: put ${AS_APP} in front (${AS_APP} git push ..., ${AS_APP} gh pr merge ...), or in a tree without the script, node "${script.replaceAll('\\', '/')}". Only -C <dir> may come between git and its subcommand, and gh takes its area first (gh pr close 7 -R owner/repo). If GitHub refuses the app a permission, the user runs the command, outside ${tool}. The script uses the user's account by itself, and says so, when the app is unavailable.`;
 }
 
-const leadOnly = (entry) => `${entry.name} is run by the lead (only --dry-run is open to you, after -- with npm)`;
+const leadOnly = (entry) => `${entry.name} is run by the lead ${entry.noDryRun ? 'only' : '(only --dry-run is open to you, after -- with npm)'}`;
 
 // ---- Git state ---------------------------------------------------------------------------------------------------
 
@@ -332,15 +334,19 @@ function judgeWords(words, cmd, type, state, ps, asApp = false) {
   }
   if (program === 'git') return judgeGit(args, type, state, asApp);
   // A lead-only script writes to GitHub from inside, so it is refused by name. npm hands a script only what follows `--`.
-  if (type && (program === 'npm' || (['node', 'nodejs'].includes(program) && args.includes('--run')))) {
+  // A --run after the name of a script without a dry run is that script's, not node's.
+  const own = args.findIndex((a) => LEAD_ONLY.some((e) => e.noDryRun && name(a) === e.file));
+  if (type && (program === 'npm' || (['node', 'nodejs'].includes(program) && args.slice(0, own < 0 ? args.length : own).includes('--run')))) {
     const entry = LEAD_ONLY.find((e) => args.includes(e.npm));
     if (!entry) return null;
     const passed = args.includes('--') ? args.slice(args.indexOf('--') + 1) : [];
     return passed.includes('--dry-run') ? null : leadOnly(entry);
   }
   for (const entry of type ? LEAD_ONLY : []) {
-    const at = program === entry.file ? n : ['node', 'nodejs'].includes(program) && !args.some((a) => a === '--check' || a === '-c') ? words.findIndex((w, i) => i > n && name(w) === entry.file) : -1;
-    if (at >= 0) return words.slice(at + 1).includes('--dry-run') ? null : leadOnly(entry);
+    let at = program === entry.file ? n : ['node', 'nodejs'].includes(program) ? words.findIndex((w, i) => i > n && name(w) === entry.file) : -1;
+    // `node --check` runs nothing. For a script without a dry run, only a --check before its name is node's own.
+    if (at > n && words.slice(n + 1, entry.noDryRun ? at : undefined).some((a) => a === '--check' || a === '-c')) at = -1;
+    if (at >= 0) return !entry.noDryRun && words.slice(at + 1).includes('--dry-run') ? null : leadOnly(entry);
   }
   if (program === 'gh') return judgeGh(args, type, cmd, state, asApp);
   if (['cd', 'pushd', 'chdir', 'set-location', 'sl', 'push-location'].includes(program)) {

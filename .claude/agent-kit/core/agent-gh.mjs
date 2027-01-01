@@ -1,7 +1,7 @@
 // Runs an agent's git or gh write as the project's GitHub App, so that GitHub tells agents from the user and notifies the
 // user. The project runs it through its own copy of the entry file, e.g. `node .claude/agent-gh.mjs`:
 //   agent-gh.mjs gh <pr|issue|api|label|...> ...          gh with an installation token of the app
-//   agent-gh.mjs git [-C <dir>] <commit|merge|push> ...   commits signed by the app's bot, pushes with its token
+//   agent-gh.mjs git [-C <dir>] <commit|commit-tree|merge|push> ...   commits signed by the app's bot, pushes with its token
 //   agent-gh.mjs file-issue <owner>/<repo> --title <t> --body-file <file|->   the one write in another project: a new issue
 //   agent-gh.mjs whoami                                   who git and gh above would act as
 // The app is `githubApp` in the project config. Its `app-id.txt` and `private-key.pem` are in ~/.config/<app> (or the
@@ -27,7 +27,7 @@ import { github, originUrls } from './github.mjs';
 const CONFIG = fileURLToPath(new URL('../../agent-kit.json', import.meta.url));
 // Only what a lead or a subagent writes with: `gh auth`, an alias or an extension could print the token or hand it on.
 const GH_AREAS = ['pr', 'issue', 'api', 'label', 'repo', 'run', 'workflow', 'release', 'search'];
-const GIT_WRITES = ['commit', 'merge', 'push'];
+const GIT_WRITES = ['commit', 'commit-tree', 'merge', 'push']; // commit-tree: the screenshot publisher's commits
 const PROJECT = fileURLToPath(new URL('../../../', import.meta.url));
 const VERSION = new URL('../version.json', import.meta.url); // written by sync beside this folder
 const FOREIGN_LABEL = 'from-another-project';
@@ -196,7 +196,7 @@ if (bot && program === 'gh') {
     process.stderr.write("agent-gh: the GitHub App is unavailable for this push (origin is not reached over HTTPS), so git may use the user's own credentials: say so in your report.\n");
   }
 } else if (bot) {
-  // commit and merge run the repository's hooks, so they get the bot's name and no token.
+  // commit and merge run the repository's hooks, so they, like commit-tree, get the bot's name and no token.
   env.GIT_AUTHOR_NAME = env.GIT_COMMITTER_NAME = bot.name;
   env.GIT_AUTHOR_EMAIL = env.GIT_COMMITTER_EMAIL = bot.email;
 }
