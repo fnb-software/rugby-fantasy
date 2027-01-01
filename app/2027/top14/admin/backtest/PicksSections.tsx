@@ -6,7 +6,9 @@ import {
   type Match,
   type Prediction,
 } from './backtest';
-import type { Source } from './marginSources';
+import { getPastHost, type Source } from './marginSources';
+import { CAPPED } from './captainCap';
+import CaptainCapSection from './CaptainCapSection';
 import {
   comparePicks,
   getAverageLines,
@@ -173,8 +175,29 @@ const PicksSectionsView = ({
     [players, rounds, fixtures, sources, myTeams, wetClubs, refereeClubs, recentMinutes],
   );
 
+  // the captains of the cap's comparison, from the predictions above
+  const capRounds = useMemo(
+    () =>
+      perSource.map(({ source, perRound }) => ({
+        source,
+        rounds: perRound.map(({ round, current, all, experiments }) => ({
+          round,
+          plain: current,
+          builder: all,
+          capped: experiments[CAPPED.key]!,
+        })),
+      })),
+    [perSource],
+  );
+
   // last season: every round of it, whatever "From round" says
   const pastRounds = usePastRounds(past, predictCaptainPastRound);
+  const pastWays = useMemo(
+    () => pastRounds?.map(({ ways }) => ways),
+    [pastRounds],
+  );
+  // last season is shown once in the cap's comparison, as in the parameter tables
+  const pastHost = getPastHost(sources);
   const pastNames = useMemo(
     () =>
       new Map<number, string>(past?.players.map((p) => [p.id, p.nom ?? ''])),
@@ -315,6 +338,15 @@ const PicksSectionsView = ({
           />
         )}
       </section>
+      {capRounds.map(({ source, rounds }) => (
+        <CaptainCapSection
+          key={source.key}
+          rounds={rounds}
+          past={source.key === pastHost ? pastWays : null}
+          suffix={source.suffix}
+          margins={source.margins}
+        />
+      ))}
     </>
   );
 };

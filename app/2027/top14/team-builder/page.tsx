@@ -14,6 +14,7 @@ import { getViewedRound } from './viewedRound';
 import { getMatchesToSave } from '../weather';
 import { getPitch } from '../pitch';
 import { getActualMargins } from '../results';
+import { withAllrugbyKickOffs } from '../kickOff';
 import { getRoundWeather } from '@/app/lib/weather';
 import { getMatchInfo } from '@/app/lib/matchInfoStore';
 import { getSavedWeather } from '@/app/lib/weatherStore';
@@ -76,6 +77,7 @@ const Fantasy = async ({
       key={currentRound}
       players={players}
       currentRound={currentRound}
+      matches={withAllrugbyKickOffs(matches, matchInfo)}
       adminRound={admin.currentRound}
       initialResultsForRound={initialResultsForRound}
       teamsheets={teamsheets}
