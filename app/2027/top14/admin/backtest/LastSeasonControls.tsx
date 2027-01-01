@@ -60,7 +60,7 @@ const LastSeasonControls = ({
           <p className="max-w-2xl text-gray-600">
             {unsolved
               ? `${unsolved} scores are not solved yet, over ${past.results.length} rounds.`
-              : 'Every column is solved.'}
+              : 'A run has nothing to solve.'}
           </p>
           <button
             onClick={() => season.run(variants)}
