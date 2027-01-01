@@ -1,4 +1,9 @@
-import { formatMargin, toWholeMargin, type RoundOdds } from "./bookmakerOdds";
+import {
+  formatBookmakerMargin,
+  formatMargin,
+  toWholeMargin,
+  type RoundOdds,
+} from "./bookmakerOdds";
 import MatchWeather from "./MatchWeather";
 import type { Weather } from "./weather";
 import PitchTag from "./PitchTag";
@@ -271,7 +276,7 @@ const TeamResultsEditor = ({
                         className="block text-slate-600"
                         title="Bookmaker margin for the home side"
                       >
-                        book {formatMargin(odds.margin)}
+                        book {formatBookmakerMargin(odds.margin)}
                       </span>
                     )}
                     {priceMargin !== undefined && (

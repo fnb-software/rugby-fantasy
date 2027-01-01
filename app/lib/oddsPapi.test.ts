@@ -3,11 +3,15 @@ import assert from "node:assert/strict";
 import {
   findFixture,
   getBookmakerMargin,
+  getGapReason,
   getHandicapLines,
   toFixtureOdds,
   type ApiMarkets,
 } from "./oddsPapi";
-import { toWholeMargin } from "../2027/top14/bookmakerOdds";
+import {
+  formatBookmakerMargin,
+  toWholeMargin,
+} from "../2027/top14/bookmakerOdds";
 
 const definition = (marketId: number, handicap: number) => ({
   marketId,
@@ -52,8 +56,43 @@ describe("getBookmakerMargin", () => {
     assert.equal(margin(markets), 4.5);
   });
 
-  it("gives nothing when only a lopsided line is offered", () => {
-    assert.equal(margin(market(20, price(2.7), price(1.37))), null);
+  it("rejects a lopsided line below the highest handicap", () => {
+    const below = getHandicapLines([
+      definition(10, -4.5),
+      definition(20, -10.5),
+    ]);
+    const markets = market(10, price(1.37), price(2.7));
+    assert.equal(getBookmakerMargin(markets, below, asOf), "oneSided");
+  });
+
+  it("gives the highest handicap for a home favourite beyond it", () => {
+    assert.equal(margin(market(20, price(1.37), price(2.7))), 10.5);
+  });
+
+  it("gives the highest handicap for an away favourite beyond it", () => {
+    const both = getHandicapLines([definition(20, -10.5), definition(30, 10.5)]);
+    const markets = market(30, price(2.7), price(1.37));
+    assert.equal(getBookmakerMargin(markets, both, asOf), -10.5);
+  });
+
+  it("rejects the highest handicap when the other side is favoured there", () => {
+    assert.equal(margin(market(20, price(2.7), price(1.37))), "oneSided");
+  });
+
+  it("says when prices exist only from after the deadline", () => {
+    const later = [price(1.9, "2026-09-05T14:00:00.000000+00:00")];
+    assert.equal(margin(market(10, later, later)), "afterDeadline");
+  });
+
+  it("says when there is no handicap", () => {
+    assert.equal(margin({}), "noHandicap");
+  });
+
+  it("does not call a price suspended before the deadline a late one", () => {
+    const off = [
+      { ...price(1.9, "2026-09-05T10:00:00.000000+00:00"), active: false },
+    ];
+    assert.equal(margin(market(10, off, off)), "noHandicap");
   });
 
   it("ignores price changes made after the deadline", () => {
@@ -105,6 +144,40 @@ describe("toFixtureOdds", () => {
 
   it("averages two bookmakers", () => {
     assert.equal(toFixtureOdds({ a: 4, b: 5 }, now).margin, 4.5);
+  });
+});
+
+describe("getGapReason", () => {
+  it("prefers handicaps that were read to late ones", () => {
+    const reasons = ["noHandicap", "afterDeadline", "oneSided"] as const;
+    assert.equal(getGapReason([...reasons]), "oneSided");
+  });
+
+  it("prefers late handicaps to none", () => {
+    assert.equal(
+      getGapReason(["noHandicap", "afterDeadline"]),
+      "afterDeadline",
+    );
+  });
+
+  it("says no handicap for a match not found", () => {
+    assert.equal(getGapReason(undefined), "noHandicap");
+  });
+});
+
+describe("formatBookmakerMargin", () => {
+  it("says a margin at the limit may be more, home and away", () => {
+    assert.deepEqual(
+      [formatBookmakerMargin(24.5), formatBookmakerMargin(-24.5)],
+      ["+24.5 or more", "-24.5 or more"],
+    );
+  });
+
+  it("leaves a margin just under the limit as it is", () => {
+    assert.deepEqual(
+      [formatBookmakerMargin(23.5), formatBookmakerMargin(-23.5)],
+      ["+23.5", "-23.5"],
+    );
   });
 });
 

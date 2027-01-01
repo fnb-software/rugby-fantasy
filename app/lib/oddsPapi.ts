@@ -1,7 +1,12 @@
 // Reads Top 14 handicaps from the OddsPapi API (ODDSPAPI_KEY).
 // Free plan: 250 requests a month; odds of finished matches cost none. The key
 // travels in the URL, so URLs must never reach logs or error messages.
-import type { FixtureOdds, RoundOdds } from '../2027/top14/bookmakerOdds';
+import type {
+  FixtureOdds,
+  MissingOdds,
+  OddsGap,
+  RoundOdds,
+} from '../2027/top14/bookmakerOdds';
 
 const BASE = 'https://api.oddspapi.io/v4';
 const USER_AGENT = 'rugby-fantasy-personal-tool';
@@ -78,22 +83,27 @@ export const fetchRoundOdds = async (
   matches: OddsMatch[],
   saved: RoundOdds,
   now = new Date(),
-): Promise<{ odds: RoundOdds; missing: string[]; noOdds: string[] }> => {
+): Promise<{ odds: RoundOdds; missing: MissingOdds[]; noOdds: string[] }> => {
   const deadline = getDeadline(matches);
   const started = now.toISOString() >= deadline;
   const wanted = matches.filter((m) => !started || !saved[m.clubdom]);
   const odds: RoundOdds = { ...saved };
   // bookmakers that gave no margin for any match asked about
   let noOdds: string[] = [];
+  // by home club, why each bookmaker's handicaps gave no margin
+  const gaps: Record<string, OddsGap[]> = {};
   if (wanted.length) {
     const lines = getHandicapLines(await get('markets', {}, DELAY_MS));
     const upcoming = wanted.filter((m) => new Date(m.date_match) > now);
     const played = wanted.filter((m) => new Date(m.date_match) <= now);
     const books: Record<string, Record<string, number>> = {};
     const add = (match: OddsMatch, book: string, markets?: ApiMarkets) => {
-      const margin = markets && getBookmakerMargin(markets, lines, deadline);
+      if (!markets) return;
+      const margin = getBookmakerMargin(markets, lines, deadline);
       if (typeof margin === 'number') {
         (books[match.clubdom] ??= {})[book] = margin;
+      } else {
+        (gaps[match.clubdom] ??= []).push(margin);
       }
     };
 
@@ -151,7 +161,10 @@ export const fetchRoundOdds = async (
     odds,
     missing: matches
       .filter((m) => !odds[m.clubdom])
-      .map((m) => `${m.clubdom} - ${m.clubext}`),
+      .map((m) => ({
+        match: `${m.clubdom} - ${m.clubext}`,
+        reason: getGapReason(gaps[m.clubdom]),
+      })),
     noOdds,
   };
 };
@@ -203,27 +216,48 @@ export const getHandicapLines = (
   );
 
 // A bookmaker offers many handicaps. The one priced closest to even is its
-// expected margin: a home handicap of -4.5 means home by 4.5.
+// expected margin: a home handicap of -4.5 means home by 4.5. At the highest
+// handicap there is, that one counts even when the favourite is still favoured.
 export const getBookmakerMargin = (
   markets: ApiMarkets,
   lines: HandicapLines,
   asOf: string,
-): number | null => {
-  let best: { imbalance: number; margin: number } | null = null;
+): number | OddsGap => {
+  const limit = Math.max(
+    ...[...lines.values()].map((l) => Math.abs(l.handicap)),
+  );
+  // edge: how much likelier the home side is than the away side at this line
+  let best: { edge: number; margin: number } | null = null;
+  const changes: ApiPrice[] = [];
   for (const [marketId, market] of Object.entries(markets)) {
     const line = lines.get(marketId);
     if (!line || market.marketActive === false) continue;
-    const [home, away] = line.outcomeIds.map((id) =>
-      getPrice(market.outcomes[id]?.players?.['0'], asOf),
+    const entries = line.outcomeIds.map(
+      (id) => market.outcomes[id]?.players?.['0'],
     );
+    changes.push(...entries.flatMap((e) => (Array.isArray(e) ? e : [])));
+    const [home, away] = entries.map((e) => getPrice(e, asOf));
     if (!home || !away) continue;
-    const imbalance = Math.abs(1 / home - 1 / away);
-    if (!best || imbalance < best.imbalance) {
-      best = { imbalance, margin: 0 - line.handicap };
+    const edge = 1 / home - 1 / away;
+    if (!best || Math.abs(edge) < Math.abs(best.edge)) {
+      best = { edge, margin: 0 - line.handicap };
     }
   }
-  return best && best.imbalance < MAX_IMBALANCE ? best.margin : null;
+  if (!best) {
+    const onlyLater =
+      changes.length > 0 && !changes.some((c) => isBefore(c, asOf));
+    return onlyLater ? 'afterDeadline' : 'noHandicap';
+  }
+  const { edge, margin } = best;
+  const atLimit = Math.abs(margin) === limit && edge * margin > 0;
+  return Math.abs(edge) < MAX_IMBALANCE || atLimit ? margin : 'oneSided';
 };
+
+// The most telling of the bookmakers' reasons. None at all: the match was not
+// found, or nobody had it.
+export const getGapReason = (reasons: OddsGap[] = []): OddsGap =>
+  (['oneSided', 'afterDeadline'] as const).find((r) => reasons.includes(r)) ??
+  'noHandicap';
 
 export const toFixtureOdds = (
   books: Record<string, number>,
@@ -248,12 +282,15 @@ const getPrice = (
 ): number | null => {
   const latest = Array.isArray(entry)
     ? entry
-        .filter((e) => Date.parse(e.createdAt!) < Date.parse(asOf))
+        .filter((e) => isBefore(e, asOf))
         .sort((a, b) => Date.parse(a.createdAt!) - Date.parse(b.createdAt!))
         .at(-1)
     : entry;
   return latest?.active ? latest.price : null;
 };
+
+const isBefore = (change: ApiPrice, asOf: string): boolean =>
+  Date.parse(change.createdAt!) < Date.parse(asOf);
 
 const get = async (
   endpoint: string,
