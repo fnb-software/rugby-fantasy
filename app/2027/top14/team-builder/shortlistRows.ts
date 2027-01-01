@@ -89,7 +89,7 @@ export const useShortlistRow = ({
     // "current" without any adjustment
     const plain = isSub
       ? p.subPlayerAverage + p.expectedSubTeamPoints
-      : p.plainStarterPlayerAverage + p.expectedStarterTeamPoints;
+      : p.plainStarterPlayerAverage + p.plainStarterTeamPoints;
     return {
       player: p,
       plain: plain * factor,

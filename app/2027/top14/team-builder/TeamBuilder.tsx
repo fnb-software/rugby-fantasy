@@ -645,6 +645,8 @@ const TeamBuilder = ({
       expectedStarterTeamPoints: starter.expectedStarterTeamPoints,
       subMinutes,
       expectedSubTeamPoints,
+      // the captain list's "plain": without the thin-record minutes
+      plainStarterTeamPoints: projection.expectedStarterTeamPoints,
       expectedSubPoints: projection.subPlayerAverage + expectedSubTeamPoints,
     };
     const slumpHint = slump && {
