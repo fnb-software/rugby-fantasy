@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   BUILDER_PARAMETERS,
   CAPTAIN_VARIANTS,
-  clipMargins,
   getHalfWayMargins,
   getRemovalGain,
   getScoreGain,
