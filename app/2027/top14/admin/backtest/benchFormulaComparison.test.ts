@@ -1,184 +1,122 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BENCH_ALL,
-  BENCH_CHANGES,
-  BENCH_COMPARISON_COLUMNS,
+  BENCH_CHANGE_GROUPS,
   BENCH_COMPARISON_STARTS,
-  BENCH_MIN_RANGE_ROUNDS,
-  BENCH_RESAMPLES,
-  compareBenchFormulas,
-  getBenchChange,
-  getBenchComparisonRound,
-  getBenchMissingRounds,
-  type BenchComparisonRound,
+  getBenchFormulaFigures,
+  getMissingLineupRounds,
 } from './benchFormulaComparison.js';
-import { BENCH_PARAMETERS, BENCH_PLAIN, BENCH_REFERENCE } from './benchExperiments.js';
+import {
+  BENCH_CANDIDATE,
+  BENCH_CANDIDATE_REMOVALS,
+  BENCH_COLUMNS,
+  BENCH_PARAMETERS,
+} from './benchExperiments.js';
 import type { Match, Prediction } from './backtest.js';
 import type { Lineups } from './shirtNumbers.js';
 
-const prediction = (
-  id: number,
-  predicted: number,
-  actual: number,
-  sub = true,
-) =>
-  ({
-    id,
-    expectedSubPoints: predicted,
-    actual,
-    isTeamsheetSub: sub,
-    isTeamsheetStarter: !sub,
-  }) as Prediction;
-
-const makeRound = (round: number): BenchComparisonRound => {
-  const players = [1, 2, 3, 4, 5, 6].map((id) => ({
-    reference: prediction(id, id, id),
-    plain: prediction(id, 7 - id, id),
-    candidate: prediction(id, id, id),
-  }));
-  const predictions = {
-    reference: players.map((player) => player.reference),
-    plain: players.map((player) => player.plain),
-    candidate: players.map((player) => player.candidate),
+// every column ranks the bench right, but "Plain", backwards
+const makeRound = (round: number) => {
+  const bench = (predicted: (x: number) => number) =>
+    [1, 2, 3, 4, 5, 6].map(
+      (x) =>
+        ({
+          id: x,
+          expectedSubPoints: predicted(x),
+          actual: x,
+          isTeamsheetSub: true,
+        } as Prediction),
+    );
+  return {
+    round,
+    predictions: Object.fromEntries(
+      BENCH_COLUMNS.map(({ key }) => [
+        key,
+        bench((x) => (key === 'plain' ? 7 - x : x)),
+      ]),
+    ),
   };
-  return getBenchComparisonRound(round, predictions);
 };
 
-const makeRounds = (count: number) =>
-  Array.from({ length: count }, (_, index) => makeRound(index + 4));
-
-describe('bench formula comparison definitions', () => {
+describe('bench formula comparison', () => {
   it('uses rounds 4 and the candidate review round', () => {
     assert.deepEqual(BENCH_COMPARISON_STARTS, [4, 12]);
   });
 
-  it('uses whole-round 5000-resample ranges from five rounds', () => {
-    assert.equal(BENCH_RESAMPLES, 5000);
-    assert.equal(BENCH_MIN_RANGE_ROUNDS, 5);
+  it('changes Team builder, and takes each part out of the candidate', () => {
+    const [builder, candidate] = BENCH_CHANGE_GROUPS.map(({ changes }) =>
+      changes.map(({ label }) => label.split(':')[0]),
+    );
+    const without = (count: number) => Array(count).fill('Without');
+    assert.deepEqual(builder, [
+      ...without(BENCH_PARAMETERS.length),
+      'With',
+      'With',
+      'With',
+    ]);
+    assert.deepEqual(candidate, without(BENCH_PARAMETERS.length + 3));
   });
 
-  it('has each builder removal and each candidate addition once', () => {
-    assert.equal(BENCH_CHANGES.length, BENCH_PARAMETERS.length + 3);
-    assert.equal(
-      BENCH_CHANGES.filter(({ removal }) => removal).length,
-      BENCH_PARAMETERS.length,
-    );
+  it('leaves only the named part out of each candidate column', () => {
+    for (const { name, column, removed } of BENCH_CANDIDATE_REMOVALS) {
+      const settings: Record<string, unknown> = { ...BENCH_CANDIDATE.settings };
+      const part = BENCH_PARAMETERS.find((p) => p.name === name);
+      for (const key of Object.keys(part?.settings ?? removed)) {
+        delete settings[key];
+      }
+      assert.deepEqual(column.settings, settings, name);
+      assert.equal(
+        column.adjust,
+        name === 'Carries' ? undefined : BENCH_CANDIDATE.adjust,
+        name,
+      );
+    }
+  });
+
+  it('measures each comparison as its first formula minus its second', () => {
+    const [period] = getBenchFormulaFigures([makeRound(4)]).periods;
+    assert.ok(Math.abs(period!.builderPlain!.gain! - 2) < 1e-9);
+    assert.ok(Math.abs(period!.candidateBuilder!.gain!) < 1e-9);
+  });
+
+  it('gives last season one period', () => {
+    const { periods } = getBenchFormulaFigures([makeRound(4)], true);
     assert.deepEqual(
-      BENCH_CHANGES.filter(({ removal }) => !removal).map(
-        ({ column }) => column.key,
-      ),
-      ['carries', 'wet', 'referee'],
+      periods.map(({ from }) => from),
+      [4],
     );
   });
 
-  it('does not invent a no-op price-pull Plain column', () => {
-    assert.equal(
-      BENCH_COMPARISON_COLUMNS.some(({ key }) => key === 'plain:price'),
-      false,
-    );
-    assert.deepEqual(BENCH_PLAIN.settings, { price: true });
-    assert.equal(BENCH_REFERENCE.key, 'reference');
-  });
-});
-
-describe('compareBenchFormulas', () => {
-  it('measures left minus right on all bench players', () => {
-    const comparison = compareBenchFormulas(
-      makeRounds(5),
-      BENCH_REFERENCE.key,
-      BENCH_PLAIN.key,
-    )!;
-    assert.ok(Math.abs(comparison.gain! - 2) < 1e-9);
-    assert.equal(comparison.rounds.length, 5);
-    assert.ok(comparison.ranges);
-    assert.ok(comparison.ranges!.wide.low <= comparison.ranges!.low);
-  });
-
-  it('has no range under five rounds', () => {
-    assert.equal(
-      compareBenchFormulas(
-        makeRounds(4),
-        BENCH_REFERENCE.key,
-        BENCH_PLAIN.key,
-      )!.ranges,
-      null,
-    );
-  });
-
-  it('gives nothing without a comparable round', () => {
-    assert.equal(
-      compareBenchFormulas([], BENCH_REFERENCE.key, BENCH_PLAIN.key),
-      null,
-    );
-  });
-
-  it('does not compare a column with a different bench population', () => {
+  it('has no last-season figure for adding or removing wet or referee', () => {
     const round = makeRound(4);
-    const predictions = {
-      reference: [prediction(1, 1, 1), prediction(2, 2, 2)],
-      plain: [prediction(1, 1, 1)],
-    };
-    const compared = getBenchComparisonRound(4, predictions);
-    assert.deepEqual(compared.pairs.plain, []);
-    assert.equal(
-      compareBenchFormulas([compared], 'reference', 'plain'),
-      null,
+    for (const key of ['wet', 'referee', 'candidate:wet', 'candidate:referee']) {
+      delete round.predictions[key];
+    }
+    const missing = getBenchFormulaFigures([round], true).changes.flatMap(
+      ({ rows }) =>
+        rows.flatMap(({ key, value, reason }) =>
+          value ? [] : [[key, reason]],
+        ),
     );
-    assert.equal(round.round, 4);
+    assert.deepEqual(missing, [
+      ['wet', 'no saved weather'],
+      ['referee', 'no saved referees'],
+      ['candidate:wet', 'no saved weather'],
+      ['candidate:referee', 'no saved referees'],
+    ]);
   });
 });
 
-describe('getBenchChange', () => {
-  it('measures a change against Team builder without resampling', () => {
-    const change = getBenchChange(makeRounds(2), BENCH_PLAIN.key)!;
-    assert.ok(Math.abs(change.gain! + 2) < 1e-9);
-    assert.equal(change.rounds, 2);
-  });
-
-  it('is unavailable for a column absent from the season', () => {
-    assert.equal(getBenchChange(makeRounds(2), 'wet'), null);
-  });
-});
-
-describe('getBenchMissingRounds', () => {
-  const status = (missing: ('weather' | 'referees')[]) => ({
-    missing,
-    matches: 1,
-    withOdds: 1,
-  });
-  const match: Match = {
-    clubdom: 'A',
-    clubext: 'B',
-    but_dom: 20,
-    but_ext: 10,
-    statut: 'lib_match_gagnant',
-  };
-  const fixtures: Record<number, Match[]> = { 4: [match], 5: [match] };
+describe('getMissingLineupRounds', () => {
+  const match = { clubdom: 'A', clubext: 'B' } as Match;
   const lineups: Lineups = {
-    4: {
-      A: { starters: [], subs: [] },
-      B: { starters: [], subs: [] },
-    },
+    4: { A: { starters: [], subs: [] }, B: { starters: [], subs: [] } },
   };
 
-  it('names missing weather, referees and lineups', () => {
+  it('names the rounds with a club without a lineup', () => {
     assert.deepEqual(
-      getBenchMissingRounds(
-        [4, 5],
-        { 4: status(['weather']), 5: status(['referees']) },
-        fixtures,
-        lineups,
-      ),
-      { weather: [4], referees: [5], lineups: [5] },
+      getMissingLineupRounds([4, 5], { 4: [match], 5: [match] }, lineups),
+      [5],
     );
-  });
-
-  it('uses the all-bench group without a shirt filter', () => {
-    assert.deepEqual(BENCH_ALL, {
-      key: 'bench',
-      label: 'All bench players',
-      role: 'sub',
-    });
   });
 });

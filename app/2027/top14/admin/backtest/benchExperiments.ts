@@ -138,7 +138,8 @@ type Idea = {
   // set by hand: "promising" when "It adds: correlation" is green (its whole 95%
   // range above zero, over at least 3 measured rounds and not shown as 0.00:
   // `getGapTone`) on either side, on all bench players or the top 15 of
-  // 2026/27, else "other". Last sorted on rounds 4 to 13.
+  // 2026/27, else "other". Last sorted on rounds 4 to 13, against the "Plain" of
+  // then, without the price pull, and not sorted again since.
   section: IdeaSection;
   settings?: BenchSettings;
   adjust?: Adjustment;
@@ -218,19 +219,55 @@ export const BENCH_REFERENCE: BenchColumn = {
   settings: combine(BENCH_PARAMETERS),
 };
 
-// The backtest-only candidate: the four builder parameters, plus carries, wet
-// and referee. It is not a live formula or a solver input. Last season has no
-// wet or referee data, so its overall replay explicitly uses carries only.
+// The backtest-only candidate's parts: the four builder parameters, plus
+// carries, wet and referee
+const CANDIDATE_PARTS: {
+  key: string;
+  name: string;
+  settings?: BenchSettings;
+  adjust?: Adjustment;
+}[] = [
+  ...BENCH_PARAMETERS,
+  { key: 'carries', name: 'Carries', adjust: 'carries' },
+  { key: 'wet', name: `Wet: ${WET_POINTS}`, settings: { wet: true } },
+  {
+    key: 'referee',
+    name: `Referee: +${REFEREE_POINTS}`,
+    settings: { referee: true },
+  },
+];
+
+const combineParts = (parts: typeof CANDIDATE_PARTS) => ({
+  settings: Object.assign(
+    {},
+    ...parts.map(({ settings }) => settings),
+  ) as BenchSettings,
+  adjust: parts.find(({ adjust }) => adjust)?.adjust,
+});
+
+// The candidate is not a live formula or a solver input. Last season has no wet
+// or referee data, so its overall replay explicitly uses carries only.
 export const BENCH_CANDIDATE = {
   key: 'candidate',
   label: 'Candidate',
-  settings: { ...BENCH_REFERENCE.settings, wet: true, referee: true },
-  adjust: 'carries',
+  ...combineParts(CANDIDATE_PARTS),
   pastOverall: true,
   reviewRound: 12,
 } satisfies BenchColumn & { reviewRound: number };
-// derived from the one candidate constant, for the comparison's review split
-export const BENCH_CANDIDATE_REVIEW_ROUND = BENCH_CANDIDATE.reviewRound;
+
+// The candidate without each of its parts. Last season can replay it where the
+// part left out is one it has: the other effects are absent there anyway.
+export const BENCH_CANDIDATE_REMOVALS = CANDIDATE_PARTS.map((part) => ({
+  name: part.name,
+  // what is left out
+  removed: part.settings ?? {},
+  column: {
+    key: `candidate:${part.key}`,
+    label: `Candidate without ${part.name.toLowerCase()}`,
+    ...combineParts(CANDIDATE_PARTS.filter((other) => other !== part)),
+    pastOverall: !part.settings?.wet && !part.settings?.referee,
+  } satisfies BenchColumn,
+}));
 
 // the bench price pull alone, as for the starters' Plain
 export const BENCH_PLAIN: BenchColumn = {
@@ -330,6 +367,7 @@ export const BENCH_COLUMNS: BenchColumn[] = [
   BENCH_PLAIN,
   BENCH_REFERENCE,
   BENCH_CANDIDATE,
+  ...BENCH_CANDIDATE_REMOVALS.map(({ column }) => column),
   ...BUILT.flatMap(({ built }) => built.flatMap(({ columns }) => columns)),
 ];
 

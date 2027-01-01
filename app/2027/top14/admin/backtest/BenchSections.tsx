@@ -238,7 +238,7 @@ const BenchSections = ({
   // last season: every round of it, whatever "From round" says
   const pastRounds = usePastRounds(past, predictBenchPastRound);
   const pastFormula = useMemo(
-    () => (pastRounds ? getBenchFormulaFigures(pastRounds) : undefined),
+    () => (pastRounds ? getBenchFormulaFigures(pastRounds, true) : undefined),
     [pastRounds],
   );
   const pastMeasures = useMemo(

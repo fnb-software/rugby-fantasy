@@ -97,6 +97,14 @@ describe('predictBenchSeason', () => {
     }
   });
 
+  it('replays the candidate without a part, but not without wet or referee', () => {
+    for (const key of ['price', 'tries', 'thin', 'starts', 'carries']) {
+      assert.equal(isBenchPastColumn(`candidate:${key}`), true, key);
+    }
+    assert.equal(isBenchPastColumn('candidate:wet'), false);
+    assert.equal(isBenchPastColumn('candidate:referee'), false);
+  });
+
   it('uses the line-up price margins', () => {
     const [first] = season;
     assert.deepEqual(
