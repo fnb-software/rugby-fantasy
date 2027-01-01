@@ -22,6 +22,8 @@ const makeSettings = (
   matchModifier: 'venue',
   benchTryCap: true,
   priceShrink: true,
+  priceWeightOverride: 'default',
+  fadeOverride: 'default',
   benchPrice: true,
   benchThinRecords: true,
   benchStarts: true,
@@ -137,6 +139,28 @@ describe('describeSettings', () => {
       describeChange({ benchStarts: false, benchStartsOverride: 'minutes' }),
       ['Bench starts off', 'Bench starts scale (bench): Starts by minutes'],
     );
+  });
+
+  it("describes the saved starters' Promising choices", () => {
+    assert.deepEqual(
+      describeChange({ priceWeightOverride: 'heavy', fadeOverride: 'plateau' }),
+      [
+        'Price pull weight (starters): Weight 8',
+        'Fade (starters): Last 3 flat, then halving',
+      ],
+    );
+  });
+
+  it('counts a team saved without the Promising settings as on default', () => {
+    const older = {
+      priceWeightOverride: undefined,
+      fadeOverride: undefined,
+      benchStartsOverride: undefined,
+    } as unknown as Partial<PickSettings>;
+    assert.deepEqual(describeChange(older), []);
+    assert.deepEqual(describeChange(older, { fadeOverride: 'slow' }), [
+      'Fade (starters): Use default',
+    ]);
   });
 
   it('tells a bench switch from the starters one', () => {

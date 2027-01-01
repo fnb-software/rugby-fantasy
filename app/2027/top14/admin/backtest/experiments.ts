@@ -9,12 +9,18 @@ import {
 import { getMeanGap, reverseGap, type Gap } from './accuracy';
 import { getVenueModel, getVenueModifier } from '../../team-builder/venueModifier';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
-import { getPriceModels, PRICE_WEIGHT } from '../../team-builder/priceShrink';
+import {
+  getPriceModels,
+  HEAVY_PRICE_WEIGHT,
+  PRICE_WEIGHT,
+} from '../../team-builder/priceShrink';
 import { getBaselines } from '../../team-builder/shortlist';
 import { getPlayersBefore } from '../../team-builder/playersBefore';
 import {
   MAX_BENCH_TRIES,
   MAX_TRIES,
+  PLATEAU_FADE,
+  SLOW_FADE,
   type Fade,
   type Form,
 } from '../../team-builder/projectPlayer';
@@ -102,11 +108,6 @@ export const BUILDER_PARAMETERS: {
     without: { key: 'noPrice', label: 'No price pull' },
   },
 ];
-
-// The latest three results weigh almost the same, then each older one halves:
-// 1, .98, .95, .48, .24, .12 (the sixth back counts a ninth of the latest)
-const PLATEAU_FADE: Fade = (ago) =>
-  ago < 3 ? 1 - 0.025 * ago : 0.95 * 0.5 ** (ago - 2);
 
 export type SectionKey = 'builder' | 'promising' | 'other';
 
@@ -220,14 +221,14 @@ export const IDEAS: {
     key: 'price8',
     label: 'Price pull, weight 8',
     section: 'promising',
-    settings: { price: { weight: 8 } },
+    settings: { price: { weight: HEAVY_PRICE_WEIGHT } },
   },
   {
     key: 'fade90',
     label: 'Fade 0.9',
     section: 'promising',
     version: 2,
-    settings: { fade: 0.9 },
+    settings: { fade: SLOW_FADE },
   },
   {
     key: 'plateau',

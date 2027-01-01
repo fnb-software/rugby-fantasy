@@ -18,13 +18,14 @@ import type { MyTeam, MyTeams } from './myTeam';
 import { getTeamScorer } from './myTeamScore';
 import { getActualAppearance } from './team-builder/actualAppearance';
 import { inShirtOrder } from './inShirtOrder';
-import ParameterGroup from './team-builder/ParameterGroup';
+import ParameterGroup, {
+  PromisingSelect,
+} from './team-builder/ParameterGroup';
 import {
   NO_TRY_OBJECTIVE_LABEL,
   getPastRoundObjectiveOverrides,
   getRoundCompletion,
 } from './noTryObjective';
-import type { BenchStartsOverride } from './team-builder/builderSettings';
 
 export type Comparison = {
   players: any[];
@@ -143,61 +144,46 @@ const RoundComparison = ({
         </span>
         <div className="flex basis-full justify-center">
           <div className="flex flex-col gap-3">
-            {OPTION_GROUPS.map((group) => {
-              const promising = group.promising;
-              return (
-                <ParameterGroup
-                  key={group.title}
-                  title={group.title}
-                  promising={
-                    promising ? (
-                      <label className="flex items-center gap-1">
-                        {promising.label}
-                        <select
-                          className="rounded border border-slate-300 bg-white px-1 py-0.5 disabled:opacity-50"
-                          value={options[promising.key]}
-                          disabled={!options[promising.master]}
-                          title={
-                            !options[promising.master]
-                              ? promising.disabledTooltip
-                              : undefined
-                          }
-                          onChange={(e) =>
-                            setOptions((o) => ({
-                              ...o,
-                              [promising.key]:
-                                e.target.value as BenchStartsOverride,
-                            }))
-                          }
-                        >
-                          {promising.options.map(({ value, label }) => (
-                            <option key={value} value={value}>
-                              {label}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    ) : undefined
-                  }
-                >
-                  {group.options.map(([key, label]) => (
-                    <label key={key} className="flex items-center gap-1">
-                      <input
-                        type="checkbox"
-                        checked={options[key]}
-                        onChange={(e) =>
-                          setOptions((o) => ({
-                            ...o,
-                            [key]: e.target.checked,
-                          }))
-                        }
-                      />
-                      {label}
-                    </label>
-                  ))}
-                </ParameterGroup>
-              );
-            })}
+            {OPTION_GROUPS.map((group) => (
+              <ParameterGroup
+                key={group.title}
+                title={group.title}
+                promising={group.promising?.map(
+                  ({ key, label, options: choices, master }) => (
+                    <PromisingSelect
+                      key={key}
+                      label={label}
+                      value={options[key]}
+                      options={choices}
+                      disabledTitle={
+                        master && !options[master.key]
+                          ? master.disabledTooltip
+                          : undefined
+                      }
+                      onChange={(value) =>
+                        setOptions((o) => ({ ...o, [key]: value }))
+                      }
+                    />
+                  ),
+                )}
+              >
+                {group.options.map(([key, label]) => (
+                  <label key={key} className="flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={options[key]}
+                      onChange={(e) =>
+                        setOptions((o) => ({
+                          ...o,
+                          [key]: e.target.checked,
+                        }))
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
+              </ParameterGroup>
+            ))}
           </div>
         </div>
         <button

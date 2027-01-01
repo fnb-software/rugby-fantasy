@@ -16,12 +16,23 @@ import {
   BENCH_STARTS_LABEL,
   BENCH_STARTS_SCALE_DISABLED_TOOLTIP,
   BENCH_STARTS_SCALE_LABEL,
-  BENCH_STARTS_SCALE_OPTIONS,
+  BENCH_STARTS_SCALE_LABELS,
   BENCH_TITLE,
   DEFAULT_SWITCHES,
+  FADE_LABEL,
+  FADE_LABELS,
   getBenchStartsScale,
+  getPriceWeight,
+  getStarterFade,
+  PRICE_PULL_LABEL,
+  PRICE_WEIGHT_DISABLED_TOOLTIP,
+  PRICE_WEIGHT_LABEL,
+  PRICE_WEIGHT_LABELS,
   STARTERS_TITLE,
+  toOptions,
   type BenchStartsOverride,
+  type FadeOverride,
+  type PriceWeightOverride,
 } from './builderSettings';
 
 // Club -> margin from that club's point of view, from the home margins by home
@@ -54,6 +65,10 @@ export type BuilderOptions = {
   benchThin: boolean;
   // averages pulled toward what the price implies
   price: boolean;
+  // the Promising weight used when the starters' pull is enabled
+  priceWeightOverride: PriceWeightOverride;
+  // the Promising fade of starters' older starts
+  fadeOverride: FadeOverride;
   benchPrice: boolean;
   // whether starts are counted for bench players
   starts: boolean;
@@ -66,6 +81,8 @@ export const DEFAULT_OPTIONS: BuilderOptions = {
   benchTries: DEFAULT_SWITCHES.benchTryCap,
   benchThin: DEFAULT_SWITCHES.benchThinRecords,
   price: DEFAULT_SWITCHES.priceShrink,
+  priceWeightOverride: DEFAULT_SWITCHES.priceWeightOverride,
+  fadeOverride: DEFAULT_SWITCHES.fadeOverride,
   benchPrice: DEFAULT_SWITCHES.benchPrice,
   starts: DEFAULT_SWITCHES.benchStarts,
   benchStartsOverride: DEFAULT_SWITCHES.benchStartsOverride,
@@ -76,25 +93,41 @@ type BooleanOptionKey = {
 }[keyof BuilderOptions];
 
 type PromisingSelect = {
-  key: 'benchStartsOverride';
+  key: 'priceWeightOverride' | 'fadeOverride' | 'benchStartsOverride';
   label: string;
-  options: typeof BENCH_STARTS_SCALE_OPTIONS;
-  master: 'starts';
-  disabledTooltip: string;
+  options: { value: string; label: string }[];
+  // the checkbox without which the select does nothing, if it has one
+  master?: { key: BooleanOptionKey; disabledTooltip: string };
 };
 
 // The page's checkboxes, grouped and labelled as the team builder's. A group
-// has Promising select metadata only when it has a Promising control.
+// has Promising select metadata only when it has Promising controls.
 export const OPTION_GROUPS: {
   title: string;
   options: [BooleanOptionKey, string][];
-  promising?: PromisingSelect;
+  promising?: PromisingSelect[];
 }[] = [
   {
     title: STARTERS_TITLE,
     options: [
       ['venue', 'Match modifier: home and margin'],
-      ['price', 'Price pull'],
+      ['price', PRICE_PULL_LABEL],
+    ],
+    promising: [
+      {
+        key: 'priceWeightOverride',
+        label: PRICE_WEIGHT_LABEL,
+        options: toOptions(PRICE_WEIGHT_LABELS),
+        master: {
+          key: 'price',
+          disabledTooltip: PRICE_WEIGHT_DISABLED_TOOLTIP,
+        },
+      },
+      {
+        key: 'fadeOverride',
+        label: FADE_LABEL,
+        options: toOptions(FADE_LABELS),
+      },
     ],
   },
   {
@@ -105,13 +138,17 @@ export const OPTION_GROUPS: {
       ['benchThin', 'Blending for thin records'],
       ['starts', BENCH_STARTS_LABEL],
     ],
-    promising: {
-      key: 'benchStartsOverride',
-      label: BENCH_STARTS_SCALE_LABEL,
-      options: BENCH_STARTS_SCALE_OPTIONS,
-      master: 'starts',
-      disabledTooltip: BENCH_STARTS_SCALE_DISABLED_TOOLTIP,
-    },
+    promising: [
+      {
+        key: 'benchStartsOverride',
+        label: BENCH_STARTS_SCALE_LABEL,
+        options: toOptions(BENCH_STARTS_SCALE_LABELS),
+        master: {
+          key: 'starts',
+          disabledTooltip: BENCH_STARTS_SCALE_DISABLED_TOOLTIP,
+        },
+      },
+    ],
   },
 ];
 
@@ -119,7 +156,15 @@ export const OPTION_GROUPS: {
 // "starters: home, price · bench: try cap" ("plain" for none)
 export const describeOptions = (o: BuilderOptions): string => {
   const list = (names: (string | false)[]) => names.filter(Boolean).join(', ');
-  const starters = list([o.venue && 'home', o.price && 'price']);
+  const starters = list([
+    o.venue && 'home',
+    o.price &&
+      (o.priceWeightOverride === 'default'
+        ? 'price'
+        : `price weight ${getPriceWeight(o.priceWeightOverride)}`),
+    o.fadeOverride === 'slow' && 'fade 0.9',
+    o.fadeOverride === 'plateau' && 'fade after last 3',
+  ]);
   const startsScale = getBenchStartsScale({
     enabled: o.starts,
     override: o.benchStartsOverride,
@@ -195,8 +240,13 @@ export const getBuilderPrediction = ({
         }
       : undefined,
     price: options.price
-      ? { models: getPriceModels(players, round), weight: PRICE_WEIGHT }
+      ? {
+          models: getPriceModels(players, round),
+          weight: getPriceWeight(options.priceWeightOverride),
+        }
       : undefined,
+    // starters' only: predictRound leaves the bench as it is
+    fade: getStarterFade(options.fadeOverride),
     blend: options.benchThin
       ? {
           starters: false,

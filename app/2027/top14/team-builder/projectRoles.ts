@@ -1,22 +1,29 @@
-import { MAX_BENCH_TRIES, projectPlayer } from './projectPlayer';
+import { MAX_BENCH_TRIES, projectPlayer, type Fade } from './projectPlayer';
 
 // A player's projection for one fixture, the bench figures under the bench's own
-// try cap. With `maxRound` (a past round being looked at) no cap applies.
+// try cap and the starter's under their fade. With `maxRound` (a past round being
+// looked at) neither applies.
 export const projectRoles = ({
   player,
   isMatchHome,
   margin,
   maxRound,
   benchTryCap,
+  starterFade,
 }: {
   player: Parameters<typeof projectPlayer>[0]['player'];
   isMatchHome: boolean;
   margin: number;
   maxRound?: number;
   benchTryCap: boolean;
+  starterFade?: Fade;
 }) => {
   const fixture = { player, isMatchHome, margin, maxRound };
-  const asStarter = projectPlayer(fixture);
+  const plain = projectPlayer(fixture);
+  const asStarter =
+    !maxRound && starterFade !== undefined
+      ? projectPlayer({ ...fixture, fade: starterFade })
+      : plain;
   const asBench = projectPlayer({
     ...fixture,
     maxTries: !maxRound && benchTryCap ? MAX_BENCH_TRIES : undefined,
@@ -24,6 +31,8 @@ export const projectRoles = ({
   return {
     projection: {
       ...asStarter,
+      // without the fade, for the shortlists' "plain"
+      plainStarterPlayerAverage: plain.starterPlayerAverage,
       subCount: asBench.subCount,
       subAverage: asBench.subAverage,
       subPlayerAverage: asBench.subPlayerAverage,

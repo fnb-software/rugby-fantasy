@@ -40,15 +40,23 @@ import {
   BENCH_STARTS_LABEL,
   BENCH_STARTS_SCALE_DISABLED_TOOLTIP,
   BENCH_STARTS_SCALE_LABEL,
-  BENCH_STARTS_SCALE_OPTIONS,
+  BENCH_STARTS_SCALE_LABELS,
   BENCH_STARTS_TOOLTIPS,
   BENCH_TITLE,
   DEFAULT_SWITCHES,
+  FADE_LABEL,
+  FADE_LABELS,
   getBenchStartsScale,
+  getPriceWeight,
+  getStarterFade,
+  PRICE_PULL_LABEL,
+  PRICE_WEIGHT_DISABLED_TOOLTIP,
+  PRICE_WEIGHT_LABEL,
+  PRICE_WEIGHT_LABELS,
   STARTERS_TITLE,
-  type BenchStartsOverride,
+  toOptions,
 } from './builderSettings';
-import ParameterGroup from './ParameterGroup';
+import ParameterGroup, { PromisingSelect } from './ParameterGroup';
 import { getBenchSplit } from './benchSplit';
 import ClubNotesPanel from './ClubNotesPanel';
 import PositionShortlists from './PositionShortlists';
@@ -82,7 +90,6 @@ import {
   getPricePrior,
   getPriceShrinkModifier,
   getPriceBefore,
-  PRICE_WEIGHT,
 } from './priceShrink';
 import { getDisciplineRates } from './disciplineRates';
 import { getSlumpHint, getSlumps } from './slump';
@@ -283,6 +290,13 @@ const TeamBuilder = ({
   const [usePriceShrink, setUsePriceShrink] = useState(
     DEFAULT_SWITCHES.priceShrink,
   );
+  const [priceWeightOverride, setPriceWeightOverride] = useState(
+    DEFAULT_SWITCHES.priceWeightOverride,
+  );
+  const priceWeight = getPriceWeight(priceWeightOverride);
+  const [fadeOverride, setFadeOverride] = useState(
+    DEFAULT_SWITCHES.fadeOverride,
+  );
   const [useBenchPrice, setUseBenchPrice] = useState(
     DEFAULT_SWITCHES.benchPrice,
   );
@@ -472,6 +486,7 @@ const TeamBuilder = ({
         : teamResultsExpected[p.club] ?? 0,
       maxRound: maxRound || undefined,
       benchTryCap: useBenchTryCap,
+      starterFade: getStarterFade(fadeOverride),
     });
     const nextRoundMinutes = nextRound?.minutes;
     const actualTeamPoints =
@@ -511,6 +526,7 @@ const TeamBuilder = ({
               currentRound,
               { live: livePrices },
             ),
+            weight: priceWeight,
           })
         : undefined;
     const slump = isTeamsheetSub ? undefined : slumps.get(p.id);
@@ -570,7 +586,7 @@ const TeamBuilder = ({
         ? getLineupModifier({
             adjustment: lineup,
             count: thinCount,
-            weight: priceModifier !== undefined ? PRICE_WEIGHT : 0,
+            weight: priceModifier !== undefined ? priceWeight : 0,
           })
         : getVenueModifier({
             model: venueModel,
@@ -603,7 +619,7 @@ const TeamBuilder = ({
         slump,
         priceModifier === undefined
           ? undefined
-          : { count: thinCount, weight: PRICE_WEIGHT },
+          : { count: thinCount, weight: priceWeight },
       );
     const starterPoints =
       expected.expectedStarterPoints +
@@ -786,6 +802,8 @@ const TeamBuilder = ({
         matchModifier,
         benchTryCap: useBenchTryCap,
         priceShrink: usePriceShrink,
+        priceWeightOverride,
+        fadeOverride,
         benchPrice: useBenchPrice,
         benchThinRecords: useBenchThin,
         benchStarts: useBenchStarts,
@@ -1007,7 +1025,28 @@ const TeamBuilder = ({
           </span>
         </div>
         <div className="flex flex-col gap-3 border-t border-slate-100 pt-2">
-          <ParameterGroup title={STARTERS_TITLE}>
+          <ParameterGroup
+            title={STARTERS_TITLE}
+            promising={
+              <>
+                <PromisingSelect
+                  label={PRICE_WEIGHT_LABEL}
+                  value={priceWeightOverride}
+                  options={toOptions(PRICE_WEIGHT_LABELS)}
+                  disabledTitle={
+                    usePriceShrink ? undefined : PRICE_WEIGHT_DISABLED_TOOLTIP
+                  }
+                  onChange={setPriceWeightOverride}
+                />
+                <PromisingSelect
+                  label={FADE_LABEL}
+                  value={fadeOverride}
+                  options={toOptions(FADE_LABELS)}
+                  onChange={setFadeOverride}
+                />
+              </>
+            }
+          >
             <label
               className="flex items-center gap-1"
               title="Adjusts starters for the match. Home and margin: playing at home or away and your predicted margin, compared with their earlier starts. Line-up price: what the two teamsheets are worth, with each earlier start corrected for the line-ups of that match"
@@ -1026,39 +1065,26 @@ const TeamBuilder = ({
               </select>
             </label>
             {toggle(
-              'Price pull',
+              PRICE_PULL_LABEL,
               usePriceShrink,
               setUsePriceShrink,
-              'Mixes a starter’s average with what his price implies for his position, counted as 5 matches: a cheap player doing well is mostly luck',
+              `Mixes a starter’s average with what his price implies for his position, counted as ${priceWeight} matches: a cheap player doing well is mostly luck`,
             )}
           </ParameterGroup>
           <ParameterGroup
             title={BENCH_TITLE}
             promising={
-              <label className="flex items-center gap-1">
-                {BENCH_STARTS_SCALE_LABEL}
-                <select
-                  className="rounded border border-slate-300 bg-white px-1 py-0.5 disabled:opacity-50"
-                  value={benchStartsOverride}
-                  disabled={!useBenchStarts}
-                  title={
-                    !useBenchStarts
-                      ? BENCH_STARTS_SCALE_DISABLED_TOOLTIP
-                      : undefined
-                  }
-                  onChange={(e) =>
-                    setBenchStartsOverride(
-                      e.target.value as BenchStartsOverride,
-                    )
-                  }
-                >
-                  {BENCH_STARTS_SCALE_OPTIONS.map(({ value, label }) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <PromisingSelect
+                label={BENCH_STARTS_SCALE_LABEL}
+                value={benchStartsOverride}
+                options={toOptions(BENCH_STARTS_SCALE_LABELS)}
+                disabledTitle={
+                  useBenchStarts
+                    ? undefined
+                    : BENCH_STARTS_SCALE_DISABLED_TOOLTIP
+                }
+                onChange={setBenchStartsOverride}
+              />
             }
           >
             {toggle(

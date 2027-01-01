@@ -25,4 +25,36 @@ const ParameterGroup = ({
   </fieldset>
 );
 
+// A Promising override. `disabledTitle` is set while its checkbox is off.
+export const PromisingSelect = <T extends string>({
+  label,
+  value,
+  options,
+  disabledTitle,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: string }[];
+  disabledTitle?: string;
+  onChange: (value: T) => void;
+}) => (
+  <label className="flex items-center gap-1">
+    {label}
+    <select
+      className="rounded border border-slate-300 bg-white px-1 py-0.5 disabled:opacity-50"
+      value={value}
+      disabled={!!disabledTitle}
+      title={disabledTitle}
+      onChange={(e) => onChange(e.target.value as T)}
+    >
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>
+          {option.label}
+        </option>
+      ))}
+    </select>
+  </label>
+);
+
 export default ParameterGroup;
