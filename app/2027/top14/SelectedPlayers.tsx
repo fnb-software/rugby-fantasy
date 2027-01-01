@@ -356,9 +356,7 @@ const Player = ({
     <td className="pl-2">{isCaptain && player ? "(c) " : ""}{player?.nom}{player?.hasTeamsheet && !player?.isTeamsheetStarter && !player?.isTeamsheetSub ? " ⚠️" : ""}{player?.isTeamsheetUncertain ? " ❓" : ""}
       {player && Math.abs(player.venueModifier) >= 1 && (
         <span className="ml-1 text-xs text-orange-700" title="Included in the score">
-          {player.fromLineups
-            ? "line-ups"
-            : player.isMatchHome
+          {player.isMatchHome
             ? "home"
             : "away"}
           :{" "}

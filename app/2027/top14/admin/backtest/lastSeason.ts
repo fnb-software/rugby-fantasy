@@ -20,7 +20,6 @@ import {
   type SavedResults,
 } from './savedResults';
 import { toClubMargins } from '../../team-builder/builderPrediction';
-import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
 import { getPlayedPriceMargins } from '../../team-builder/priceMargin';
 import { getVenueModel } from '../../team-builder/venueModifier';
 
@@ -213,7 +212,6 @@ export const makeRoundPredictor = (
   round: number,
 ) => {
   const venueModel = getVenueModel(players, fixtures, round);
-  const lineupModel = getPlayedLineupModel(players, fixtures, round);
   const backModel = getPlayedBackModel(players, fixtures, round);
   return (variant: Variant): Prediction[] =>
     predictVariant({
@@ -222,7 +220,6 @@ export const makeRoundPredictor = (
       round,
       margins: clubMargins[String(round)]!,
       venueModel,
-      lineupModel,
       backModel,
       variant,
     });

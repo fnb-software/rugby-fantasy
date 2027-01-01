@@ -26,7 +26,7 @@ import {
 import { LAST_SEASON, type SeasonInputs } from './lastSeason';
 import { usePastRounds } from './useLastSeason';
 import { getVenueModel } from '../../team-builder/venueModifier';
-import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
+import { getPlayedClubMargins } from '../../team-builder/priceMargin';
 import { getPlayedBackModel } from './unitStrength';
 import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 
@@ -418,7 +418,7 @@ const predictExperiments = ({
   recentMinutes?: Record<number, number>;
 }): Record<string, Prediction[]> => {
   const venueModel = getVenueModel(players, fixtures, round);
-  const lineupModel = getPlayedLineupModel(players, fixtures, round);
+  const priceMargins = getPlayedClubMargins(players, fixtures, round);
   const backModel = getPlayedBackModel(players, fixtures, round);
   return Object.fromEntries(
     CAPTAIN_VARIANTS.map((variant) => [
@@ -429,7 +429,7 @@ const predictExperiments = ({
         round,
         margins,
         venueModel,
-        lineupModel,
+        priceMargins,
         backModel,
         variant,
         wetClubs,

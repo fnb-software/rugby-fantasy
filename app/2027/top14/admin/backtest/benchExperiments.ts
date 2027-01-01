@@ -24,7 +24,7 @@ import {
   type Settings,
   type Side,
 } from './experiments';
-import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
+import { getPlayedClubMargins } from '../../team-builder/priceMargin';
 import { WET_POINTS } from '../../matchHints';
 import { REFEREE_POINTS } from '../../referees';
 import type { Fixtures } from '../../team-builder/venueModifier';
@@ -323,7 +323,7 @@ export const predictBench = ({
   refereeClubs?: string[];
 }): Record<string, Prediction[]> => {
   const matches = fixtures[round] ?? [];
-  const priceMargins = getPlayedLineupModel(players, fixtures, round).next;
+  const priceMargins = getPlayedClubMargins(players, fixtures, round);
   const baselines = getBaselines(getPlayersBefore(players, round));
   const worked = new Map<string, Prediction[]>();
   // columns that only differ by their adjustment share the scores

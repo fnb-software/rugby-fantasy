@@ -222,10 +222,11 @@ const OVERRIDES = [
   ],
 ] as const;
 
-const MATCH_MODIFIERS = {
+// a team kept in the browser may hold a modifier since removed
+const MATCH_MODIFIERS: Record<string, string> = {
   off: 'Off',
   venue: 'Home and margin',
-  lineup: 'Line-up price',
+  lineup: 'Line-up price (no longer offered)',
 };
 
 const describeOwner = (owner: string) =>

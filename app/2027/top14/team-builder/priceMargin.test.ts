@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  getPlayedClubMargins,
   getPlayedPriceMargins,
   getPriceMargins,
   MIN_PRICED_PLAYERS,
@@ -63,17 +64,31 @@ describe("getPriceMargins", () => {
   });
 });
 
+// the same players, appearing in round 15 too
+const played = players.map((p) => ({
+  ...p,
+  stats: {
+    detail: [
+      ...p.stats.detail,
+      { numero: 15, titulaire: true, valeuravant: p.valeur },
+    ],
+  },
+}));
+
+describe("getPlayedClubMargins", () => {
+  it("gives each club its own side of the margin", () => {
+    const result = getPlayedClubMargins(played, fixtures, 15);
+    assert.equal(Math.round(result["Poor"]!), -15);
+    assert.equal(result["Rich"], -result["Poor"]!);
+  });
+
+  it("is empty for a round that cannot be priced", () => {
+    assert.deepEqual(getPlayedClubMargins(played, fixtures, 5), {});
+  });
+});
+
 describe("getPlayedPriceMargins", () => {
   it("predicts a round from earlier ones, once there are enough", () => {
-    const played = players.map((p) => ({
-      ...p,
-      stats: {
-        detail: [
-          ...p.stats.detail,
-          { numero: 15, titulaire: true, valeuravant: p.valeur },
-        ],
-      },
-    }));
     const result = getPlayedPriceMargins(played, fixtures);
     // one match a round: only round 15 has 14 before it
     assert.deepEqual(Object.keys(result), ["15"]);

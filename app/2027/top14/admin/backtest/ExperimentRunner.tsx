@@ -10,7 +10,7 @@ import {
   type Match,
 } from './backtest';
 import { getVenueModel } from '../../team-builder/venueModifier';
-import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
+import { getPlayedClubMargins } from '../../team-builder/priceMargin';
 import { getPlayedBackModel } from './unitStrength';
 import type { Lineups } from './shirtNumbers';
 import {
@@ -127,7 +127,7 @@ const ExperimentRunner = ({
         const matches = fixtures[round] ?? [];
         const margins = clubMargins[String(round)];
         const venueModel = getVenueModel(players, fixtures, round);
-        const lineupModel = getPlayedLineupModel(players, fixtures, round);
+        const priceMargins = getPlayedClubMargins(players, fixtures, round);
         const backModel = getPlayedBackModel(players, fixtures, round);
         const everyone = predictRound({ players, matches, round, margins: {} });
         const steps = variants.length + 1;
@@ -149,7 +149,7 @@ const ExperimentRunner = ({
                 round,
                 margins,
                 venueModel,
-                lineupModel,
+                priceMargins,
                 backModel,
                 variant,
                 wetClubs: wetClubs[round],

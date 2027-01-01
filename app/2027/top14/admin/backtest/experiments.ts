@@ -63,9 +63,6 @@ export type Variant = {
   cards?: boolean;
   // bench games counted in a starter's average, each as this much of a game
   benchGames?: number;
-  // line-up strength for starters, instead of home and margin where a match
-  // has line-up prices
-  lineup?: boolean;
   // the bookmaker margins moved half way to the line-up price margins, where a
   // match has both
   halfToPrice?: boolean;
@@ -113,12 +110,8 @@ export type SectionKey = 'builder' | 'promising' | 'other';
 
 // The ideas tried against the team builder. A setting a parameter also has
 // (`price`) replaces the parameter's. The bench tables take some of them too.
-// `section` is set by hand: "promising" when "It adds: correlation" is green
-// (its whole 95% range above zero, over at least 3 measured rounds and not shown
-// as 0.00: `getGapTone`) on either side, on all starters, the top 30 or the top
-// 60 of 2026/27, else "other". Last sorted on rounds 4 to 13.
-// Blending for thin records is in "other" by choice, though green as "Plain +
-// it" on all starters: it was switched off for adding almost nothing to the rest.
+// `section` is set by hand: "promising" for an idea worth testing further, else
+// "other". No figure sorts them. Listed in the tables' order.
 // Version 2: these also moved bench scores, and now change starters' only.
 export const IDEAS: {
   key: string;
@@ -128,54 +121,48 @@ export const IDEAS: {
   settings: Settings;
 }[] = [
   {
-    key: 'lineup',
-    label: 'Line-up price',
+    key: 'backUnits',
+    label: 'Backs: pack and backline',
     section: 'promising',
-    settings: { lineup: true },
-  },
-  {
-    key: 'tries',
-    label: 'Try cap',
-    section: 'other',
-    settings: { maxTries: MAX_TRIES },
-  },
-  {
-    key: 'thin',
-    label: 'Blending for thin records',
-    section: 'other',
-    settings: { thin: { maxCount: THIN_MAX_COUNT, weight: THIN_WEIGHT } },
-  },
-  {
-    key: 'teamPointsSpread',
-    label: 'Win bonus by chance of winning',
-    section: 'other',
-    version: 2,
-    settings: { marginSd: MARGIN_SD },
-  },
-  {
-    key: 'rest',
-    label: 'Rest: minutes in 28 days',
-    section: 'other',
-    settings: { rest: true },
-  },
-  {
-    key: 'slump',
-    label: 'Slump: half last 2 starts',
-    section: 'other',
-    settings: { slump: true },
+    settings: { backUnits: true },
   },
   {
     key: 'slump75',
     label: 'Slump: 3/4 last 2 starts',
-    section: 'other',
+    section: 'promising',
     settings: { slump: { weight: 0.75 } },
+  },
+  {
+    key: 'tries',
+    label: 'Try cap',
+    section: 'promising',
+    settings: { maxTries: MAX_TRIES },
+  },
+  {
+    key: 'rest',
+    label: 'Rest: minutes in 28 days',
+    section: 'promising',
+    settings: { rest: true },
   },
   {
     key: 'wet',
     label: `Wet: ${WET_POINTS}`,
-    section: 'other',
+    section: 'promising',
     version: 2,
     settings: { wet: true },
+  },
+  {
+    key: 'referee',
+    label: `Referee: +${REFEREE_POINTS}`,
+    section: 'promising',
+    version: 2,
+    settings: { referee: true },
+  },
+  {
+    key: 'thin',
+    label: 'Blending for thin records',
+    section: 'promising',
+    settings: { thin: { maxCount: THIN_MAX_COUNT, weight: THIN_WEIGHT } },
   },
   {
     key: 'halfToPrice',
@@ -192,50 +179,43 @@ export const IDEAS: {
     settings: { cards: true },
   },
   {
-    key: 'referee',
-    label: `Referee: +${REFEREE_POINTS}`,
-    section: 'promising',
-    version: 2,
-    settings: { referee: true },
-  },
-  {
-    key: 'marginCap5',
-    label: 'Margins capped at ±5',
-    section: 'other',
-    version: 2,
-    settings: { marginCap: 5 },
-  },
-  {
-    key: 'backUnits',
-    label: 'Backs: pack and backline',
-    section: 'promising',
-    settings: { backUnits: true },
-  },
-  {
     key: 'benchGames',
     label: 'Bench games at half',
     section: 'other',
     settings: { benchGames: 0.5 },
   },
   {
-    key: 'price8',
-    label: 'Price pull, weight 8',
-    section: 'promising',
-    settings: { price: { weight: HEAVY_PRICE_WEIGHT } },
+    key: 'slump',
+    label: 'Slump: half last 2 starts',
+    section: 'other',
+    settings: { slump: true },
   },
   {
     key: 'fade90',
     label: 'Fade 0.9',
-    section: 'promising',
+    section: 'other',
     version: 2,
     settings: { fade: SLOW_FADE },
   },
   {
     key: 'plateau',
     label: 'Fade: last 3 flat, then halving',
-    section: 'promising',
+    section: 'other',
     version: 2,
     settings: { fade: PLATEAU_FADE },
+  },
+  {
+    key: 'teamPointsSpread',
+    label: 'Win bonus by chance of winning',
+    section: 'other',
+    version: 2,
+    settings: { marginSd: MARGIN_SD },
+  },
+  {
+    key: 'price8',
+    label: 'Price pull, weight 8',
+    section: 'other',
+    settings: { price: { weight: HEAVY_PRICE_WEIGHT } },
   },
   {
     key: 'form50',
@@ -250,6 +230,13 @@ export const IDEAS: {
     section: 'other',
     version: 2,
     settings: { form: { games: 3, weight: 1 } },
+  },
+  {
+    key: 'marginCap5',
+    label: 'Margins capped at ±5',
+    section: 'other',
+    version: 2,
+    settings: { marginCap: 5 },
   },
 ];
 
@@ -356,7 +343,7 @@ export const VARIANTS: Variant[] = ROWS.flatMap(({ alone, builder }) => [
 
 // The captain picks tables' columns, in their order; one not listed comes last
 const CAPTAIN_ORDER = [
-  'tries', 'lineup', 'halfToPrice', 'noVenue', 'backUnits', 'wet',
+  'tries', 'halfToPrice', 'noVenue', 'backUnits', 'wet',
   'referee', 'cards', 'rest', 'marginCap5', 'teamPointsSpread', 'slump',
   'slump75', 'benchGames', 'noPrice', 'price8', 'fade90', 'plateau', 'form50',
   'form100',
@@ -478,7 +465,6 @@ export const predictVariant = ({
     referee,
     cards,
     benchGames,
-    lineup,
     halfToPrice,
     backUnits,
     rest,
@@ -486,7 +472,7 @@ export const predictVariant = ({
     marginSd,
     slump,
   },
-  lineupModel,
+  priceMargins = {},
   backModel,
   wetClubs = [],
   refereeClubs = [],
@@ -498,8 +484,8 @@ export const predictVariant = ({
   margins: Margins;
   venueModel: ReturnType<typeof getVenueModel>;
   variant: Variant;
-  // needed by the "Line-up price" column
-  lineupModel?: LineupModel;
+  // by club, needed by the "half way" column
+  priceMargins?: Margins;
   // needed by the "Backs: pack and backline" column
   backModel?: LineupModel;
   wetClubs?: string[];
@@ -514,7 +500,7 @@ export const predictVariant = ({
   });
   const baselines = getBaselines(getPlayersBefore(players, round));
   const usedMargins = halfToPrice
-    ? getHalfWayMargins(margins, lineupModel?.next ?? {})
+    ? getHalfWayMargins(margins, priceMargins)
     : margins;
   const predictions = predictRound({
     benchStarts: { scale: 'position', typical: typical.bench, minutes: baselines },
@@ -562,7 +548,7 @@ export const predictVariant = ({
       minutes: baselines,
       starters: !!thin,
     },
-    lineup: lineup ? lineupModel : backUnits ? backModel : undefined,
+    lineup: backUnits ? backModel : undefined,
     starterAdjustment: venue
       ? (p, _minutes, fixture) =>
           getVenueModifier({ model: venueModel, playerId: p.id, ...fixture })

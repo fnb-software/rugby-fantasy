@@ -237,6 +237,16 @@ describe('describeSettings', () => {
   });
 });
 
+describe('a team saved with a removed match modifier', () => {
+  it('is described by name', () => {
+    // as read from the browser, whatever today's type says
+    const matchModifier = 'lineup' as PickSettings['matchModifier'];
+    assert.deepEqual(describeChange({ matchModifier }), [
+      'Match modifier (starters): Line-up price (no longer offered)',
+    ]);
+  });
+});
+
 describe('addSavedTeam', () => {
   const snapshot: SquadSnapshot = {
     ids: makeIds(),
