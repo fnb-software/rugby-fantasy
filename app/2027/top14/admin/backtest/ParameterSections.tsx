@@ -64,7 +64,7 @@ const TEXTS: Record<
   },
   other: {
     builderHeading: 'Team builder + it',
-    why: 'Every other idea tried, kept for comparison. None is dropped: few have clearly failed.',
+    why: 'Every other idea tried, kept for comparison.',
     read: [
       '"First card forgiven": with a red or orange card earlier in the season, the first such match is left out of the player\'s average; otherwise the first yellow card\'s 10 points are given back. It was chosen on matches up to round 11, so judge it from round 12.',
       '"Bench games at half" adds a starter\'s bench games to their average, scaled up by the position\'s typical start score over its typical bench score, each counted as half a game. Only starter rows can differ. It was chosen on matches up to round 11, so judge it from round 12.',
