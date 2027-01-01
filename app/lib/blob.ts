@@ -1,6 +1,7 @@
 // Where the app keeps its data: the Vercel Blob store or, with LOCAL_DATA_DIR
 // set on this computer, files in that folder under the same keys. Everything
 // reads and writes through here. Added when the store was blocked.
+import { randomUUID } from 'node:crypto';
 import { mkdir, open, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import * as vercel from '@vercel/blob';
@@ -14,9 +15,11 @@ export const isLocalData = (): boolean => Boolean(localDir());
 // null for a key that holds nothing. `uploadedAt` is when what was read was
 // written (a local file's modification time), from the same read; not given
 // when the store does not say.
+// `fresh` reads the store's public blob at a new address, which the CDN has no
+// copy of; local files are always the latest.
 export const get = async (
   key: string,
-  options: Parameters<typeof vercel.get>[1],
+  options: Parameters<typeof vercel.get>[1] & { fresh?: boolean },
 ): Promise<{
   statusCode: number;
   stream: ReadableStream<Uint8Array> | null;
@@ -24,7 +27,8 @@ export const get = async (
 } | null> => {
   const dir = localDir();
   if (!dir) {
-    const result = await vercel.get(key, options);
+    const { fresh, ...rest } = options;
+    const result = await vercel.get(fresh ? freshUrl(key) : key, rest);
     if (!result) return null;
     const { statusCode, stream, headers, blob } = result;
     // without the header the SDK gives the time of the read instead
@@ -49,6 +53,17 @@ export const get = async (
     if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
     throw e;
   }
+};
+
+// `?cache=0`, which the SDK's `useCache: false` adds, is refused by the CDN.
+export const freshUrl = (
+  key: string,
+  token = process.env.BLOB_READ_WRITE_TOKEN,
+): string => {
+  // the store id, where the SDK takes it from
+  const storeId = token?.split('_')[3];
+  if (!storeId) throw new Error('No store id in the blob token');
+  return `https://${storeId}.public.blob.vercel-storage.com/${key}?v=${randomUUID()}`;
 };
 
 export const put = async (

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { get, isLocalData, put } from './blob';
+import { freshUrl, get, isLocalData, put } from './blob';
 
 const options = { access: 'public' } as const;
 let dir = '';
@@ -31,6 +31,12 @@ describe('local data', () => {
     assert.deepEqual(result?.uploadedAt, at);
   });
 
+  it('reads the same file when asked for a fresh copy', async () => {
+    await put('fresh.json', '{"x":2}', options);
+    const result = await get('fresh.json', { ...options, fresh: true });
+    assert.equal(await new Response(result!.stream).text(), '{"x":2}');
+  });
+
   it('returns null for a key that holds nothing', async () => {
     assert.equal(await get('none.json', options), null);
   });
@@ -40,5 +46,23 @@ describe('local data', () => {
     const used = isLocalData();
     delete process.env.VERCEL;
     assert.equal(used, false);
+  });
+});
+
+describe('freshUrl', () => {
+  const token = 'vercel_blob_rw_StoreId_secret';
+
+  it('is the public address of the key with a new query each time', () => {
+    const first = new URL(freshUrl('a/b.json', token));
+    const second = new URL(freshUrl('a/b.json', token));
+    assert.equal(
+      first.origin + first.pathname,
+      'https://storeid.public.blob.vercel-storage.com/a/b.json',
+    );
+    assert.notEqual(first.search, second.search);
+  });
+
+  it('throws without a store id', () => {
+    assert.throws(() => freshUrl('a.json', 'nonsense'));
   });
 });

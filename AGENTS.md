@@ -85,7 +85,7 @@ Ideas to improve scores, with the evidence so far: [docs/next-steps.md](docs/nex
 - A user's real fantasy teams are saved there too (`app/lib/myTeams.ts`), by the extension's "Save my picks". Personal data never goes in the repository.
 - Bookmaker margins come from OddsPapi (`ODDSPAPI_KEY`) through the admin page and live in the same store, one blob per round. The key is sent in the URL: never log request URLs. Do not commit downloaded odds.
 - Local development must set `BLOB_PREFIX=dev/`. The admin file key ignores the prefix, so **local admin saves overwrite production**.
-- `setAdminData` and expected-results saves are read-modify-write over a CDN-cached blob. `getAdminData` falls back to seed data when the read returns nothing, and a save would then persist that seed. Be careful touching this.
+- `setAdminData` and expected-results saves are read-modify-write over a CDN-cached blob (`setAdminData` tries to read past the cache first, `app/lib/readLatest.ts`). `getAdminData` falls back to seed data when the read returns nothing, and a save would then persist that seed. Be careful touching this.
 - `teamsheets.ts` only seeds round 1. Later teamsheets are in the admin blob.
 - Never print or commit `.env*` contents or LGM tokens.
 - The GitHub repository is public.

@@ -1,5 +1,6 @@
 import 'server-only';
-import { get, put } from './blob';
+import { put } from './blob';
+import { readLatest } from './readLatest';
 import { revalidateTag, unstable_cache } from 'next/cache';
 import { TEAMS } from '@/app/2027/top14/bestTeams';
 import { TEAMS_NO_CLUB_LIMIT } from '@/app/2027/top14/bestTeamsNoClubLimit';
@@ -39,12 +40,11 @@ const seed = (): AdminData => ({
 });
 
 const fetchFromBlob = async (): Promise<AdminData> => {
-  const result = await get(ADMIN_BLOB_KEY, { access: 'public' });
-  if (!result || result.statusCode !== 200) {
+  const text = await readLatest(ADMIN_BLOB_KEY);
+  if (text === null) {
     console.error('Could not read admin blob. Defaulting to seed');
     return seed();
   }
-  const text = await new Response(result.stream).text();
   const parsed = JSON.parse(text) as Partial<AdminData>;
   return { ...seed(), ...parsed };
 };
@@ -52,6 +52,8 @@ const fetchFromBlob = async (): Promise<AdminData> => {
 export const getAdminData = (): Promise<AdminData> =>
   unstable_cache(fetchFromBlob, ['admin', ADMIN_BLOB_KEY], {
     tags: [ADMIN_TAG],
+    // in case a read after a save still got an old copy
+    revalidate: 60,
   })();
 
 export const setAdminData = async (
