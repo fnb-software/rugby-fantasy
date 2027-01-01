@@ -295,14 +295,10 @@ describe('columns', () => {
     );
   });
 
-  it('solve Plain only when it is compared with', () => {
+  it('are the two references and the ticked ones', () => {
     assert.deepEqual(
-      getVariants(['noPrice']).map((v) => v.key),
-      [REFERENCE.key, 'noPrice'],
-    );
-    assert.deepEqual(
-      getVariants(['plain:home']).map((v) => v.key),
-      [REFERENCE.key, 'plain', 'plain:home'],
+      getVariants(['noHome']).map((v) => v.key),
+      [REFERENCE.key, PLAIN.key, 'noHome'],
     );
   });
 });

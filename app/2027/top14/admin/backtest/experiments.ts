@@ -413,15 +413,13 @@ export const CAPTAIN_VARIANTS: Variant[] = ROWS.map(
   .filter(({ key }) => key !== 'noThin')
   .sort((a, b) => captainPlace(a) - captainPlace(b));
 
-// The columns a run solves and compares: the team builder, Plain when a column
-// of it with something more is chosen, and the chosen ones
-export const getVariants = (chosen: string[]): Variant[] => {
-  const picked = VARIANTS.filter(({ key }) => chosen.includes(key));
-  const needsPlain = ROWS.some(
-    ({ alone }) => alone && picked.includes(alone.variant),
-  );
-  return [REFERENCE, ...(needsPlain ? [PLAIN] : []), ...picked];
-};
+// The columns a run solves and compares: the team builder, Plain and the chosen
+// ones
+export const getVariants = (chosen: string[]): Variant[] => [
+  REFERENCE,
+  PLAIN,
+  ...VARIANTS.filter(({ key }) => chosen.includes(key)),
+];
 
 // The full backtest's "Plain" and the captain tables': the basic formula with the
 // price pull, for starters
