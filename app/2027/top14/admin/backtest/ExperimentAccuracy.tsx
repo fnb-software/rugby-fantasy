@@ -236,7 +236,7 @@ export const AccuracyTables = memo(function AccuracyTables({
       <Explanation
         why="A steadier test than team scores: one different pick can swing a round by 50 points, but every player's prediction counts here. It shows whether an idea predicts individual players better, whatever team the solver then picks."
         read={[
-          'The columns are the full backtest’s "Plain", then "Team builder" and whatever was ticked under "Solve" above when you last pressed "Measure accuracy".',
+          'The columns are the full backtest’s "Plain", then "Team builder", "Plain, builder\'s bench" and whatever was ticked under "Solve" above when you last pressed "Measure accuracy".',
           'The full backtest\'s "Plain" is the price pull alone: a player\'s average individual points in the role, pulled toward what their price implies for starters, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s other settings. "Plain, builder\'s bench" differs from it in bench scores only, which it takes from the team builder.',
           'Each cell is "error · correlation", by round and overall; the lowest error and the highest correlation of each row are highlighted in green. Each prediction is the expected points of a player in the role he played that round (individual and team points), against the points the game gave him. Rounds start at "From round" above.',
           '"Error" is the average gap in points: lower is better. "Correlation" is how well the predictions order players the way the results did: higher is better, and it is what picking cares about, since only the ranking matters.',

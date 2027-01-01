@@ -175,9 +175,9 @@ describe('the two parts of the match modifier', () => {
     predictVariant({ ...data, variant }).map((p) => p.expectedStarterPoints);
   const variant = (key: string) => VARIANTS.find((v) => v.key === key)!;
   // what a column adds to "Plain", against the modifier of the model given
-  const assertAdds = (key: string, model: typeof venueModel) => {
+  const assertAdds = (column: Variant, model: typeof venueModel) => {
     const plain = starters(PLAIN);
-    const added = starters(variant(key));
+    const added = starters(column);
     data.players.forEach((p, i) => {
       const isHome = p.club === data.matches[0]!.clubdom;
       const expected = getVenueModifier({
@@ -191,7 +191,7 @@ describe('the two parts of the match modifier', () => {
   };
 
   it('add home fitted alone', () => {
-    assertAdds('plain:home', {
+    assertAdds(variant('plain:home'), {
       ...venueModel,
       home: venueModel.homeAlone,
       margin: 0,
@@ -199,7 +199,7 @@ describe('the two parts of the match modifier', () => {
   });
 
   it('add the margin effect fitted alone', () => {
-    assertAdds('plain:marginEffect', {
+    assertAdds(variant('plain:marginEffect'), {
       ...venueModel,
       home: 0,
       margin: venueModel.marginAlone,
@@ -207,23 +207,10 @@ describe('the two parts of the match modifier', () => {
   });
 
   it('are fitted together when both are on', () => {
-    const both = {
-      ...PLAIN,
-      key: 'both',
-      home: true,
-      marginEffect: true,
-    };
-    const plain = starters(PLAIN);
-    const added = starters(both);
-    data.players.forEach((p, i) => {
-      const expected = getVenueModifier({
-        model: venueModel,
-        playerId: p.id,
-        isHome: p.club === data.matches[0]!.clubdom,
-        margin: data.margins[p.club as 'Pau' | 'Lyon'],
-      });
-      assert.ok(Math.abs(added[i]! - plain[i]! - expected) < 1e-9, p.nom);
-    });
+    assertAdds(
+      { ...PLAIN, key: 'both', home: true, marginEffect: true },
+      venueModel,
+    );
   });
 
   it('leave each other in the "without" columns', () => {

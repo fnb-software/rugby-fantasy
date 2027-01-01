@@ -43,7 +43,7 @@ const LastSeasonControls = ({
           '"Not available" means the season has nothing to measure it with, not that it has no effect. Wet, referee and rest have no data there: "Team builder" is its formula without wet and referee.',
           `Several parameters were chosen partly on ${LAST_SEASON} (the try cap, the price pull, thin records, rest and slump among them), so it is not a clean test of those.`,
           'The two seasons are never pooled, bench results least of all: the substitution rules changed.',
-          '"Solve" solves the columns ticked under "Solve" in the tables, once: the scores are saved and read back on the next visit. A run writes to the store at most once a round, 18 times for the whole season, and not at all when nothing is new.',
+          '"Solve ' + LAST_SEASON + '" solves "Team builder", "Plain" and the columns ticked under "Solve" in the tables, once: the scores are saved and read back on the next visit. A run writes to the store at most once a round, 18 times for the whole season, and not at all when nothing is new.',
         ]}
       />
       {!past && (
@@ -59,8 +59,8 @@ const LastSeasonControls = ({
         <>
           <p className="max-w-2xl text-gray-600">
             {unsolved
-              ? `${unsolved} scores of the ticked columns are not solved yet, over ${past.results.length} rounds.`
-              : 'Every ticked column is solved.'}
+              ? `${unsolved} scores are not solved yet, over ${past.results.length} rounds.`
+              : 'Every column is solved.'}
           </p>
           <button
             onClick={() => season.run(variants)}

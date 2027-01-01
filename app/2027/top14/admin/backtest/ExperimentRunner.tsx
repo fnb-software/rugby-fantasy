@@ -104,7 +104,7 @@ const ExperimentRunner = ({
   const [progress, setProgress] = useState('');
   // what the table was filled with: ticking boxes afterwards leaves it as it is
   const [ran, setRan] = useState<Variant[]>([]);
-  // the reference always runs, to compare with
+  // the two references always run, to compare with
   const variants = getVariants(chosen);
 
   const rounds = getTestableRounds(players).filter(
