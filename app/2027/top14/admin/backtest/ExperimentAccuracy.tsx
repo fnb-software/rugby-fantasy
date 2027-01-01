@@ -101,6 +101,17 @@ export type Measured = {
   columns: Variant[];
 };
 
+// Resampling takes seconds: what was worked out from a measurement's or last
+// season's pairs is kept, so that a table shown again after a change of the
+// margin ticks, or moved to another source, does not freeze the page
+const resampled = new WeakMap<object, Map<string, unknown>>();
+export const keepFor = <T,>(pairs: object, key: string, work: () => T): T => {
+  let kept = resampled.get(pairs);
+  if (!kept) resampled.set(pairs, (kept = new Map()));
+  if (!kept.has(key)) kept.set(key, work());
+  return kept.get(key) as T;
+};
+
 // No solving: how far each variant's predictions are from the real points. The
 // state lives here so the button can sit with the others that start work.
 export const useAccuracy = ({
@@ -322,9 +333,8 @@ export const AccuracyTables = memo(function AccuracyTables({
                   ).map(({ key }) => (
                     <GapCell
                       key={key}
-                      gap={getCorrelationGap(
-                        byRound(key),
-                        byRound(REFERENCE.key),
+                      gap={keepFor(accuracy, `${group.key}:${key}`, () =>
+                        getCorrelationGap(byRound(key), byRound(REFERENCE.key)),
                       )}
                     />
                   ))}

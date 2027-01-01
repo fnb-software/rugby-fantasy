@@ -130,27 +130,34 @@ const BacktestRunner = ({
   const [scoredWith, setScoredWith] = useState(0);
   // one for the starters, supersub and captain sections
   const [fromRound, setFromRound] = useState(4);
+  // nothing is worked out until a section's button asks for it
+  const [computed, setComputed] = useState({
+    margins: false,
+    supersub: false,
+    captain: false,
+  });
   // the margin sources ticked, at least one
   const [ticked, setTicked] = useState<SourceKey[]>(['book']);
-  const toggleSource = (key: SourceKey) =>
+  const toggleSource = (key: SourceKey) => {
     setTicked((previous) => {
       const next = previous.includes(key)
         ? previous.filter((other) => other !== key)
         : [...previous, key];
       return next.length ? next : previous;
     });
+    // working them out again takes tens of seconds: only when asked
+    setComputed((previous) => ({
+      ...previous,
+      supersub: false,
+      captain: false,
+    }));
+  };
   const [running, setRunning] = useState(false);
   // held here so that "Run backtest" and last season's solve exclude each other
   const [solvingPast, setSolvingPast] = useState(false);
   const lastSeason = useLastSeason({
     running: solvingPast,
     setRunning: setSolvingPast,
-  });
-  // nothing is worked out until a section's button asks for it
-  const [computed, setComputed] = useState({
-    margins: false,
-    supersub: false,
-    captain: false,
   });
   const show = (section: keyof typeof computed) =>
     setComputed((previous) => ({ ...previous, [section]: true }));
@@ -439,7 +446,8 @@ const BacktestRunner = ({
           ))}
         </fieldset>
         <span className="text-gray-600">
-          For the Starters, Supersub and Captain sections below.
+          For the Starters, Supersub and Captain sections below. After a change
+          of margins, compute Supersub and Captain again.
         </span>
       </div>
 

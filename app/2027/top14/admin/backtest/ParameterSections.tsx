@@ -23,7 +23,11 @@ import {
   type Gap,
 } from './accuracy';
 import { POINTS_DIGITS } from './tone';
-import { SECTION_GROUPS, type Measured } from './ExperimentAccuracy';
+import {
+  keepFor,
+  SECTION_GROUPS,
+  type Measured,
+} from './ExperimentAccuracy';
 import { GapCell, RoundsCell } from './AccuracyCells';
 import Explanation from './Explanation';
 import TableScroll, { COLUMN_GROUP } from './TableScroll';
@@ -380,6 +384,14 @@ const getSideGains = (scores: RoundScores[]): Map<Side, ScoreGain | null> =>
 // Each column's "error · correlation" on the group, all rounds together, and
 // the correlation each side's parameter adds
 const getSideAccuracy = (
+  measured: Pick<Measured, 'pairs' | 'rounds'>,
+  group: string,
+): Map<string, Measure> =>
+  keepFor(measured.pairs, `sides:${group}`, () =>
+    measureSides(measured, group),
+  );
+
+const measureSides = (
   { pairs, rounds }: Pick<Measured, 'pairs' | 'rounds'>,
   group: string,
 ): Map<string, Measure> => {
