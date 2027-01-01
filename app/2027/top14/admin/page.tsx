@@ -1,3 +1,4 @@
+import { Fragment } from 'react';
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
 import { getAdminData } from '@/app/lib/adminData';
@@ -68,29 +69,32 @@ const AdminPage = async () => {
         the player projection against past rounds.
       </p>
       <BudgetSolverLink />
-      <WeatherSaver currentRound={currentRound} />
-      <RefereeSaver currentRound={currentRound} />
-      <OutsideImporter importedAt={(await getSavedOutside()).importedAt} />
-      <BookmakerOddsEditor
-        currentRound={currentRound}
-        initial={await getRoundOdds(currentRound)}
-      />
-      <TryScorerOddsEditor
-        currentRound={currentRound}
-        matches={tryOddsMatches}
-        players={players}
-      />
-      <TeamsheetsEditor
-        round={currentRound}
-        clubs={clubs}
-        players={players}
-        initial={savedTeamsheets}
-        tryOdds={Object.fromEntries(
-          tryOddsMatches.flatMap((m) =>
-            [m.clubdom, m.clubext].map((club) => [club, m.saved ?? []]),
-          ),
-        )}
-      />
+      {/* another round starts these afresh: their state is of one round */}
+      <Fragment key={currentRound}>
+        <WeatherSaver currentRound={currentRound} />
+        <RefereeSaver currentRound={currentRound} />
+        <OutsideImporter importedAt={(await getSavedOutside()).importedAt} />
+        <BookmakerOddsEditor
+          currentRound={currentRound}
+          initial={await getRoundOdds(currentRound)}
+        />
+        <TryScorerOddsEditor
+          currentRound={currentRound}
+          matches={tryOddsMatches}
+          players={players}
+        />
+        <TeamsheetsEditor
+          round={currentRound}
+          clubs={clubs}
+          players={players}
+          initial={savedTeamsheets}
+          tryOdds={Object.fromEntries(
+            tryOddsMatches.flatMap((m) =>
+              [m.clubdom, m.clubext].map((club) => [club, m.saved ?? []]),
+            ),
+          )}
+        />
+      </Fragment>
     </div>
   );
 };
