@@ -7,8 +7,7 @@ Blob bucket as production but isolated by a key prefix.
 ## Local data only, without Google
 
 To open the app with the data in `.local-data/`, with no Vercel, Google or
-`.env*` setup (agents do not use this until the agent kit allows it: "Opening the
-pages" in `.claude/rules/agent-kit-project.md`):
+`.env*` setup:
 
 ```bash
 npm install
@@ -16,11 +15,20 @@ npm run dev:local                # http://localhost:3000
 npm run dev:local -- -p 3107     # another port
 ```
 
-Then use **Continue as local admin** on `/signin`. In a git worktree, copy the
-main folder's `.local-data/` into the worktree first; it is gitignored, and
-saves stay in the copy. Keep the file times when copying (`cp -rp`): the backtest
-takes the snapshot file's time as the extension's last update, so a plain `cp -r`
-shows the time of the copy and solves the last played round again.
+Then use **Continue as local admin** on `/signin`. The server listens on
+`127.0.0.1`; there is no real account or password. Agents may use this opted-in
+local sign-in and copy the data only under "Local test sign-ins" and "Opening the
+pages" in `.claude/rules/agent-kit-project.md`. In a git worktree, copy the main
+folder's `.local-data/` into the worktree first. The main folder's `.local-data/`
+is only read and never written. The worktree copy is gitignored, and saves stay in
+the copy. Keep the file times when copying (`cp -rp`): the backtest takes the
+snapshot file's time as the extension's last update, so a plain `cp -r` shows the
+time of the copy and solves the last played round again.
+
+For agents, no browser-profile, sync or online-service sign-in is allowed, and
+Microsoft Edge must never be launched. Nothing from the worktree copy, including
+derived screenshots, figures, logs, paths and aggregates, may leave this computer
+or be included in a commit, pull request or comment.
 
 The user is the one whose players are in `players/2027/dev/`; with several,
 set `LOCAL_SIGNIN_USER_ID`. `LOCAL_DATA_DIR` and `BLOB_PREFIX` can be set in
