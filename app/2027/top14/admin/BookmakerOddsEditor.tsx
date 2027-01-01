@@ -8,7 +8,7 @@ import {
 } from '../bookmakerOdds';
 
 const GAP_REASONS: Record<OddsGap, string> = {
-  noHandicap: 'no handicap found',
+  noHandicap: 'no handicap found; if the match is under way, fetch again once it is finished',
   afterDeadline:
     "bookmakers have handicaps, but none from before the round's first kickoff; fetching again will not fill it",
   oneSided: 'the handicaps are too one-sided to read a margin from',

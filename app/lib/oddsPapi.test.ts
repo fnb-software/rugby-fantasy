@@ -133,8 +133,6 @@ describe("fetchRoundOdds", () => {
   const respond = (endpoint: string) => {
     if (endpoint === "markets") return [definition(10, -4.5)];
     if (endpoint === "fixtures") return fixtures;
-    const markets = (createdAt?: string) =>
-      market(10, price(1.9, createdAt), price(1.9, createdAt));
     if (endpoint === "historical-odds") {
       const history = market(
         10,
@@ -145,7 +143,9 @@ describe("fetchRoundOdds", () => {
     }
     return fixtures.map((f) => ({
       ...f,
-      bookmakerOdds: { bet365: { markets: markets() } },
+      bookmakerOdds: {
+        bet365: { markets: market(10, price(1.9), price(1.9)) },
+      },
     }));
   };
 
