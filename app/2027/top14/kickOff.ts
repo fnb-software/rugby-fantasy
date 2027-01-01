@@ -21,7 +21,7 @@ export const withAllrugbyKickOffs = <
 ): T[] =>
   matches.map((match) => {
     const kickOff = info[match.clubdom]?.kickOff;
-    return kickOff && getKickOff(kickOff)
+    return kickOff
       ? { ...match, date_match: kickOff, horaire_match: true }
       : match;
   });
