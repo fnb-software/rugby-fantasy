@@ -9,6 +9,7 @@ import {
 } from './margins';
 import Explanation from './Explanation';
 import TableScroll from './TableScroll';
+import { getHalfWayCall } from './halfWayCall';
 
 type Source = { label: string; margin: (c: MarginCall) => number | null };
 
@@ -17,16 +18,19 @@ const BIG_MARGINS = [15, 10];
 export const MarginsSections = ({ calls }: { calls: MarginCall[] }) => {
   const [sameMatches, setSameMatches] = useState(false);
   // sources that only some fixtures have, listed once any fixture has them
+  const listed = ({ margin }: Source) => calls.some((c) => margin(c) !== null);
   const guesses: Source[] = [
     { label: 'You', margin: (c: MarginCall) => c.yours },
     { label: 'Bookmakers', margin: (c: MarginCall) => c.book },
     { label: 'Line-up prices', margin: (c: MarginCall) => c.price },
-  ].filter(({ margin }) => calls.some((c) => margin(c) !== null));
+  ].filter(listed);
+  // "Margin accuracy" only, not "Big margins"
+  const blends = [{ label: 'Half way', margin: getHalfWayCall }].filter(listed);
   const usual: Source = {
     label: 'Usual home margin',
     margin: (c) => c.homeAverage,
   };
-  const sources = [...guesses, usual];
+  const sources = [...guesses, ...blends, usual];
   // each source on every fixture it covers, or all of them on the fixtures
   // that every source covers
   const covered = (source: Source) =>
@@ -62,6 +66,7 @@ export const MarginsSections = ({ calls }: { calls: MarginCall[] }) => {
             'Small gaps are noise: over 45 matches, a gap of 0.2 in average miss is 9 points in total.',
             'Every played match counts from round 1. Each source is measured on the matches it covers, so the "Matches" column differs: "You" only has the rounds you saved, "Line-up prices" starts at round 3 (it needs earlier rounds to fit), Tick "Same matches only" to compare them all on the matches every source covers.',
             '"Line-up prices" uses the prices of those who appeared; bookmaker odds are fetched on the admin page.',
+            '"Half way" is the bookmaker margin moved half way to the line-up price margin. It covers only matches with both margins.',
           ]}
         />
         <label className="flex items-center gap-2">
