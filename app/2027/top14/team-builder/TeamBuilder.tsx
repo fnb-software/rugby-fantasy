@@ -62,6 +62,7 @@ import {
   WET_LABEL,
 } from './builderSettings';
 import { getStarterScore } from './starterScore';
+import { getCappedStarterPoints } from './marginCap';
 import MissingInputsNote from '../MissingInputsNote';
 import { getWetClubs, WET_POINTS } from '../matchHints';
 import { getHighScoringClubs, REFEREE_POINTS } from '../referees';
@@ -491,7 +492,7 @@ const TeamBuilder = ({
     const nextRoundPoints = nextRound && getRoundOnlyPoints(nextRound);
     const starterNextRoundPoints = nextRound?.titulaire ? nextRoundPoints : 0;
     const subNextRoundPoints = nextRound?.remplacant ? nextRoundPoints : 0;
-    const { projection, benchProjection } = projectRoles({
+    const fixture = {
       player: p,
       isMatchHome,
       // when looking at a past round, use its actual result
@@ -502,7 +503,8 @@ const TeamBuilder = ({
       maxRound: maxRound || undefined,
       benchTryCap: useBenchTryCap,
       starterFade: getStarterFade(fadeOverride),
-    });
+    };
+    const { projection, benchProjection } = projectRoles(fixture);
     const nextRoundMinutes = nextRound?.minutes;
     const actualTeamPoints =
       (projection.expectedTeamPoints * nextRoundMinutes) / 80;
@@ -592,15 +594,13 @@ const TeamBuilder = ({
       useReferee && starts && refereeClubs.includes(p.club)
         ? REFEREE_POINTS
         : 0;
-    const venueModifier =
+    const venue =
       matchModifier === 'off' || !isTeamsheetStarter || maxRound
-        ? 0
-        : getVenueModifier({
-            model: venueModel,
-            playerId: p.id,
-            isHome: isMatchHome,
-            margin: teamResultsExpected[p.club] ?? 0,
-          });
+        ? undefined
+        : { model: venueModel, playerId: p.id, isHome: isMatchHome };
+    const venueModifier = venue
+      ? getVenueModifier({ ...venue, margin: fixture.margin })
+      : 0;
     // a thin record's minutes are mixed like its points, and the team points
     // follow them
     const subMinutes = mixed
@@ -614,8 +614,8 @@ const TeamBuilder = ({
       ? (projection.expectedBenchTeamPoints * subMinutes) / 80
       : projection.expectedSubTeamPoints;
     const slumpIncluded = useSlump && starts;
-    const starter = getStarterScore({
-      projection,
+    // what goes into a starter's score whatever the margin
+    const starterParts = {
       price: usePriceShrink && starts
         ? { prior: pricePrior, weight: priceWeight }
         : undefined,
@@ -632,9 +632,13 @@ const TeamBuilder = ({
         slumpIncluded && slump
           ? STARTER_FORMULA.slump.weight * (slump.recent - slump.average)
           : 0,
-      venue: venueModifier,
       wet: wetPoints,
       referee: refereePoints,
+    };
+    const starter = getStarterScore({
+      ...starterParts,
+      projection,
+      venue: venueModifier,
     });
     const thinModifier =
       thinRole === 'starter' ? starter.mixModifier : benchModifier;
@@ -697,6 +701,10 @@ const TeamBuilder = ({
       shirtNumber,
       venueModifier,
       thinModifier,
+      // for the captain list only: no total or solver input may use it
+      cappedStarterPoints: isTeamsheetStarter
+        ? getCappedStarterPoints({ fixture, venue, score: starterParts })
+        : starter.points,
       slumpModifier: starter.slumpModifier,
       wetPoints,
       refereePoints,

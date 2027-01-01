@@ -16,8 +16,8 @@ import {
   type Group,
   type Pair,
 } from './accuracy';
+import { clipMargins } from '../../team-builder/marginCap';
 import {
-  clipMargins,
   IDEAS as STARTER_IDEAS,
   type Row,
   type Settings,
