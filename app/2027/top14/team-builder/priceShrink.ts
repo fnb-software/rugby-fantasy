@@ -8,6 +8,8 @@ import { blendAverage } from '../admin/backtest/backtest';
 
 // The price counts as this many matches
 export const PRICE_WEIGHT = 5;
+// the heavier pull the backtest tries and the settings offer for starters
+export const HEAVY_PRICE_WEIGHT = 8;
 
 // individual points by price, for each position: average = a + b * price
 export type PriceModels = Record<string, { a: number; b: number }>;
@@ -109,12 +111,13 @@ export const getPriceShrinkModifier = ({
   average,
   count,
   prior,
+  weight = PRICE_WEIGHT,
 }: {
   average: number;
   count: number;
   prior: number | undefined;
+  weight?: number;
 }): number | undefined =>
   prior === undefined
     ? undefined
-    : blendAverage({ average, count, typical: prior, weight: PRICE_WEIGHT }) -
-      average;
+    : blendAverage({ average, count, typical: prior, weight }) - average;

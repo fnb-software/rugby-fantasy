@@ -96,6 +96,13 @@ describe('getPriceShrinkModifier', () => {
     assert.equal(getPriceShrinkModifier({ average: 10, count: 5, prior: 5 }), -2.5);
   });
 
+  it('takes another weight', () => {
+    assert.equal(
+      getPriceShrinkModifier({ average: 18, count: 8, prior: 2, weight: 8 }),
+      -8,
+    );
+  });
+
   it('is undefined without a price line', () => {
     assert.equal(
       getPriceShrinkModifier({ average: 10, count: 5, prior: undefined }),

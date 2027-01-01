@@ -8,6 +8,13 @@ export const MAX_TRIES = 1;
 // half a try ordered bench players better in both seasons
 export const MAX_BENCH_TRIES = 0.5;
 
+// The backtest's fades (experiments.ts), which the settings offer for starters
+export const SLOW_FADE = 0.9;
+// The latest three results weigh almost the same, then each older one halves:
+// 1, .98, .95, .48, .24, .12 (the sixth back counts a ninth of the latest)
+export const PLATEAU_FADE: Fade = (ago) =>
+  ago < 3 ? 1 - 0.025 * ago : 0.95 * 0.5 ** (ago - 2);
+
 // Used when a player has no appearance in a role, so team points still show.
 const DEFAULT_STARTER_MINUTES = 60;
 const DEFAULT_SUB_MINUTES = 20;

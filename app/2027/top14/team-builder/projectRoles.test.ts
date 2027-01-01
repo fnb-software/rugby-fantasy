@@ -27,6 +27,8 @@ describe('builder defaults', () => {
       matchModifier: 'venue',
       benchTryCap: true,
       priceShrink: true,
+      priceWeightOverride: 'default',
+      fadeOverride: 'default',
       benchPrice: true,
       benchThinRecords: true,
       benchStarts: true,
@@ -40,6 +42,8 @@ describe('builder defaults', () => {
       benchTries: true,
       benchThin: true,
       price: true,
+      priceWeightOverride: 'default',
+      fadeOverride: 'default',
       benchPrice: true,
       starts: true,
       benchStartsOverride: 'default',
@@ -70,6 +74,29 @@ describe('builder defaults', () => {
       'starters: home, price · bench: try cap, thin, price',
     );
   });
+
+  it('label the starters’ Promising choices', () => {
+    assert.equal(
+      describeOptions({
+        ...DEFAULT_OPTIONS,
+        priceWeightOverride: 'heavy',
+        fadeOverride: 'slow',
+      }),
+      'starters: home, price weight 8, fade 0.9 · bench: try cap, thin, price, starts',
+    );
+  });
+
+  it('leave the weight out of the label while the price pull is off', () => {
+    assert.equal(
+      describeOptions({
+        ...DEFAULT_OPTIONS,
+        price: false,
+        priceWeightOverride: 'heavy',
+        fadeOverride: 'plateau',
+      }),
+      'starters: home, fade after last 3 · bench: try cap, thin, price, starts',
+    );
+  });
 });
 
 describe('projectRoles', () => {
@@ -96,5 +123,39 @@ describe('projectRoles', () => {
 
   it('caps nothing for a past round', () => {
     assert.deepEqual(averages(true, 3), averages(false, 3));
+  });
+
+  // one start with three tries, then one without
+  const faded = {
+    ...fixture,
+    player: {
+      ...player,
+      stats: { detail: [game(1, true, 3), game(2, true, 0), game(3, false, 1)] },
+    },
+    benchTryCap: true,
+  };
+
+  it('fades the starter average only', () => {
+    const plain = projectRoles(faded);
+    const { projection, benchProjection } = projectRoles({
+      ...faded,
+      starterFade: 0.5,
+    });
+    assert.ok(
+      projection.starterPlayerAverage < plain.projection.starterPlayerAverage,
+    );
+    assert.equal(
+      projection.plainStarterPlayerAverage,
+      plain.projection.starterPlayerAverage,
+    );
+    assert.equal(projection.expectedSubPoints, plain.projection.expectedSubPoints);
+    assert.deepEqual(benchProjection, plain.benchProjection);
+  });
+
+  it('fades nothing for a past round', () => {
+    assert.deepEqual(
+      projectRoles({ ...faded, maxRound: 3, starterFade: 0.5 }),
+      projectRoles({ ...faded, maxRound: 3 }),
+    );
   });
 });

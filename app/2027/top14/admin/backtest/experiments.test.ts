@@ -17,7 +17,11 @@ import {
   type Variant,
 } from './experiments.js';
 import { predictRound } from './backtest.js';
-import { getBuilderPrediction } from '../../team-builder/builderPrediction.js';
+import {
+  DEFAULT_OPTIONS,
+  getBuilderPrediction,
+  type BuilderOptions,
+} from '../../team-builder/builderPrediction.js';
 import { getVenueModel } from '../../team-builder/venueModifier.js';
 
 // the ideas that would move a bench score too if nothing held them to starters
@@ -221,6 +225,47 @@ describe('predictVariant', () => {
         round: data.round,
         bookMargins: { [data.matches[0]!.clubdom]: 8 },
       }),
+    );
+  });
+
+  const builder = (options: Partial<BuilderOptions>) => {
+    const data = makeRound();
+    return getBuilderPrediction({
+      players: data.players,
+      fixtures: data.fixtures,
+      round: data.round,
+      bookMargins: { [data.matches[0]!.clubdom]: 8 },
+      options: { ...DEFAULT_OPTIONS, ...options },
+    })!;
+  };
+  const choices: [string, Partial<BuilderOptions>][] = [
+    ['price8', { priceWeightOverride: 'heavy' }],
+    ['fade90', { fadeOverride: 'slow' }],
+    ['plateau', { fadeOverride: 'plateau' }],
+  ];
+  for (const [key, options] of choices) {
+    it(`predicts "${key}" as the team builder's Promising choice does`, () => {
+      const variant = VARIANTS.find((v) => v.key === key)!;
+      assert.deepEqual(
+        builder(options),
+        predictVariant({ ...makeRound(), variant }),
+      );
+    });
+
+    it(`moves starter scores only with "${key}"`, () => {
+      const [chosen, plain] = [builder(options), builder({})];
+      assert.notDeepEqual(chosen, plain);
+      assert.deepEqual(
+        chosen.map((p) => p.expectedSubPoints),
+        plain.map((p) => p.expectedSubPoints),
+      );
+    });
+  }
+
+  it('ignores the price weight while the price pull is off', () => {
+    assert.deepEqual(
+      builder({ price: false, priceWeightOverride: 'heavy' }),
+      builder({ price: false }),
     );
   });
 

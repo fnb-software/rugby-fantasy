@@ -5,6 +5,8 @@ import { POSITION_LABELS } from '../statsUtil';
 import {
   BENCH_STARTS_LABEL,
   BENCH_STARTS_SCALE_LABELS,
+  FADE_LABELS,
+  PRICE_WEIGHT_LABELS,
   type BuilderSwitches,
 } from './builderSettings';
 
@@ -111,12 +113,11 @@ export const describeSettings = ({
       lines.push(`${label} ${saved[key] ? 'on' : 'off'}`);
     }
   }
-  const savedOverride = saved.benchStartsOverride ?? 'default';
-  const screenOverride = screen.benchStartsOverride ?? 'default';
-  if (savedOverride !== screenOverride) {
-    lines.push(
-      `Bench starts scale (bench): ${BENCH_STARTS_SCALE_LABELS[savedOverride]}`,
-    );
+  for (const [key, label, labels] of OVERRIDES) {
+    const value = saved[key] ?? 'default';
+    if (value !== (screen[key] ?? 'default')) {
+      lines.push(`${label}: ${(labels as Record<string, string>)[value]}`);
+    }
   }
   if (saved.matchModifier !== screen.matchModifier) {
     lines.push(
@@ -208,6 +209,17 @@ const TOGGLES = [
   ['benchPrice', 'Price pull (bench)'],
   ['benchThinRecords', 'Blending for thin records (bench)'],
   ['benchStarts', BENCH_STARTS_LABEL],
+] as const;
+
+// the Promising selects; a team saved without one counts as on its default
+const OVERRIDES = [
+  ['priceWeightOverride', 'Price pull weight (starters)', PRICE_WEIGHT_LABELS],
+  ['fadeOverride', 'Fade (starters)', FADE_LABELS],
+  [
+    'benchStartsOverride',
+    'Bench starts scale (bench)',
+    BENCH_STARTS_SCALE_LABELS,
+  ],
 ] as const;
 
 const MATCH_MODIFIERS = {
