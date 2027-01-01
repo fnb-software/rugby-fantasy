@@ -7,6 +7,7 @@ import {
   COMPARISON_STARTS,
   getChange,
   getMissingRounds,
+  getPointsRange,
   type ComparisonRound,
   type RoundPoints,
 } from "./formulaComparison";
@@ -120,10 +121,8 @@ describe("comparePoints", () => {
   });
 
   it("has a range from five rounds only", () => {
-    const rounds = (count: number) =>
-      Array.from({ length: count }, (_, i) => makePoints(i + 4));
-    assert.equal(comparePoints(rounds(4)).difference!.gap, null);
-    assert.equal(comparePoints(rounds(5)).difference!.gap!.low, 10);
+    assert.equal(getPointsRange([10, 10, 10, 10]), null);
+    assert.equal(getPointsRange([10, 10, 10, 10, 10])!.low, 10);
   });
 });
 

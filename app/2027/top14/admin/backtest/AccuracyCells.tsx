@@ -69,17 +69,19 @@ export const GapCell = ({
   gap,
   lowerIsBetter,
   digits = GAP_DIGITS,
+  className = '',
 }: {
   gap: Gap | null;
   // below zero is the good side
   lowerIsBetter?: boolean;
   digits?: number;
+  className?: string;
 }) => {
   // the ends keep their sign at zero: it says on which side of zero they are
   const sign = (x: number) => `${x >= 0 ? '+' : ''}${x.toFixed(digits)}`;
   return (
     <td
-      className={gap ? getToneClass(getGapTone(gap, lowerIsBetter, digits)) : undefined}
+      className={`${className} ${(gap && getToneClass(getGapTone(gap, lowerIsBetter, digits))) || ''}`}
     >
       {gap ? (
         <>

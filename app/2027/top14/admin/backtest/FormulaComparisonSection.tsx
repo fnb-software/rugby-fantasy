@@ -3,6 +3,7 @@ import { Fragment, useMemo } from "react";
 import type { Match, Prediction } from "./backtest";
 import { GapCell } from "./AccuracyCells";
 import Explanation from "./Explanation";
+import { keepFor } from "./ExperimentAccuracy";
 import {
   CHANGES,
   COLUMNS,
@@ -12,6 +13,7 @@ import {
   getChange,
   getComparisonRound,
   getMissingRounds,
+  getPointsRange,
   MIN_RANGE_ROUNDS,
   RESAMPLES,
   STARTERS,
@@ -94,9 +96,7 @@ const FormulaComparisonSections = ({
         return {
           source,
           measured,
-          changes: getChangeRows(
-            measured.filter(({ round }) => round >= COMPARISON_STARTS[0]!),
-          ),
+          changes: getChangeRows(measured),
           periods: COMPARISON_STARTS.map((from) => ({
             from,
             accuracy: compareAccuracy(
@@ -165,7 +165,7 @@ const FormulaComparisonSections = ({
               why="Each of the formula's modifiers is too small to prove on its own, so the formula is judged as a whole: look here every few rounds. Nothing here changes it."
               read={[
                 `"Team builder" is the starters' formula and "Plain" the price pull alone, both with ${source.margins} and the same bench. Accuracy is measured on all starters, the same ones for both.`,
-                `"Correlation" says how well the predictions order the players (higher is better), "Error" is the average gap in points (lower is better). "Gain" is Team builder's correlation minus Plain's, with its 95% and 99% ranges from resampling whole rounds (${RESAMPLES} times). A range wholly above zero is hard to put down to luck; one that crosses zero is not settled.`,
+                `"Correlation" says how well the predictions order the players (higher is better), "Error" is the average gap in points (lower is better). "Gain" is Team builder's correlation minus Plain's, with its 95% and 99% ranges from resampling whole rounds (${RESAMPLES} times). A range wholly above zero is hard to put down to luck; one that crosses zero is not settled. A gain or a points difference is green or red when its whole 95% range is on one side of zero.`,
                 '"Points a round" is the real score of each round\'s solved team, supersub and captain bonus not counted, over the rounds solved for both. "Without the best round" leaves out the highest round of that row: of the column\'s points, or of the difference.',
                 'Points are read from saved scores only: this section solves nothing. "Run experiments" solves them, "Team builder" always and "Plain" when a "Plain + it" box is ticked (one is, to start), from "From round" on. A round whose score may not be saved (see the notes under "Starters") stays "not solved".',
                 `This table does not follow "From round". Round ${COMPARISON_STARTS[0]} on includes the rounds the formula was chosen on, so its gain is probably flattering; round ${COMPARISON_STARTS[1]} on is the review rounds. There is no range under ${MIN_RANGE_ROUNDS} rounds.`,
@@ -297,6 +297,12 @@ const PeriodRows = ({
     );
   };
   const difference = points?.difference;
+  // kept by its rounds' differences, as resampling them at each render is slow
+  const range =
+    points &&
+    keepFor(accuracy, points.differences.join(), () =>
+      getPointsRange(points.differences),
+    );
   return (
     <>
       {heading}
@@ -346,8 +352,12 @@ const PeriodRows = ({
           </>
         ) : (
           <>
-            {difference.gap ? (
-              <GapCell gap={difference.gap} digits={POINTS_DIGITS} />
+            {range ? (
+              <GapCell
+                gap={range}
+                digits={POINTS_DIGITS}
+                className={COLUMN_GROUP}
+              />
             ) : (
               <td className={COLUMN_GROUP}>
                 {show(difference.average, POINTS_DIGITS)}

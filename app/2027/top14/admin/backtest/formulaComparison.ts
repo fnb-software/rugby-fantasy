@@ -8,7 +8,6 @@ import {
   getCorrelationRanges,
   getMeanGap,
   getPairs,
-  type Gap,
   type Group,
   type Pair,
 } from "./accuracy";
@@ -133,45 +132,42 @@ export type RoundPoints = {
   plain: number | undefined;
 };
 
-type Points = {
-  average: number;
-  withoutBest: number | null;
-  gap: Gap | null;
-};
-
 // Points a round over the rounds solved for both, so that they compare like with
 // like; null when there is none
 export const comparePoints = (rounds: RoundPoints[]) => {
   const solved = rounds.flatMap(({ builder, plain }) =>
     builder === undefined || plain === undefined ? [] : [{ builder, plain }],
   );
-  const measure = (values: number[]): Points | null =>
+  const measure = (values: number[]) =>
     values.length
       ? {
           average: mean(values)!,
           withoutBest: mean([...values].sort((a, b) => b - a).slice(1)),
-          gap:
-            values.length < MIN_RANGE_ROUNDS
-              ? null
-              : getMeanGap(values, RESAMPLES),
         }
       : null;
   const unsolved = (column: "builder" | "plain") =>
     rounds.filter((r) => r[column] === undefined).map(({ round }) => round);
+  // the same points added up in another order can differ by 1e-13
+  const differences = solved.map(
+    ({ builder, plain }) => Math.round((builder - plain) * 100) / 100,
+  );
   return {
     // rounds solved for both
     solved: solved.length,
     builder: measure(solved.map(({ builder }) => builder)),
     plain: measure(solved.map(({ plain }) => plain)),
-    // the same points added up in another order can differ by 1e-13
-    difference: measure(
-      solved.map(
-        ({ builder, plain }) => Math.round((builder - plain) * 100) / 100,
-      ),
-    ),
+    difference: measure(differences),
+    // round by round, for `getPointsRange`
+    differences,
     unsolved: { builder: unsolved("builder"), plain: unsolved("plain") },
   };
 };
+
+// The range of the difference in points: resampled, so not for every render
+export const getPointsRange = (differences: number[]) =>
+  differences.length < MIN_RANGE_ROUNDS
+    ? null
+    : getMeanGap(differences, RESAMPLES);
 
 // The rounds whose saved weather or referees are not all there
 export const getMissingRounds = (
