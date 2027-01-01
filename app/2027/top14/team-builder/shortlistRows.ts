@@ -90,6 +90,8 @@ export const useShortlistRow = ({
     const plain = isSub
       ? p.subPlayerAverage + p.expectedSubTeamPoints
       : p.plainStarterPlayerAverage + p.plainStarterTeamPoints;
+    // "current" with the margin capped (marginCap.ts): starters only
+    const capped: number = isSub ? current : p.cappedStarterPoints;
     return {
       player: p,
       plain: plain * factor,
@@ -99,6 +101,8 @@ export const useShortlistRow = ({
       defaultMinutes,
       typed: typed !== undefined,
       current: current * factor,
+      capped: capped * factor,
+      defaultCapped: typed === undefined ? undefined : capped,
       blended: blended * factor,
       estimate: estimate(typed ?? defaultMinutes),
       // set when the minutes were typed over

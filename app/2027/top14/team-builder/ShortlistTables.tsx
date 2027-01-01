@@ -30,6 +30,7 @@ const CHECK_COLUMNS: { key: SupersubCheck['key']; label: string }[] = [
 export const StarterTable = ({
   rows,
   highlightIds,
+  withCapped,
   breaks,
   showActual,
   margins,
@@ -39,6 +40,8 @@ export const StarterTable = ({
 }: ShortlistProps & {
   rows: ShortlistRow[];
   highlightIds?: (number | null)[];
+  // the captain list's, when asked for
+  withCapped?: boolean;
 }) => (
   <TableScroll>
     <table className="w-full rounded-lg bg-white">
@@ -48,7 +51,11 @@ export const StarterTable = ({
           <th className="px-1">Margin</th>
           <th className="px-1">Tries /80</th>
           <th className="px-1 text-left">Latest games</th>
-          <ScoreHeaders withPlain showActual={showActual} />
+          <ScoreHeaders
+            withPlain
+            withCapped={withCapped}
+            showActual={showActual}
+          />
         </tr>
       </thead>
       <tbody>
@@ -83,7 +90,12 @@ export const StarterTable = ({
               minutes={minutes}
               onMinutes={onMinutes}
             />
-            <ScoreCells row={row} withPlain showActual={showActual}>
+            <ScoreCells
+              row={row}
+              withPlain
+              withCapped={withCapped}
+              showActual={showActual}
+            >
               <ActionButton onClick={() => onExcludeStarter(row.player)}>
                 Exclude
               </ActionButton>
@@ -260,9 +272,11 @@ const MinutesCell = ({
 
 const ScoreHeaders = ({
   withPlain,
+  withCapped,
   showActual,
 }: {
   withPlain?: boolean;
+  withCapped?: boolean;
   showActual: boolean;
 }) => (
   <>
@@ -283,6 +297,11 @@ const ScoreHeaders = ({
     >
       Current
     </th>
+    {withCapped && (
+      <th className="px-1" title="Current with margins held within ±5">
+        Capped
+      </th>
+    )}
     <th className="px-1" title="Mixed with the typical score for the position">
       Blended
     </th>
@@ -298,10 +317,12 @@ const ScoreHeaders = ({
 const ScoreCells = ({
   row,
   withPlain,
+  withCapped,
   showActual,
   children,
 }: {
   withPlain?: boolean;
+  withCapped?: boolean;
   showActual: boolean;
   row: {
     player: any;
@@ -311,6 +332,8 @@ const ScoreCells = ({
     defaultEstimate?: number;
     current: number;
     defaultCurrent?: number;
+    capped: number;
+    defaultCapped?: number;
     blended: number;
   };
   children: ReactNode;
@@ -327,6 +350,11 @@ const ScoreCells = ({
     <td className="px-1 text-right text-sm font-bold">
       <Score value={row.current} was={row.defaultCurrent} />
     </td>
+    {withCapped && (
+      <td className="px-1 text-right">
+        <Score value={row.capped} was={row.defaultCapped} />
+      </td>
+    )}
     <td className="px-1 text-right text-slate-500">{row.blended.toFixed(1)}</td>
     {showActual && (
       <td className="px-1 text-center">

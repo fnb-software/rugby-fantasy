@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   BUILDER_PARAMETERS,
   CAPTAIN_VARIANTS,
-  clipMargins,
   DEFAULT_CHOICE,
   getHalfWayMargins,
   getRemovalGain,
@@ -33,6 +32,11 @@ import {
   type BuilderOptions,
 } from '../../team-builder/builderPrediction.js';
 import { getVenueModel } from '../../team-builder/venueModifier.js';
+import {
+  clipMargins,
+  getCappedStarterPoints,
+  MARGIN_CAP,
+} from '../../team-builder/marginCap.js';
 
 // the ideas that would move a bench score too if nothing held them to starters
 const BOTH_ROLES = [
@@ -583,5 +587,42 @@ describe('clipMargins', () => {
       Pau: 3.5,
       Lyon: -3.5,
     });
+  });
+});
+
+describe('the captain list\'s "Capped"', () => {
+  const data = { ...makeRound(), margins: { Pau: 18, Lyon: -18 } };
+  const variant = { key: 'capped', label: 'Capped', venue: true };
+  const column = predictVariant({
+    ...data,
+    variant: { ...variant, marginCap: MARGIN_CAP },
+  });
+
+  it('scores a starter as the "Margins capped" column does', () => {
+    const starters = column.filter((p) => p.isTeamsheetStarter);
+    assert.ok(starters.length);
+    for (const { id, expectedStarterPoints } of starters) {
+      const player = data.players.find((p) => p.id === id)!;
+      const isHome = data.matches[0]!.clubdom === player.club;
+      const capped = getCappedStarterPoints({
+        fixture: {
+          player,
+          isMatchHome: isHome,
+          margin: data.margins[player.club as 'Pau' | 'Lyon'],
+          maxRound: data.round - 1,
+          benchTryCap: true,
+        },
+        venue: { model: data.venueModel, playerId: id, isHome },
+        score: {},
+      });
+      assert.ok(Math.abs(capped - expectedStarterPoints) < 1e-9);
+    }
+  });
+
+  it('differs from the uncapped score on a big margin', () => {
+    assert.notDeepEqual(
+      column.map((p) => p.expectedStarterPoints),
+      predictVariant({ ...data, variant }).map((p) => p.expectedStarterPoints),
+    );
   });
 });
