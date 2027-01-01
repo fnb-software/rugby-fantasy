@@ -1,4 +1,5 @@
 import { formatDayTime } from '../../kickOff';
+import type { SourceKey } from './marginSources';
 import type { Input, RoundStatus } from './savedResults';
 
 const UNSETTLED: Record<NonNullable<RoundStatus['unsettled']>, string> = {
@@ -16,13 +17,21 @@ const MISSING: Record<Input, string> = {
     'a "Referee" score is not saved, for lack of a referee: "Save referees" on the admin page',
 };
 
-const getOddsLine = ({ matches, withOdds }: RoundStatus) => {
+// `pricesToo`: "Line-up prices" is ticked, which needs no odds
+const getOddsLine = (
+  { matches, withOdds }: RoundStatus,
+  pricesToo: boolean,
+) => {
   if (withOdds === matches) return [];
   const fetch = '"Fetch bookmaker odds" on the admin page';
+  const unsolved = pricesToo
+    ? 'nothing on "Bookmakers" or "Half way" is solved'
+    : 'only "Best possible" is solved';
+  const except = pricesToo ? ' (not those of "Line-up prices")' : '';
   return [
     withOdds === 0
-      ? `no bookmaker odds, so only "Best possible" is solved: ${fetch}`
-      : `bookmaker odds for ${withOdds} of ${matches} matches, the others take the usual home margin. Scores are saved, and solved again once more odds are in: ${fetch}`,
+      ? `no bookmaker odds, so ${unsolved}: ${fetch}`
+      : `bookmaker odds for ${withOdds} of ${matches} matches, the others take the usual home margin. Scores are saved, and solved again once more odds are in${except}: ${fetch}`,
   ];
 };
 
@@ -36,22 +45,26 @@ const UNTIL_UPLOAD: Record<'players' | 'teamsheets', string> = {
 
 // Which rounds the solver tables do not save in full, and what would help
 const UnsavedRounds = ({
+  sources,
   rounds,
   statuses,
   snapshotAt,
 }: {
+  // the margin sources ticked
+  sources: SourceKey[];
   rounds: number[];
   statuses: Record<number, RoundStatus>;
   snapshotAt?: number;
 }) => {
+  const pricesToo = sources.includes('price');
   const lines = rounds.flatMap((round) => {
     const status = statuses[round];
     if (!status) return [];
     const { unsettled, untilUpload } = status;
     const inputNotes = [
-      ...getOddsLine(status),
-      // without any odds, neither column is solved
-      ...(status.withOdds
+      ...getOddsLine(status, pricesToo),
+      // without any odds, neither column is solved on them
+      ...(status.withOdds || pricesToo
         ? status.missing.map((input) => MISSING[input])
         : []),
     ];

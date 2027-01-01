@@ -74,14 +74,12 @@ export const getUnavailable = ({
   wet,
   referee,
   rest,
-  halfToPrice,
-}: Pick<Variant, 'wet' | 'referee' | 'rest' | 'halfToPrice'>):
+}: Pick<Variant, 'wet' | 'referee' | 'rest'>):
   | string
   | undefined => {
   if (wet) return 'no saved weather';
   if (referee) return 'no saved referees';
   if (rest) return 'no European or international matches';
-  if (halfToPrice) return 'its margins are already line-up price';
   return undefined;
 };
 

@@ -3,8 +3,8 @@
 import { getHalfWayMargins } from './experiments';
 import type { MarginCall } from './margins';
 
-// The experiments' blend for one match; null without both margins, where the
-// experiments would keep the bookmaker's
+// The blend of the "Half way" margin source for one match; null without both
+// margins, where that source keeps the bookmaker's
 export const getHalfWayCall = ({
   book,
   price,

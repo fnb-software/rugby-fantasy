@@ -5,12 +5,9 @@ import {
   mean,
   predictRound,
   withHindsight,
-  type Prediction,
-  type Margins,
   type Match,
 } from './backtest';
 import { getVenueModel } from '../../team-builder/venueModifier';
-import { getPlayedClubMargins } from '../../team-builder/priceMargin';
 import { getPlayedBackModel } from './unitStrength';
 import type { Lineups } from './shirtNumbers';
 import {
@@ -28,7 +25,18 @@ import ExperimentChoice from './ExperimentChoice';
 import ParameterSections from './ParameterSections';
 import LastSeasonControls from './LastSeasonControls';
 import type { LastSeason } from './useLastSeason';
-import { AccuracyTables, useAccuracy } from './ExperimentAccuracy';
+import {
+  AccuracyTables,
+  SECTION_GROUPS,
+  useAccuracy,
+} from './ExperimentAccuracy';
+import SourceComparison from './SourceComparison';
+import {
+  getPastHost,
+  onSource,
+  type Source,
+  type SourceKey,
+} from './marginSources';
 import {
   BEST_COLUMN,
   experimentColumn,
@@ -37,7 +45,8 @@ import {
 
 type Result = {
   round: number;
-  scores: Record<string, number>;
+  // by margin source, then column
+  scores: Partial<Record<SourceKey, Record<string, number>>>;
   best?: number;
   error?: string;
 };
@@ -45,7 +54,7 @@ type Result = {
 const ExperimentRunner = ({
   players,
   fixtures,
-  clubMargins,
+  sources,
   leaders,
   league,
   lineups,
@@ -61,8 +70,8 @@ const ExperimentRunner = ({
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
-  // bookmaker margins by club, per round (rounds without odds are missing)
-  clubMargins: Record<string, Margins>;
+  // the ticked margin sources
+  sources: Source[];
   // average points of the leaders by round
   leaders: Record<string, number>;
   // best points of the friends' league's top players by round
@@ -100,12 +109,14 @@ const ExperimentRunner = ({
   const variants = getVariants(chosen);
 
   const rounds = getTestableRounds(players).filter(
-    (round) => round >= fromRound && clubMargins[String(round)],
+    (round) =>
+      round >= fromRound &&
+      sources.some(({ clubMargins }) => clubMargins[String(round)]),
   );
   const accuracyState = useAccuracy({
     players,
     fixtures,
-    clubMargins,
+    sources,
     lineups,
     wetClubs,
     refereeClubs,
@@ -114,6 +125,7 @@ const ExperimentRunner = ({
     variants,
   });
   const busy = running || accuracyState.measuring;
+  const pastHost = getPastHost(sources);
   useEffect(() => onBusy(busy), [busy, onBusy]);
 
   const run = async () => {
@@ -122,43 +134,50 @@ const ExperimentRunner = ({
     setRan(variants);
     const saving = cache.startRun();
     for (const round of rounds) {
-      const result: Result = { round, scores: {} };
+      const own = sources.filter(
+        ({ clubMargins }) => clubMargins[String(round)],
+      );
+      const result: Result = {
+        round,
+        scores: Object.fromEntries(own.map(({ key }) => [key, {}])),
+      };
       try {
         const matches = fixtures[round] ?? [];
-        const margins = clubMargins[String(round)];
         const venueModel = getVenueModel(players, fixtures, round);
-        const priceMargins = getPlayedClubMargins(players, fixtures, round);
         const backModel = getPlayedBackModel(players, fixtures, round);
         const everyone = predictRound({ players, matches, round, margins: {} });
-        const steps = variants.length + 1;
+        const steps = variants.length * own.length + 1;
         const show = (step: number, label: string) =>
           setProgress(`Round ${round}: ${label} (solve ${step} of ${steps})`);
         result.best = await saving.score(round, BEST_COLUMN, () => {
           show(1, 'Best possible');
           return solveAndScore(withHindsight(everyone), everyone);
         });
-        for (const [i, variant] of variants.entries()) {
-          result.scores[variant.key] = await saving.score(
-            round,
-            experimentColumn(variant),
-            () => {
-              show(i + 2, variant.label);
-              const predictions = predictVariant({
-                players,
-                matches,
-                round,
-                margins,
-                venueModel,
-                priceMargins,
-                backModel,
-                variant,
-                wetClubs: wetClubs[round],
-                refereeClubs: refereeClubs[round],
-                recentMinutes: recentMinutes[round],
-              });
-              return solveAndScore(predictions, predictions);
-            },
-          );
+        let step = 1;
+        for (const source of own) {
+          for (const variant of variants) {
+            step++;
+            result.scores[source.key]![variant.key] = await saving.score(
+              round,
+              onSource(experimentColumn(variant), source.key),
+              () => {
+                show(step, `${variant.label}${source.suffix}`);
+                const predictions = predictVariant({
+                  players,
+                  matches,
+                  round,
+                  margins: source.clubMargins[String(round)]!,
+                  venueModel,
+                  backModel,
+                  variant,
+                  wetClubs: wetClubs[round],
+                  refereeClubs: refereeClubs[round],
+                  recentMinutes: recentMinutes[round],
+                });
+                return solveAndScore(predictions, predictions);
+              },
+            );
+          }
         }
       } catch (e) {
         console.error(`Experiment on round ${round} failed`, e);
@@ -171,20 +190,6 @@ const ExperimentRunner = ({
     setProgress('');
   };
 
-  const complete = results.filter(
-    (r) => r.best && ran.every(({ key }) => r.scores[key] !== undefined),
-  );
-  const averageShare = (key: string) =>
-    percent(mean(complete.map((r) => r.scores[key] / r.best!)));
-  const averageGain = (key: string) => {
-    const gain = mean(
-      complete.map((r) => r.scores[key] - r.scores[REFERENCE.key]),
-    );
-    return gain === null ? '-' : formatDifference(gain, 1);
-  };
-  const wins = (key: string) =>
-    complete.filter((r) => r.scores[key] > r.scores[REFERENCE.key]).length;
-
   return (
     <>
     <section className="flex flex-col gap-2 items-start">
@@ -192,7 +197,7 @@ const ExperimentRunner = ({
       <Explanation
         why="Shows what each of the team builder's parameters is still worth, and whether another idea would add to them, without running the whole backtest. Three tables, one row per parameter: the team builder's own, the promising ones, and the others."
         read={[
-          '"Team builder" is the same column as in "Solver team score" below: bookmaker margins, the parameters of the first table, and its bench settings (half a try a match at most, bench starts scaled by position, the bench price pull, the thin-record mix).',
+          '"Team builder" is the same column as in "Solver team score" below: the parameters of the first table, and its bench settings (half a try a match at most, bench starts scaled by position, the bench price pull, the thin-record mix), on the bookmakers\' margins unless others are ticked under "Margins". With several ticked, each has its own tables, and a column is always compared with the team builder on the same margins.',
           '"Plain" here is the projection with none of the first table\'s parameters: average individual points, plus the team points of the predicted margin. The bench is still scored as the team builder does, so it differs from the full backtest\'s "Plain" in bench scores only. Every column of these three tables changes starters\' scores only. What an idea does to the bench is measured in the Supersub section.',
           '"Plain + it" is the parameter on its own, against "Plain". "Team builder without it" (first table) or "Team builder + it" (the others) is what it does among the rest, against "Team builder". A replacement (another weight) takes the place of what it replaces.',
           '"It adds" is with it minus without it: above zero, it helps. The first table\'s "Team builder without it" side reads the other way, "Without it" being without minus with: below zero, it helps. "Error · correlation" is the column\'s own: the average gap in points between prediction and result (lower is better), and how well it orders players (higher is better). The differences in correlation and in points a round come with a 95% range from resampling whole rounds: green or red when the whole range is on one side of zero, anything else could be luck. With fewer than three rounds, or a gap that shows as zero, neither colour.',
@@ -210,8 +215,8 @@ const ExperimentRunner = ({
         disabled={running || accuracyState.measuring}
       />
       <p className="max-w-2xl text-gray-600">
-        A round needs {variants.length + 1} scores, and only those not saved
-        yet are solved; measuring accuracy solves nothing.
+        A round needs {variants.length * sources.length + 1} scores, and only
+        those not saved yet are solved; measuring accuracy solves nothing.
       </p>
       {progress && <p className="text-gray-600">{progress}</p>}
       <div className="flex gap-2">
@@ -232,15 +237,30 @@ const ExperimentRunner = ({
             : 'Run experiments'}
         </button>
       </div>
-      <ParameterSections
-        measured={accuracyState.measured}
-        group={group}
-        results={results}
-        chosen={chosen}
-        setChosen={setChosen}
-        disabled={running || accuracyState.measuring}
-        past={lastSeason.past}
-      />
+      {sources.length > 1 && (
+        <SourceComparison
+          sources={sources}
+          solved={results}
+          measured={accuracyState.measured}
+          group={group}
+          groupLabel={
+            SECTION_GROUPS.find(({ key }) => key === group)!.label
+          }
+        />
+      )}
+      {sources.map((source) => (
+        <ParameterSections
+          key={source.key}
+          source={source}
+          measured={accuracyState.measured[source.key]}
+          group={group}
+          results={results}
+          chosen={chosen}
+          setChosen={setChosen}
+          disabled={running || accuracyState.measuring}
+          past={source.key === pastHost ? lastSeason.past : undefined}
+        />
+      ))}
       <LastSeasonControls
         season={lastSeason}
         variants={variants}
@@ -248,123 +268,173 @@ const ExperimentRunner = ({
       />
     </section>
     {children}
-    {(results.length > 0 || accuracyState.measured) && (
-    <section className="flex flex-col gap-2 items-start">
-      <h2 className="font-bold">Experiments: results in detail</h2>
-      {results.length > 0 && (
-        <>
-          <h3 className="font-bold">Solved teams, round by round</h3>
-          <p className="max-w-2xl text-gray-600">
-            The real score of each column&apos;s solved team. &quot;Best
-            possible&quot; is the team the solver picks knowing the results,
-            scored the same way. &quot;Gain&quot; and &quot;Rounds won&quot; are
-            against &quot;Team builder&quot;.
-          </p>
-        <TableScroll>
-          <table className="text-right">
-            <thead>
-              <tr>
-                <th className="text-left">Round</th>
-                {ran.map(({ key, label }) => (
-                  <th
-                    key={key}
-                    className={key === REFERENCE.key ? REFERENCE_COLUMN : undefined}
-                  >
-                    {label}
-                  </th>
-                ))}
-                <th className={COLUMN_GROUP}>Best possible</th>
-                <th className="pl-4">Leaders (average)</th>
-                <th className="pl-4">League best</th>
-              </tr>
-            </thead>
-            <tbody>
-              {results.map((r) => (
-                <tr key={r.round}>
-                  <td className="text-left">
-                    {r.round} {r.error}
-                  </td>
-                  {ran.map(({ key }) => (
-                    <td
-                      key={key}
-                      className={key === REFERENCE.key ? REFERENCE_COLUMN : undefined}
-                    >
-                      {format(r.scores[key])}
-                    </td>
-                  ))}
-                  <td className={COLUMN_GROUP}>{format(r.best)}</td>
-                  <td>{format(leaders[String(r.round)])}</td>
-                  <td>{format(league[String(r.round)])}</td>
-                </tr>
-              ))}
-              <tr className="font-bold">
-                <td className="text-left">
-                  Average share of best ({complete.length} rounds)
-                </td>
-                {ran.map(({ key }) => (
-                  <td key={key}>{averageShare(key)}</td>
-                ))}
-                <td></td>
-                <td>
-                  {percent(
-                    mean(
-                      complete.flatMap((r) =>
-                        leaders[String(r.round)] === undefined
-                          ? []
-                          : [leaders[String(r.round)] / r.best!],
-                      ),
-                    ),
-                  )}
-                </td>
-                <td>
-                  {percent(
-                    mean(
-                      complete.flatMap((r) =>
-                        league[String(r.round)] === undefined
-                          ? []
-                          : [league[String(r.round)] / r.best!],
-                      ),
-                    ),
-                  )}
-                </td>
-              </tr>
-              <tr>
-                <td className="text-left">Gain on reference, per round</td>
-                {ran.map(({ key }) => (
-                  <td key={key}>
-                    {key === REFERENCE.key ? '' : averageGain(key)}
-                  </td>
-                ))}
-                <td></td>
-                <td></td>
-                <td></td>
-              </tr>
-              <tr>
-                <td className="text-left">Rounds won against reference</td>
-                {ran.map(({ key }) => (
-                  <td key={key}>
-                    {key === REFERENCE.key
-                      ? ''
-                      : `${wins(key)}/${complete.length}`}
-                  </td>
-                ))}
-                <td></td>
-                <td></td>
-                <td></td>
-              </tr>
-            </tbody>
-          </table>
-        </TableScroll>
-        </>
-      )}
-
-      {accuracyState.measured && (
-        <AccuracyTables measured={accuracyState.measured} />
-      )}
-    </section>
-    )}
+    {sources.map((source) => {
+      const rows = results.flatMap(({ round, scores, best, error }) => {
+        const own = scores[source.key];
+        return own ? [{ round, scores: own, best, error }] : [];
+      });
+      const measured = accuracyState.measured[source.key];
+      if (!rows.length && !measured) return null;
+      return (
+        <section key={source.key} className="flex flex-col gap-2 items-start">
+          <h2 className="font-bold">
+            Experiments: results in detail{source.suffix}
+          </h2>
+          {rows.length > 0 && (
+            <SolvedTeams
+              results={rows}
+              ran={ran}
+              leaders={leaders}
+              league={league}
+            />
+          )}
+          {measured && <AccuracyTables measured={measured} />}
+        </section>
+      );
+    })}
     </>
   );
 };
 
 export default ExperimentRunner;
+
+// --- helpers ---
+
+// The last run's solved teams on one margin source, round by round
+const SolvedTeams = ({
+  results,
+  ran,
+  leaders,
+  league,
+}: {
+  results: {
+    round: number;
+    scores: Record<string, number>;
+    best?: number;
+    error?: string;
+  }[];
+  ran: Variant[];
+  leaders: Record<string, number>;
+  league: Record<string, number>;
+}) => {
+  const complete = results.filter(
+    (r) => r.best && ran.every(({ key }) => r.scores[key] !== undefined),
+  );
+  const averageShare = (key: string) =>
+    percent(mean(complete.map((r) => r.scores[key] / r.best!)));
+  const averageGain = (key: string) => {
+    const gain = mean(
+      complete.map((r) => r.scores[key] - r.scores[REFERENCE.key]),
+    );
+    return gain === null ? '-' : formatDifference(gain, 1);
+  };
+  const wins = (key: string) =>
+    complete.filter((r) => r.scores[key] > r.scores[REFERENCE.key]).length;
+
+  return (
+    <>
+      <h3 className="font-bold">Solved teams, round by round</h3>
+      <p className="max-w-2xl text-gray-600">
+        The real score of each column&apos;s solved team. &quot;Best
+        possible&quot; is the team the solver picks knowing the results, scored
+        the same way. &quot;Gain&quot; and &quot;Rounds won&quot; are against
+        &quot;Team builder&quot;.
+      </p>
+      <TableScroll>
+        <table className="text-right">
+          <thead>
+            <tr>
+              <th className="text-left">Round</th>
+              {ran.map(({ key, label }) => (
+                <th
+                  key={key}
+                  className={key === REFERENCE.key ? REFERENCE_COLUMN : undefined}
+                >
+                  {label}
+                </th>
+              ))}
+              <th className={COLUMN_GROUP}>Best possible</th>
+              <th className="pl-4">Leaders (average)</th>
+              <th className="pl-4">League best</th>
+            </tr>
+          </thead>
+          <tbody>
+            {results.map((r) => (
+              <tr key={r.round}>
+                <td className="text-left">
+                  {r.round} {r.error}
+                </td>
+                {ran.map(({ key }) => (
+                  <td
+                    key={key}
+                    className={key === REFERENCE.key ? REFERENCE_COLUMN : undefined}
+                  >
+                    {format(r.scores[key])}
+                  </td>
+                ))}
+                <td className={COLUMN_GROUP}>{format(r.best)}</td>
+                <td>{format(leaders[String(r.round)])}</td>
+                <td>{format(league[String(r.round)])}</td>
+              </tr>
+            ))}
+            <tr className="font-bold">
+              <td className="text-left">
+                Average share of best ({complete.length} rounds)
+              </td>
+              {ran.map(({ key }) => (
+                <td key={key}>{averageShare(key)}</td>
+              ))}
+              <td></td>
+              <td>
+                {percent(
+                  mean(
+                    complete.flatMap((r) =>
+                      leaders[String(r.round)] === undefined
+                        ? []
+                        : [leaders[String(r.round)] / r.best!],
+                    ),
+                  ),
+                )}
+              </td>
+              <td>
+                {percent(
+                  mean(
+                    complete.flatMap((r) =>
+                      league[String(r.round)] === undefined
+                        ? []
+                        : [league[String(r.round)] / r.best!],
+                    ),
+                  ),
+                )}
+              </td>
+            </tr>
+            <tr>
+              <td className="text-left">Gain on reference, per round</td>
+              {ran.map(({ key }) => (
+                <td key={key}>
+                  {key === REFERENCE.key ? '' : averageGain(key)}
+                </td>
+              ))}
+              <td></td>
+              <td></td>
+              <td></td>
+            </tr>
+            <tr>
+              <td className="text-left">Rounds won against reference</td>
+              {ran.map(({ key }) => (
+                <td key={key}>
+                  {key === REFERENCE.key
+                    ? ''
+                    : `${wins(key)}/${complete.length}`}
+                </td>
+              ))}
+              <td></td>
+              <td></td>
+              <td></td>
+            </tr>
+          </tbody>
+        </table>
+      </TableScroll>
+    </>
+  );
+};

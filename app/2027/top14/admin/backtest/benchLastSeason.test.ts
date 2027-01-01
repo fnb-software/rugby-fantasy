@@ -46,7 +46,7 @@ const fixtures = Object.fromEntries(
 
 const inputs = getSeasonInputs(makePlayers(), fixtures);
 const season = predictBenchSeason(inputs);
-const UNSUPPORTED = ['wet', 'referee', 'halfToPrice'].flatMap((key) => [
+const UNSUPPORTED = ['wet', 'referee'].flatMap((key) => [
   key,
   `plain:${key}`,
 ]);
