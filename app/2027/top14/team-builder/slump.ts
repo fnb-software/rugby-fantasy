@@ -1,8 +1,10 @@
 // A starter well above the others of their position whose last
 // starts fell far below their own average. Recent form does not help players in
 // general, but it did for these, on 2025/26 and on rounds up to 12 of 2026/27.
-// The team builder only hints at it; the backtest tries it in the projection.
+// It is part of the starters' formula (STARTER_FORMULA, builderSettings.ts); with
+// its box unticked the team builder only hints at it.
 import { getRoundPlayerOnlyPoints } from '../statsUtil';
+import { STARTER_FORMULA } from './builderSettings';
 
 // starts needed to have an average worth calling high, and players with that
 // many to rank a position
@@ -13,20 +15,20 @@ const OUTLIER_SHARE = 0.1;
 export const SLUMP_GAMES = 2;
 // in a slump: the last games average this much of the season's, or less
 const SLUMP_RATIO = 0.6;
-// the weight of the last games in the new average
+// the weight of the last games in the new average, unless given
 export const SLUMP_WEIGHT = 0.5;
-// and in the team builder's hint, the user's choice
-export const SLUMP_HINT_WEIGHT = 0.75;
 
 // individual points per start: every earlier one, and the last few
 export type Slump = { average: number; recent: number };
 
 export type SlumpHintData = Slump & {
-  // what the score would gain (below 0: lose) with the rule applied
+  // what the score gains (below 0: loses) with the rule applied
   points: number;
+  // whether the score has it
+  included?: boolean;
 };
 
-// The rule's effect on a starter's score at the hint's weight. A price pull is
+// The rule's effect on a starter's score at the formula's weight. A price pull is
 // applied after it, so shrinks it like the rest of the player's own average.
 export const getSlumpHint = (
   { average, recent }: Slump,
@@ -36,7 +38,7 @@ export const getSlumpHint = (
   average,
   recent,
   points:
-    SLUMP_HINT_WEIGHT *
+    STARTER_FORMULA.slump.weight *
     (recent - average) *
     (pull ? pull.count / (pull.count + pull.weight) : 1),
 });

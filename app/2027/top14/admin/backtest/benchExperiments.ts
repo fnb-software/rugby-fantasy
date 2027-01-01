@@ -8,6 +8,7 @@ import {
   type Margins,
   type Match,
   type Prediction,
+  addClubPoints,
 } from './backtest';
 import {
   getPairs,
@@ -16,7 +17,6 @@ import {
   type Pair,
 } from './accuracy';
 import {
-  addClubPoints,
   clipMargins,
   IDEAS as STARTER_IDEAS,
   type Row,
@@ -77,6 +77,8 @@ export type BenchColumn = {
 };
 
 export type BenchRow = Row & {
+  // every bench row has one
+  alone: Side;
   // an order without points (the checklist): measured by the ranks in a round
   ordinal?: boolean;
   // limits who may be picked and changes no score, so has no accuracy
@@ -180,11 +182,21 @@ const IDEAS: Idea[] = [
     adjust: 'checklist',
     ordinal: true,
   },
-  fromStarters('referee', 'promising'),
+  {
+    key: 'referee',
+    label: `Referee: +${REFEREE_POINTS}`,
+    section: 'promising',
+    settings: { referee: true },
+  },
   fromStarters('fade90', 'other'),
   fromStarters('plateau', 'other'),
   fromStarters('teamPointsSpread', 'other'),
-  fromStarters('wet', 'other'),
+  {
+    key: 'wet',
+    label: `Wet: ${WET_POINTS}`,
+    section: 'other',
+    settings: { wet: true },
+  },
   fromStarters('cards', 'other'),
   fromStarters('marginCap5', 'other'),
   fromStarters('form50', 'other'),

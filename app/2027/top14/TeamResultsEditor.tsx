@@ -30,6 +30,8 @@ type Props = {
   pitches?: Record<string, Pitch>;
   // saved from the admin page, keyed by home club
   referees?: Record<string, string>;
+  // whether the starters' scores count the referee
+  refereeIncluded?: boolean;
 };
 
 const ALLRUGBY_SLUGS: Record<string, string> = {
@@ -98,6 +100,7 @@ const TeamResultsEditor = ({
   weather,
   pitches,
   referees,
+  refereeIncluded,
 }: Props) => {
   const matches = sortByKickOff(fixtures);
   const unset = getFixturesWithoutMargin(matches, teamResultsExpected);
@@ -236,7 +239,10 @@ const TeamResultsEditor = ({
                 {clubLink(match.clubext)}
                 <MatchWeather weather={weather?.[match.clubdom]} />
                 <PitchTag pitch={pitches?.[match.clubdom]} />
-                <RefereeTag referee={referees?.[match.clubdom]} />
+                <RefereeTag
+                  referee={referees?.[match.clubdom]}
+                  included={refereeIncluded}
+                />
                 <input
                   aria-label={`Margin for ${match.clubdom} against ${match.clubext}`}
                   type="number"

@@ -2,7 +2,6 @@
 import { memo, useMemo } from 'react';
 import {
   mean,
-  predictRound,
   type Margins,
   type Match,
   type Prediction,
@@ -19,7 +18,11 @@ import {
 } from './picks';
 import type { LeaderTeamList, MyTeams } from '../../myTeam';
 import Explanation from './Explanation';
-import { CAPTAIN_VARIANTS, predictVariant } from './experiments';
+import {
+  CAPTAIN_VARIANTS,
+  predictPlain,
+  predictVariant,
+} from './experiments';
 import {
   CAPTAIN_PAST_UNAVAILABLE,
   predictCaptainPastRound,
@@ -73,8 +76,8 @@ const ROLES: RoleSection[] = [
     read: [
       'Each cell is who that method would have picked from your own squad that round, and the points it brought, doubled.',
       '"You" is your real pick, "Best" the best there was in your squad, so the comparison with you is like for like.',
-      '"Plain" is the formula without adjustments. "Builder" is what the team builder does by default: home and the average pulled toward the price.',
-      'The columns between "Builder" and "You" are the "Team builder" side of the parameter tables above, in Starters, all of them whatever is ticked except thin records, each "Builder" with one change: "No home or margin" and "No price pull" leave a setting out, "Try cap" counts at most one try a match, "Wet" counts the rain, "Price pull, weight 8" counts the price for more, the "Fade" ones weigh older games less and the "Form" ones mix in the last three.',
+      '"Plain" is the formula with the price pull alone. "Builder" is what the team builder does by default: home and margin, the price pull, slump, thin records, wet and referee.',
+      'The columns between "Builder" and "You" are the "Team builder" side of the parameter tables above, in Starters, all of them whatever is ticked except thin records, each "Builder" with one change: the "No" ones leave a setting out, "Try cap" counts at most one try a match, "Price pull, weight 8" counts the price for more, the "Fade" ones weigh older games less and the "Form" ones mix in the last three.',
       'These ideas were tried on the rounds shown: judge them on later ones.',
       'The safest source of captains is a starter from a side expected to win big.',
     ],
@@ -147,7 +150,7 @@ const PicksSectionsView = ({
           const mine = myTeams[String(round)];
           if (!margins) return [];
           const matches = fixtures[round] ?? [];
-          const current = predictRound({ players, matches, round, margins });
+          const current = predictPlain({ players, matches, round, margins });
           return [
             {
               round,

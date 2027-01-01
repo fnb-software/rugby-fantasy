@@ -2,6 +2,7 @@ import { getRoundPlayerOnlyPoints } from "../../statsUtil";
 import { projectPlayer, type Fade, type Form } from "../../team-builder/projectPlayer";
 import { getPricePrior, type PriceModels } from "../../team-builder/priceShrink";
 import { getThinRecordMinutes } from "../../team-builder/thinRecord";
+import { mixAverage } from "../../team-builder/starterScore";
 import {
   getBenchWithStarts,
   getStartsWithBench,
@@ -290,17 +291,16 @@ export const predictRound = ({
       const count = withStarts?.count ?? withBench?.count ?? roleCount;
       const pull = isStarter ? price : subPrice;
       const prior = pull ? getPricePrior(pull.models, p, round) : undefined;
-      const mixed =
-        prior !== undefined
-          ? blendAverage({ average, count, typical: prior, weight: pull!.weight })
-          : thin && count <= (thin.maxCount ?? Infinity)
-          ? blendAverage({
-              average,
-              count,
-              typical: thin.typical[typicalKey(p.position, role)] ?? 0,
-              weight: thin.weight,
-            })
-          : average;
+      const mixed = mixAverage({
+        average,
+        count,
+        price: pull ? { prior, weight: pull.weight } : undefined,
+        thin: thin && {
+          typical: thin.typical[typicalKey(p.position, role)] ?? 0,
+          weight: thin.weight,
+          maxCount: thin.maxCount,
+        },
+      });
       const individual = mixed + (roleStrength?.coming ?? 0);
       const team = isStarter
         ? roleProjection.expectedStarterTeamPoints
@@ -340,6 +340,29 @@ export const predictRound = ({
       },
     ];
   });
+
+// One role's score moved for everyone at the clubs listed
+export const addClubPoints = ({
+  predictions,
+  players,
+  clubs,
+  points,
+  role,
+}: {
+  predictions: Prediction[];
+  players: Parameters<typeof predictRound>[0]['players'];
+  clubs: string[];
+  points: number;
+  role: 'expectedStarterPoints' | 'expectedSubPoints';
+}): Prediction[] => {
+  if (!clubs.length) return predictions;
+  const ids = new Set(
+    players.filter((p) => clubs.includes(p.club)).map((p) => p.id),
+  );
+  return predictions.map((p) =>
+    ids.has(p.id) ? { ...p, [role]: p[role] + points } : p,
+  );
+};
 
 // Mirrors the chart's "min teamsheets per player", per role
 export const applyMinAppearances = (

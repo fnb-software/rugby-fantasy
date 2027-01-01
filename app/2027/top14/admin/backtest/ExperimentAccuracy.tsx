@@ -2,7 +2,6 @@
 import { memo, useState } from 'react';
 import {
   mean,
-  predictRound,
   type Prediction,
   type Match,
 } from './backtest';
@@ -13,6 +12,7 @@ import { getShirtStarts, type Lineups } from './shirtNumbers';
 import { getSlumpModifiers, SLUMP_GAMES } from '../../team-builder/slump';
 import {
   PLAIN,
+  predictPlain,
   predictVariant,
   REFERENCE,
   VARIANTS,
@@ -184,7 +184,7 @@ export const useAccuracy = ({
             }),
           ]),
         );
-        byVariant[PROVEN.key] = predictRound({
+        byVariant[PROVEN.key] = predictPlain({
           players,
           matches,
           round,
@@ -237,7 +237,7 @@ export const AccuracyTables = memo(function AccuracyTables({
         why="A steadier test than team scores: one different pick can swing a round by 50 points, but every player's prediction counts here. It shows whether an idea predicts individual players better, whatever team the solver then picks."
         read={[
           'The columns are the full backtest’s "Plain", then "Team builder" and whatever was ticked under "Solve" above when you last pressed "Measure accuracy".',
-          'The full backtest\'s "Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings. "Plain, builder\'s bench" differs from it in bench scores only, which it takes from the team builder.',
+          'The full backtest\'s "Plain" is the price pull alone: a player\'s average individual points in the role, pulled toward what their price implies for starters, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s other settings. "Plain, builder\'s bench" differs from it in bench scores only, which it takes from the team builder.',
           'Each cell is "error · correlation", by round and overall; the lowest error and the highest correlation of each row are highlighted in green. Each prediction is the expected points of a player in the role he played that round (individual and team points), against the points the game gave him. Rounds start at "From round" above.',
           '"Error" is the average gap in points: lower is better. "Correlation" is how well the predictions order players the way the results did: higher is better, and it is what picking cares about, since only the ranking matters.',
           '"Top 30 starters" and "Top 15 bench players" are each column\'s own best predictions of each round, the players it would pick, so no column is handicapped by another\'s choice. "All starters" are the same players for every column.',
@@ -348,7 +348,7 @@ export const AccuracyTables = memo(function AccuracyTables({
         Prediction accuracy: slumping outliers
       </h3>
       <p className="max-w-2xl text-gray-600">
-        Only the starters the &quot;Slump&quot; experiments change, all rounds
+        Only the starters the slump rule changes, all rounds
         together: in the best tenth of their position by average, with their
         last {SLUMP_GAMES} starts far below it. The same players for every
         column, with their number in brackets. There are few, so compare the

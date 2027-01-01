@@ -1,4 +1,5 @@
 import {
+  addClubPoints,
   getRoleTypicalScores,
   getTypicalScores,
   predictRound,
@@ -9,6 +10,7 @@ import {
 import { getMeanGap, reverseGap, type Gap } from './accuracy';
 import { getVenueModel, getVenueModifier } from '../../team-builder/venueModifier';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
+import { STARTER_FORMULA } from '../../team-builder/builderSettings';
 import {
   getPriceModels,
   HEAVY_PRICE_WEIGHT,
@@ -39,8 +41,13 @@ export type Variant = {
   key: string;
   label: string;
   // bump it when this column's formula changes, so that its saved scores are
-  // solved again (savedResults.ts); 1 if not given
+  // solved again (savedResults.ts); 1 if not given. A change of the starters'
+  // formula bumps them all (STARTER_FORMULA.revision).
   version?: number;
+  // the key its scores are saved under, when they were solved as another column
+  savedAs?: string;
+  // what the column is there to test, which a season without its data cannot
+  about?: Settings;
   // The team builder's parameters and the ideas, each off unless given. They all
   // change starter scores only: every variant scores the bench as the team
   // builder does. What an idea does to the bench is in benchExperiments.ts.
@@ -50,8 +57,8 @@ export type Variant = {
   maxTries?: number;
   // starters pulled toward their price, counted as `weight` matches
   price?: { weight: number };
-  // thin records: how many earlier appearances still blend, and the weight
-  thin?: { maxCount: number; weight: number };
+  // starters' thin records blended too (thinRecord.ts)
+  thin?: boolean;
   // The ideas
   fade?: Fade;
   form?: Form;
@@ -78,154 +85,175 @@ export type Variant = {
   slump?: boolean | { ratio?: number; weight?: number };
 };
 
-export type Settings = Omit<Variant, 'key' | 'label' | 'version'>;
+export type Settings = Omit<
+  Variant,
+  'key' | 'label' | 'version' | 'savedAs' | 'about'
+>;
 
-// The team builder's parameters. "Team builder" is built from this list, so a
-// parameter on by default has its own row in the backtest.
+// The team builder's parameters, its starters' formula. "Team builder" is built
+// from this list, so a parameter on by default has its own row in the backtest.
 export const BUILDER_PARAMETERS: {
   key: string;
   name: string;
   settings: Settings;
+  // the one the others are added to: "Plain" is it alone
+  baseline?: boolean;
+  // "Plain + it", for the others
+  alone?: { version?: number; savedAs?: string };
   // the team builder without it
   without: { key: string; label: string; version?: number };
 }[] = [
   {
     key: 'venue',
     name: 'Home and margin',
-    settings: { venue: true },
-    without: { key: 'noVenue', label: 'No home or margin' },
+    settings: { venue: STARTER_FORMULA.venue },
+    // solved as "Team builder" before the formula had more than these two
+    alone: { savedAs: 'reference' },
+    without: { key: 'noHomeMargin', label: 'No home or margin' },
   },
   {
     key: 'price',
     name: 'Price pull',
-    settings: { price: { weight: PRICE_WEIGHT } },
-    without: { key: 'noPrice', label: 'No price pull' },
+    settings: { price: STARTER_FORMULA.price },
+    baseline: true,
+    without: { key: 'noPrice', label: 'No price pull', version: 2 },
+  },
+  {
+    key: 'slump75',
+    name: 'Slump: 3/4 last 2 starts',
+    settings: { slump: STARTER_FORMULA.slump },
+    alone: { version: 2 },
+    without: { key: 'noSlump', label: 'No slump' },
+  },
+  {
+    key: 'thin',
+    name: 'Blending for thin records',
+    settings: { thin: STARTER_FORMULA.thin },
+    alone: { version: 2 },
+    without: { key: 'noThin', label: 'No thin-record blending' },
+  },
+  {
+    key: 'wet',
+    name: `Wet: ${WET_POINTS}`,
+    settings: { wet: STARTER_FORMULA.wet },
+    alone: { version: 3 },
+    without: { key: 'noWet', label: 'No wet' },
+  },
+  {
+    key: 'referee',
+    name: `Referee: +${REFEREE_POINTS}`,
+    settings: { referee: STARTER_FORMULA.referee },
+    alone: { version: 3 },
+    without: { key: 'noReferee', label: 'No referee' },
   },
 ];
 
 export type SectionKey = 'builder' | 'promising' | 'other';
 
 // The ideas tried against the team builder. A setting a parameter also has
-// (`price`) replaces the parameter's. The bench tables take some of them too.
-// `section` is set by hand: "promising" for an idea worth testing further, else
-// "other". No figure sorts them. Listed in the tables' order.
-// Version 2: these also moved bench scores, and now change starters' only.
+// (`price`, `slump`) replaces the parameter's. The bench tables take some of
+// them too. `section` is set by hand: "promising" for an idea worth testing
+// further, else "other". No figure sorts them. Listed in the tables' order.
 export const IDEAS: {
   key: string;
   label: string;
   section: Exclude<SectionKey, 'builder'>;
   version?: number;
+  // of "Plain + it", where it differs from `version`
+  aloneVersion?: number;
   settings: Settings;
 }[] = [
   {
     key: 'backUnits',
     label: 'Backs: pack and backline',
     section: 'promising',
+    version: 2,
     settings: { backUnits: true },
-  },
-  {
-    key: 'slump75',
-    label: 'Slump: 3/4 last 2 starts',
-    section: 'promising',
-    settings: { slump: { weight: 0.75 } },
   },
   {
     key: 'tries',
     label: 'Try cap',
     section: 'promising',
+    version: 2,
     settings: { maxTries: MAX_TRIES },
   },
   {
     key: 'rest',
     label: 'Rest: minutes in 28 days',
     section: 'promising',
+    version: 2,
     settings: { rest: true },
-  },
-  {
-    key: 'wet',
-    label: `Wet: ${WET_POINTS}`,
-    section: 'promising',
-    version: 2,
-    settings: { wet: true },
-  },
-  {
-    key: 'referee',
-    label: `Referee: +${REFEREE_POINTS}`,
-    section: 'promising',
-    version: 2,
-    settings: { referee: true },
-  },
-  {
-    key: 'thin',
-    label: 'Blending for thin records',
-    section: 'promising',
-    settings: { thin: { maxCount: THIN_MAX_COUNT, weight: THIN_WEIGHT } },
   },
   {
     key: 'cards',
     label: 'First card forgiven',
     section: 'other',
-    version: 2,
+    version: 3,
     settings: { cards: true },
   },
   {
     key: 'benchGames',
     label: 'Bench games at half',
     section: 'other',
+    version: 2,
     settings: { benchGames: 0.5 },
   },
   {
     key: 'slump',
     label: 'Slump: half last 2 starts',
     section: 'other',
+    version: 2,
     settings: { slump: true },
   },
   {
     key: 'fade90',
     label: 'Fade 0.9',
     section: 'other',
-    version: 2,
+    version: 3,
     settings: { fade: SLOW_FADE },
   },
   {
     key: 'plateau',
     label: 'Fade: last 3 flat, then halving',
     section: 'other',
-    version: 2,
+    version: 3,
     settings: { fade: PLATEAU_FADE },
   },
   {
     key: 'teamPointsSpread',
     label: 'Win bonus by chance of winning',
     section: 'other',
-    version: 2,
+    version: 3,
     settings: { marginSd: MARGIN_SD },
   },
   {
     key: 'price8',
     label: 'Price pull, weight 8',
     section: 'other',
+    version: 2,
+    // it replaces the only thing "Plain" has
+    aloneVersion: 1,
     settings: { price: { weight: HEAVY_PRICE_WEIGHT } },
   },
   {
     key: 'form50',
     label: 'Form: half last 3',
     section: 'other',
-    version: 2,
+    version: 3,
     settings: { form: { games: 3, weight: 0.5 } },
   },
   {
     key: 'form100',
     label: 'Form: only last 3',
     section: 'other',
-    version: 2,
+    version: 3,
     settings: { form: { games: 3, weight: 1 } },
   },
   {
     key: 'marginCap5',
     label: 'Margins capped at ±5',
     section: 'other',
-    version: 2,
+    version: 3,
     settings: { marginCap: 5 },
   },
 ];
@@ -234,15 +262,22 @@ const combine = (parameters: typeof BUILDER_PARAMETERS): Settings =>
   Object.assign({}, ...parameters.map(({ settings }) => settings));
 
 const BUILDER_SETTINGS = combine(BUILDER_PARAMETERS);
+const BASELINE_SETTINGS = combine(BUILDER_PARAMETERS.filter((p) => p.baseline));
 
 export const REFERENCE: Variant = {
-  key: 'reference',
+  key: 'builder',
   label: 'Team builder',
   ...BUILDER_SETTINGS,
 };
 
-// none of the team builder's parameters; the bench is still the team builder's
-export const PLAIN: Variant = { key: 'plain', label: "Plain, builder's bench" };
+// the price pull alone; the bench is still the team builder's
+export const PLAIN: Variant = {
+  key: 'plain',
+  label: "Plain, builder's bench",
+  // solved as "No home or margin" when those two were the whole formula
+  savedAs: 'noVenue',
+  ...BASELINE_SETTINGS,
+};
 
 // one parameter or idea seen from one side: the column measured and solved, and
 // the two whose difference is what the parameter or idea adds
@@ -256,8 +291,8 @@ export type Side = {
 
 export type Row = {
   name: string;
-  // Plain with it alone
-  alone: Side;
+  // Plain with it; none for what "Plain" is made of
+  alone?: Side;
   // the team builder without it (its parameters) or with it (the ideas)
   builder: Side;
 };
@@ -266,12 +301,14 @@ const aloneSide = (
   key: string,
   name: string,
   settings: Settings,
-  version?: number,
+  saved: { version?: number; savedAs?: string },
 ): Side => {
   const variant = {
     key: `plain:${key}`,
     label: `Plain + ${name.toLowerCase()}`,
-    version,
+    ...saved,
+    about: settings,
+    ...BASELINE_SETTINGS,
     ...settings,
   };
   return { variant, having: variant.key, lacking: PLAIN.key };
@@ -280,11 +317,19 @@ const aloneSide = (
 const getParameterRows = (): Row[] =>
   BUILDER_PARAMETERS.map((parameter) => ({
     name: parameter.name,
-    alone: aloneSide(parameter.key, parameter.name, parameter.settings),
+    alone: parameter.baseline
+      ? undefined
+      : aloneSide(
+          parameter.key,
+          parameter.name,
+          parameter.settings,
+          parameter.alone ?? {},
+        ),
     builder: {
       variant: {
         ...combine(BUILDER_PARAMETERS.filter((p) => p !== parameter)),
         ...parameter.without,
+        about: parameter.settings,
       },
       having: REFERENCE.key,
       lacking: parameter.without.key,
@@ -294,11 +339,18 @@ const getParameterRows = (): Row[] =>
 
 const getIdeaRows = (section: SectionKey): Row[] =>
   IDEAS.filter((idea) => idea.section === section).map(
-    ({ key, label, version, settings }) => ({
+    ({ key, label, version, aloneVersion = version, settings }) => ({
       name: label,
-      alone: aloneSide(key, label, settings, version),
+      alone: aloneSide(key, label, settings, { version: aloneVersion }),
       builder: {
-        variant: { key, label, version, ...BUILDER_SETTINGS, ...settings },
+        variant: {
+          key,
+          label,
+          version,
+          about: settings,
+          ...BUILDER_SETTINGS,
+          ...settings,
+        },
         having: key,
         lacking: REFERENCE.key,
       },
@@ -325,18 +377,19 @@ export const SECTIONS: { key: SectionKey; title: string; rows: Row[] }[] = [
 
 const ROWS = SECTIONS.flatMap((section) => section.rows);
 
+export const getSides = ({ alone, builder }: Row): Side[] =>
+  alone ? [alone, builder] : [builder];
+
 // every column but the two references
-export const VARIANTS: Variant[] = ROWS.flatMap(({ alone, builder }) => [
-  alone.variant,
-  builder.variant,
-]);
+export const VARIANTS: Variant[] = ROWS.flatMap(getSides).map(
+  ({ variant }) => variant,
+);
 
 // The captain picks tables' columns, in their order; one not listed comes last
 const CAPTAIN_ORDER = [
-  'tries', 'noVenue', 'backUnits', 'wet',
-  'referee', 'cards', 'rest', 'marginCap5', 'teamPointsSpread', 'slump',
-  'slump75', 'benchGames', 'noPrice', 'price8', 'fade90', 'plateau', 'form50',
-  'form100',
+  'tries', 'noHomeMargin', 'backUnits', 'noWet', 'noReferee', 'cards', 'rest',
+  'marginCap5', 'teamPointsSpread', 'slump', 'noSlump', 'benchGames', 'noPrice',
+  'price8', 'fade90', 'plateau', 'form50', 'form100',
 ];
 const captainPlace = ({ key }: Variant) => {
   const place = CAPTAIN_ORDER.indexOf(key);
@@ -348,26 +401,44 @@ const captainPlace = ({ key }: Variant) => {
 export const CAPTAIN_VARIANTS: Variant[] = ROWS.map(
   ({ builder }) => builder.variant,
 )
-  .filter(({ key }) => key !== 'thin')
+  .filter(({ key }) => key !== 'noThin')
   .sort((a, b) => captainPlace(a) - captainPlace(b));
 
 // The columns a run solves and compares: the team builder, Plain when a column
-// of it alone is chosen, and the chosen ones
+// of it with something more is chosen, and the chosen ones
 export const getVariants = (chosen: string[]): Variant[] => {
   const picked = VARIANTS.filter(({ key }) => chosen.includes(key));
-  const needsPlain = ROWS.some(({ alone }) => picked.includes(alone.variant));
+  const needsPlain = ROWS.some(
+    ({ alone }) => alone && picked.includes(alone.variant),
+  );
   return [REFERENCE, ...(needsPlain ? [PLAIN] : []), ...picked];
 };
 
-// Ticked to start: everything against the team builder, and both sides of its
-// parameters
-export const DEFAULT_CHOICE: string[] = SECTIONS.flatMap(({ key, rows }) =>
-  rows.flatMap(({ alone, builder }) =>
-    key === 'builder'
-      ? [alone.variant.key, builder.variant.key]
-      : [builder.variant.key],
-  ),
-);
+// Ticked to start: only what is compared with the team builder and was solved
+// before. The rest is solved when asked for.
+export const DEFAULT_CHOICE: string[] = ['plain:venue'];
+
+// The full backtest's "Plain" and the captain tables': the basic formula with the
+// price pull, for starters
+export const predictPlain = ({
+  players,
+  matches,
+  round,
+  margins,
+}: Pick<
+  Parameters<typeof predictRound>[0],
+  'players' | 'matches' | 'round' | 'margins'
+>): Prediction[] =>
+  predictRound({
+    players,
+    matches,
+    round,
+    margins,
+    price: {
+      models: getPriceModels(players, round),
+      weight: STARTER_FORMULA.price.weight,
+    },
+  });
 
 // The difference in points a round between two columns' scores, with its
 // range, and the rounds that did better and worse (the others scored the same)
@@ -526,8 +597,8 @@ export const predictVariant = ({
       : undefined,
     blend: {
       typical: typical.thin,
-      weight: thin?.weight ?? THIN_WEIGHT,
-      maxCount: thin?.maxCount ?? THIN_MAX_COUNT,
+      weight: THIN_WEIGHT,
+      maxCount: THIN_MAX_COUNT,
       minutes: baselines,
       starters: !!thin,
     },
@@ -539,35 +610,17 @@ export const predictVariant = ({
   });
   const rested = rest ? withRest(predictions, recentMinutes) : predictions;
   // a column's flat points for every starter score at the clubs concerned
-  const clubs = wet ? wetClubs : referee ? refereeClubs : [];
   return addClubPoints({
-    predictions: rested,
+    predictions: addClubPoints({
+      predictions: rested,
+      players,
+      clubs: wet ? wetClubs : [],
+      points: WET_POINTS,
+      role: 'expectedStarterPoints',
+    }),
     players,
-    clubs,
-    points: wet ? WET_POINTS : REFEREE_POINTS,
+    clubs: referee ? refereeClubs : [],
+    points: REFEREE_POINTS,
     role: 'expectedStarterPoints',
   });
-};
-
-// One role's score moved for everyone at the clubs listed
-export const addClubPoints = ({
-  predictions,
-  players,
-  clubs,
-  points,
-  role,
-}: {
-  predictions: Prediction[];
-  players: Parameters<typeof predictRound>[0]['players'];
-  clubs: string[];
-  points: number;
-  role: 'expectedStarterPoints' | 'expectedSubPoints';
-}): Prediction[] => {
-  if (!clubs.length) return predictions;
-  const ids = new Set(
-    players.filter((p) => clubs.includes(p.club)).map((p) => p.id),
-  );
-  return predictions.map((p) =>
-    ids.has(p.id) ? { ...p, [role]: p[role] + points } : p,
-  );
 };

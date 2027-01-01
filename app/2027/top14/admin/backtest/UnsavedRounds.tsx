@@ -12,9 +12,9 @@ const UNSETTLED: Record<NonNullable<RoundStatus['unsettled']>, string> = {
 
 const MISSING: Record<Input, string> = {
   weather:
-    'a "Wet" score is not saved, for lack of observed weather: "Save weather" on the admin page',
+    '"Team builder" and the other scores that count the rain are not saved, for lack of observed weather: "Save weather" on the admin page',
   referees:
-    'a "Referee" score is not saved, for lack of a referee: "Save referees" on the admin page',
+    '"Team builder" and the other scores that count the referee are not saved, for lack of one: "Save referees" on the admin page',
 };
 
 // `pricesToo`: "Line-up prices" is ticked, which needs no odds

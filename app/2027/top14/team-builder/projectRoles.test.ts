@@ -25,6 +25,10 @@ describe('builder defaults', () => {
   it('match by home and margin, with every other setting on', () => {
     assert.deepEqual(DEFAULT_SWITCHES, {
       matchModifier: 'venue',
+      slump: true,
+      starterThinRecords: true,
+      wet: true,
+      referee: true,
       benchTryCap: true,
       priceShrink: true,
       priceWeightOverride: 'default',
@@ -42,6 +46,10 @@ describe('builder defaults', () => {
       benchTries: true,
       benchThin: true,
       price: true,
+      slump: true,
+      starterThin: true,
+      wet: true,
+      referee: true,
       priceWeightOverride: 'default',
       fadeOverride: 'default',
       benchPrice: true,
@@ -53,14 +61,14 @@ describe('builder defaults', () => {
   it('keep the default option label byte-identical', () => {
     assert.equal(
       describeOptions(DEFAULT_OPTIONS),
-      'starters: home, price · bench: try cap, thin, price, starts',
+      'starters: home, price, slump, thin, wet, referee · bench: try cap, thin, price, starts',
     );
   });
 
   it('label Starts by minutes when that override is enabled', () => {
     assert.equal(
       describeOptions({ ...DEFAULT_OPTIONS, benchStartsOverride: 'minutes' }),
-      'starters: home, price · bench: try cap, thin, price, starts by minutes',
+      'starters: home, price, slump, thin, wet, referee · bench: try cap, thin, price, starts by minutes',
     );
   });
 
@@ -71,7 +79,7 @@ describe('builder defaults', () => {
         starts: false,
         benchStartsOverride: 'minutes',
       }),
-      'starters: home, price · bench: try cap, thin, price',
+      'starters: home, price, slump, thin, wet, referee · bench: try cap, thin, price',
     );
   });
 
@@ -82,7 +90,7 @@ describe('builder defaults', () => {
         priceWeightOverride: 'heavy',
         fadeOverride: 'slow',
       }),
-      'starters: home, price weight 8, fade 0.9 · bench: try cap, thin, price, starts',
+      'starters: home, price weight 8, fade 0.9, slump, thin, wet, referee · bench: try cap, thin, price, starts',
     );
   });
 
@@ -94,7 +102,7 @@ describe('builder defaults', () => {
         priceWeightOverride: 'heavy',
         fadeOverride: 'plateau',
       }),
-      'starters: home, fade after last 3 · bench: try cap, thin, price, starts',
+      'starters: home, fade after last 3, slump, thin, wet, referee · bench: try cap, thin, price, starts',
     );
   });
 });

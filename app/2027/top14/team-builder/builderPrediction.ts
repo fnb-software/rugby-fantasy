@@ -1,4 +1,5 @@
 import {
+  addClubPoints,
   getRoleTypicalScores,
   predictRound,
   type Margins,
@@ -12,6 +13,9 @@ import { getBaselines } from './shortlist';
 import { getPlayersBefore } from './playersBefore';
 import { getVenueModel, getVenueModifier } from './venueModifier';
 import { getPriceModels, PRICE_WEIGHT } from './priceShrink';
+import { getSlumpModifiers } from './slump';
+import { WET_POINTS } from '../matchHints';
+import { REFEREE_POINTS } from '../referees';
 import {
   BENCH_STARTS_LABEL,
   BENCH_STARTS_SCALE_DISABLED_TOOLTIP,
@@ -28,7 +32,12 @@ import {
   PRICE_WEIGHT_DISABLED_TOOLTIP,
   PRICE_WEIGHT_LABEL,
   PRICE_WEIGHT_LABELS,
+  REFEREE_LABEL,
+  SLUMP_LABEL,
+  STARTER_FORMULA,
+  STARTER_THIN_LABEL,
   STARTERS_TITLE,
+  WET_LABEL,
   toOptions,
   type BenchStartsOverride,
   type FadeOverride,
@@ -65,6 +74,11 @@ export type BuilderOptions = {
   benchThin: boolean;
   // averages pulled toward what the price implies
   price: boolean;
+  // starters' slump, thin records, wet match and high-scoring referee
+  slump: boolean;
+  starterThin: boolean;
+  wet: boolean;
+  referee: boolean;
   // the Promising weight used when the starters' pull is enabled
   priceWeightOverride: PriceWeightOverride;
   // the Promising fade of starters' older starts
@@ -81,6 +95,10 @@ export const DEFAULT_OPTIONS: BuilderOptions = {
   benchTries: DEFAULT_SWITCHES.benchTryCap,
   benchThin: DEFAULT_SWITCHES.benchThinRecords,
   price: DEFAULT_SWITCHES.priceShrink,
+  slump: DEFAULT_SWITCHES.slump,
+  starterThin: DEFAULT_SWITCHES.starterThinRecords,
+  wet: DEFAULT_SWITCHES.wet,
+  referee: DEFAULT_SWITCHES.referee,
   priceWeightOverride: DEFAULT_SWITCHES.priceWeightOverride,
   fadeOverride: DEFAULT_SWITCHES.fadeOverride,
   benchPrice: DEFAULT_SWITCHES.benchPrice,
@@ -112,6 +130,10 @@ export const OPTION_GROUPS: {
     options: [
       ['venue', 'Match modifier: home and margin'],
       ['price', PRICE_PULL_LABEL],
+      ['slump', SLUMP_LABEL],
+      ['starterThin', STARTER_THIN_LABEL],
+      ['wet', WET_LABEL],
+      ['referee', REFEREE_LABEL],
     ],
     promising: [
       {
@@ -164,6 +186,10 @@ export const describeOptions = (o: BuilderOptions): string => {
         : `price weight ${getPriceWeight(o.priceWeightOverride)}`),
     o.fadeOverride === 'slow' && 'fade 0.9',
     o.fadeOverride === 'plateau' && 'fade after last 3',
+    o.slump && 'slump',
+    o.starterThin && 'thin',
+    o.wet && 'wet',
+    o.referee && 'referee',
   ]);
   const startsScale = getBenchStartsScale({
     enabled: o.starts,
@@ -185,19 +211,24 @@ export const describeOptions = (o: BuilderOptions): string => {
 
 // What the team builder predicts for a past round with the options (its defaults
 // unless given), from the earlier rounds only and the bookmakers' margins. Null
-// without odds. With the defaults, the backtest's "Team builder".
+// without odds. With the defaults, the backtest's "Team builder". A match absent
+// from the clubs given counts as dry, or as another referee's.
 export const getBuilderPrediction = ({
   players,
   fixtures,
   bookMargins,
   round,
   options = DEFAULT_OPTIONS,
+  wetClubs = [],
+  refereeClubs = [],
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
   bookMargins: Margins | undefined;
   round: number;
   options?: BuilderOptions;
+  wetClubs?: string[];
+  refereeClubs?: string[];
 }): Prediction[] | null => {
   const matches = fixtures[round] ?? [];
   const margins = toClubMargins(
@@ -217,7 +248,7 @@ export const getBuilderPrediction = ({
     enabled: options.starts,
     override: options.benchStartsOverride,
   });
-  return predictRound({
+  const predictions = predictRound({
     benchStarts: benchStartsScale
       ? {
           scale: benchStartsScale,
@@ -247,10 +278,13 @@ export const getBuilderPrediction = ({
       : undefined,
     // starters' only: predictRound leaves the bench as it is
     fade: getStarterFade(options.fadeOverride),
-    blend: options.benchThin
+    slump: options.slump
+      ? getSlumpModifiers(players, round, STARTER_FORMULA.slump)
+      : undefined,
+    blend: options.benchThin || options.starterThin
       ? {
-          starters: false,
-          bench: true,
+          starters: options.starterThin,
+          bench: options.benchThin,
           typical: typical.thin,
           weight: THIN_WEIGHT,
           maxCount: THIN_MAX_COUNT,
@@ -261,5 +295,18 @@ export const getBuilderPrediction = ({
       ? (p, _minutes, fixture) =>
           getVenueModifier({ model: venueModel, playerId: p.id, ...fixture })
       : undefined,
+  });
+  return addClubPoints({
+    predictions: addClubPoints({
+      predictions,
+      players,
+      clubs: options.wet ? wetClubs : [],
+      points: WET_POINTS,
+      role: 'expectedStarterPoints',
+    }),
+    players,
+    clubs: options.referee ? refereeClubs : [],
+    points: REFEREE_POINTS,
+    role: 'expectedStarterPoints',
   });
 };

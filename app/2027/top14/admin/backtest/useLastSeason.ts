@@ -5,7 +5,7 @@ import {
   getRoundPairs,
   getSavedScores,
   getSeasonInputs,
-  getUnavailable,
+  getColumnUnavailable,
   LAST_SEASON_YEAR,
   makeRoundPredictor,
   type RoundScores,
@@ -107,7 +107,9 @@ export const useLastSeason = ({
   const run = async (variants: Variant[]) => {
     if (!loaded) return;
     const { inputs, cache } = loaded;
-    const columns = variants.filter((variant) => !getUnavailable(variant));
+    const columns = variants.filter(
+      (variant) => !getColumnUnavailable(variant),
+    );
     setRunning(true);
     setMessage('');
     const saving = cache.startRun();

@@ -50,8 +50,12 @@ export const useShortlistRow = ({
     const form = getForm(p, baseline);
     const count: number = isSub ? p.subCount : p.startCount;
     const defaultMinutes = getDefaultMinutes(p, role);
-    // bench players have none
-    const modifiers: number = isSub ? 0 : p.venueModifier;
+    // what the match adds: bench players have none
+    const modifiers: number = isSub
+      ? 0
+      : p.venueModifier + p.wetPoints + p.refereePoints;
+    // like "thin", only in "Current"
+    const slump: number = isSub ? 0 : p.slumpModifier;
     // already part of "Blended", so only added to "Current". For a player listed
     // in both roles it is the starters', as in the solver's scores.
     const thin: number = isSub && p.isTeamsheetStarter ? 0 : p.thinModifier;
@@ -80,11 +84,12 @@ export const useShortlistRow = ({
       : p.starterPlayerAverage +
         p.expectedStarterTeamPoints +
         modifiers +
-        thin;
+        thin +
+        slump;
     // "current" without any adjustment
     const plain = isSub
       ? p.subPlayerAverage + p.expectedSubTeamPoints
-      : p.plainStarterPlayerAverage + p.expectedStarterTeamPoints;
+      : p.plainStarterPlayerAverage + p.plainStarterTeamPoints;
     return {
       player: p,
       plain: plain * factor,

@@ -398,6 +398,17 @@ const Player = ({
           {player.thinModifier.toFixed(1)}
         </span>
       )}
+      {[
+        ['wet', player?.wetPoints],
+        ['referee', player?.refereePoints],
+      ]
+        .filter(([, points]) => !!points)
+        .map(([name, points]) => (
+          <span key={name} className="ml-1 text-xs text-orange-700" title="Included in the score">
+            {name}: {points > 0 ? "+" : ""}
+            {points.toFixed(1)}
+          </span>
+        ))}
       {player?.slump && (
         <span className="ml-1">
           <SlumpHint slump={player.slump} />

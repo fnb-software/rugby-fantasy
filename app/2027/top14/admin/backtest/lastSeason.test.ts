@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   getSavedScores,
   getSeasonInputs,
-  getUnavailable,
+  getColumnUnavailable,
   hasTranslatedStats,
   toLastSeasonFixtures,
   trimSnapshot,
@@ -104,15 +104,21 @@ describe('trimSnapshot', () => {
 });
 
 describe('getUnavailable', () => {
-  for (const key of ['wet', 'referee', 'rest']) {
+  for (const key of ['wet', 'referee', 'rest'] as const) {
     it(`has nothing to measure "${key}" with, on either side`, () => {
-      assert.ok(getUnavailable(variant(key)));
-      assert.ok(getUnavailable(variant(`plain:${key}`)));
+      // the builder's parameters are tested by their "without" column
+      const names = {
+        wet: 'noWet',
+        referee: 'noReferee',
+        rest: 'rest',
+      } as const;
+      assert.ok(getColumnUnavailable(variant(names[key])));
+      assert.ok(getColumnUnavailable(variant(`plain:${key}`)));
     });
   }
 
   it('measures the team builder', () => {
-    assert.equal(getUnavailable(REFERENCE), undefined);
+    assert.equal(getColumnUnavailable(REFERENCE), undefined);
   });
 });
 
@@ -135,8 +141,8 @@ describe('getSavedScores', () => {
   });
 
   it('never shows a column the season cannot measure', () => {
-    const wet = variant('wet');
-    const saved = makeSaved('wet');
+    const wet = variant('noWet');
+    const saved = makeSaved('noWet');
     saved.rounds[4][experimentColumn(wet).id] = [wet.version ?? 1, 500, 0];
     assert.deepEqual(getSavedScores(saved, [4], [wet])[0]!.scores, {});
   });

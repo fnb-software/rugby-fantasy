@@ -125,8 +125,8 @@ const Shortlists = (
           <h2 className="text-base font-bold">Captain</h2>
           <span className="text-slate-500">
             Teamsheet starters, ordered by current: the first {CAPTAIN_COUNT},
-            plus the first {CAPTAIN_COUNT} by plain. Plain leaves out the match
-            modifier, the price pull and any fade; where the two disagree, make
+            plus the first {CAPTAIN_COUNT} by plain. Plain has none of the
+            starters’ settings; where the two disagree, make
             the call yourself. Scores are before the ×2. Minutes you type also go to
             the solver, and are kept in this browser for this round.
           </span>

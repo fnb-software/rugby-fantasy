@@ -5,6 +5,8 @@ import { getAdminData } from '@/app/lib/adminData';
 import { getLeaderTeamsOf, getMyTeams } from '@/app/lib/myTeams';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
 import { getFixtures } from '@/app/lib/resultsStore';
+import { getSavedWeather } from '@/app/lib/weatherStore';
+import { getSavedReferees } from '@/app/lib/refereeStore';
 import NoPlayers from './NoPlayers';
 import Team from './Team';
 import TeamsOfTheRound from './TeamsOfTheRound';
@@ -18,11 +20,14 @@ const Fantasy = async () => {
   const { teams, teamsNoClubLimit, teamsSecondNoClubLimit, currentRound } =
     admin;
   // the rounds already played: what you picked, the leaders, the bookmakers
-  const [myTeams, leaderTeams, bookMargins] = await Promise.all([
-    getMyTeams(session.user.id),
-    getLeaderTeamsOf(session.user.id, players),
-    getBookMargins(currentRound),
-  ]);
+  const [myTeams, leaderTeams, bookMargins, weather, referees] =
+    await Promise.all([
+      getMyTeams(session.user.id),
+      getLeaderTeamsOf(session.user.id, players),
+      getBookMargins(currentRound),
+      getByRound(currentRound - 1, getSavedWeather),
+      getByRound(currentRound - 1, getSavedReferees),
+    ]);
   const fixtures = await getFixtures();
 
   return (
@@ -34,6 +39,8 @@ const Fantasy = async () => {
           players,
           fixtures,
           bookMargins,
+          weather,
+          referees,
           myTeams,
           leaderTeams,
         }}
@@ -73,6 +80,20 @@ const getBookMargins = async (currentRound: number) =>
       ]),
     ),
   );
+
+// What `read` gives for each round up to `last`, by round
+const getByRound = async <T,>(
+  last: number,
+  read: (round: number) => Promise<T>,
+) =>
+  Object.fromEntries(
+    await Promise.all(
+      Array.from({ length: last }, async (_, i) => [
+        String(i + 1),
+        await read(i + 1),
+      ]),
+    ),
+  ) as Record<string, T>;
 
 const EmptyTeam = (props: { round: number }) => 'Awaiting round';
 
