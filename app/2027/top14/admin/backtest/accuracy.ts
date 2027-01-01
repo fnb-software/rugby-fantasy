@@ -90,6 +90,8 @@ export const getAccuracy = (pairs: Pair[]): Accuracy | null => {
   };
 };
 
+export type Range = { low: number; high: number };
+
 // How two columns differ, in correlation or in points a round
 export type Gap = {
   // one minus the other, over every round together
@@ -108,6 +110,19 @@ export const getCorrelationGap = (
   b: Pair[][],
   resamples = 500,
 ): Gap | null => {
+  const ranges = getCorrelationRanges(a, b, resamples);
+  if (!ranges) return null;
+  const { difference, low, high, rounds } = ranges;
+  return { difference, low, high, rounds };
+};
+
+// The same with its 99% range too, from the same resamples. It needs far more of
+// them than the 95% one to be steady.
+export const getCorrelationRanges = (
+  a: Pair[][],
+  b: Pair[][],
+  resamples: number,
+): (Gap & { wide: Range }) | null => {
   const correlation = (rounds: Pair[][], picks: number[]) =>
     getAccuracy(picks.flatMap((i) => rounds[i]))?.correlation;
   const all = a.map((_, i) => i);
@@ -145,7 +160,8 @@ export const getMeanGap = (
   return (
     range && {
       difference: average(differences.map((_, i) => i)),
-      ...range,
+      low: range.low,
+      high: range.high,
       rounds,
     }
   );
@@ -182,13 +198,14 @@ export const getTopActual = (pairs: Pair[], n: number): number | null => {
 
 // --- helpers ---
 
-// The 95% range of a figure over rounds, from resampling them with replacement,
-// since a round is the unit that repeats. Null when too few resamples give one.
+// The 95% and (`wide`) 99% ranges of a figure over rounds, from resampling them
+// with replacement, since a round is the unit that repeats. Null when too few
+// resamples give one.
 const getResampledRange = (
   count: number,
   figure: (picks: number[]) => number | null,
   resamples: number,
-): { low: number; high: number } | null => {
+): (Range & { wide: Range }) | null => {
   // a fixed generator, so the same data gives the same range
   let seed = 12345;
   const random = () =>
@@ -204,5 +221,9 @@ const getResampledRange = (
   if (values.length < resamples / 2) return null;
   values.sort((p, q) => p - q);
   const at = (share: number) => values[Math.floor(share * (values.length - 1))];
-  return { low: at(0.025), high: at(0.975) };
+  return {
+    low: at(0.025),
+    high: at(0.975),
+    wide: { low: at(0.005), high: at(0.995) },
+  };
 };

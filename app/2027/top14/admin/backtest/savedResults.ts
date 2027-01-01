@@ -372,7 +372,7 @@ export const createResultsCache = ({
   const isSaved = (round: number, column: Column) =>
     find(round, column) !== undefined;
 
-  return { startRun, isSaved };
+  return { startRun, isSaved, getSaved: find };
 };
 
 export type ResultsCache = ReturnType<typeof createResultsCache>;
