@@ -4,11 +4,10 @@ import {
   mean,
   predictRound,
   type Prediction,
-  type Margins,
   type Match,
 } from './backtest';
+import type { Source, SourceKey } from './marginSources';
 import { getVenueModel } from '../../team-builder/venueModifier';
-import { getPlayedClubMargins } from '../../team-builder/priceMargin';
 import { getPlayedBackModel } from './unitStrength';
 import { getShirtStarts, type Lineups } from './shirtNumbers';
 import { getSlumpModifiers, SLUMP_GAMES } from '../../team-builder/slump';
@@ -102,12 +101,23 @@ export type Measured = {
   columns: Variant[];
 };
 
+// Resampling takes seconds: what was worked out from a measurement's or last
+// season's pairs is kept, so that a table shown again after a change of the
+// margin ticks, or moved to another source, does not freeze the page
+const resampled = new WeakMap<object, Map<string, unknown>>();
+export const keepFor = <T,>(pairs: object, key: string, work: () => T): T => {
+  let kept = resampled.get(pairs);
+  if (!kept) resampled.set(pairs, (kept = new Map()));
+  if (!kept.has(key)) kept.set(key, work());
+  return kept.get(key) as T;
+};
+
 // No solving: how far each variant's predictions are from the real points. The
 // state lives here so the button can sit with the others that start work.
 export const useAccuracy = ({
   players,
   fixtures,
-  clubMargins,
+  sources,
   lineups,
   wetClubs,
   refereeClubs,
@@ -117,60 +127,36 @@ export const useAccuracy = ({
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
-  clubMargins: Record<string, Margins>;
+  // the ticked margin sources
+  sources: Source[];
   // for the shirt numbers worn
   lineups: Lineups;
   wetClubs: Record<number, string[]>;
   refereeClubs: Record<number, string[]>;
   recentMinutes: Record<number, Record<number, number>>;
+  // those any of the sources has
   rounds: number[];
   // the ticked columns
   variants: Variant[];
 }) => {
   // ticking boxes or changing the round afterwards leaves it as it is
-  const [measured, setMeasured] = useState<Measured>();
+  const [measured, setMeasured] = useState<
+    Partial<Record<SourceKey, Measured>>
+  >({});
   const [measuring, setMeasuring] = useState(false);
 
   const measure = async () => {
     setMeasuring(true);
-    setMeasured(undefined);
+    setMeasured({});
     const everything = [REFERENCE, PLAIN, ...VARIANTS];
-    const pairs: Accuracy = {};
+    const pairs: Partial<Record<SourceKey, Accuracy>> = {};
     const shirtStarts = getShirtStarts(players, lineups).starts;
     for (const round of rounds) {
       // lets the page breathe between rounds
       await new Promise((resolve) => setTimeout(resolve));
       const matches = fixtures[round] ?? [];
-      const margins = clubMargins[String(round)];
       const venueModel = getVenueModel(players, fixtures, round);
-      const priceMargins = getPlayedClubMargins(players, fixtures, round);
       const backModel = getPlayedBackModel(players, fixtures, round);
-      const byVariant: Record<string, Prediction[]> = Object.fromEntries(
-        everything.map((variant) => [
-          variant.key,
-          predictVariant({
-            players,
-            matches,
-            round,
-            margins,
-            venueModel,
-            priceMargins,
-            backModel,
-            variant,
-            wetClubs: wetClubs[round],
-            refereeClubs: refereeClubs[round],
-            recentMinutes: recentMinutes[round],
-          }),
-        ]),
-      );
-      if (margins) {
-        byVariant[PROVEN.key] = predictRound({
-          players,
-          matches,
-          round,
-          margins,
-        });
-      }
       const numbers = new Map(
         shirtStarts.filter((s) => s.round === round).map((s) => [s.playerId, s.number]),
       );
@@ -178,22 +164,58 @@ export const useAccuracy = ({
       const slumping = getSlumpModifiers(players, round, {
         maxTries: REFERENCE.maxTries,
       });
-      pairs[round] = Object.fromEntries(
-        [...GROUPS, ...SLUMP_GROUPS, ...POSITION_GROUPS, ...SHIRT_GROUPS].flatMap((group) =>
-          Object.keys(byVariant).map((key) => [
-            `${group.key}:${key}`,
-            getPairs({
-              reference: byVariant[REFERENCE.key],
-              variant: byVariant[key],
-              group,
-              numbers,
-              slumping,
+      for (const source of sources) {
+        const margins = source.clubMargins[String(round)];
+        if (!margins) continue;
+        const byVariant: Record<string, Prediction[]> = Object.fromEntries(
+          everything.map((variant) => [
+            variant.key,
+            predictVariant({
+              players,
+              matches,
+              round,
+              margins,
+              venueModel,
+              backModel,
+              variant,
+              wetClubs: wetClubs[round],
+              refereeClubs: refereeClubs[round],
+              recentMinutes: recentMinutes[round],
             }),
           ]),
-        ),
-      );
+        );
+        byVariant[PROVEN.key] = predictRound({
+          players,
+          matches,
+          round,
+          margins,
+        });
+        (pairs[source.key] ??= {})[round] = Object.fromEntries(
+          [...GROUPS, ...SLUMP_GROUPS, ...POSITION_GROUPS, ...SHIRT_GROUPS].flatMap((group) =>
+            Object.keys(byVariant).map((key) => [
+              `${group.key}:${key}`,
+              getPairs({
+                reference: byVariant[REFERENCE.key],
+                variant: byVariant[key],
+                group,
+                numbers,
+                slumping,
+              }),
+            ]),
+          ),
+        );
+      }
     }
-    setMeasured({ pairs, rounds, columns: variants });
+    setMeasured(
+      Object.fromEntries(
+        sources.flatMap(({ key, clubMargins }) => {
+          const own = rounds.filter((round) => clubMargins[String(round)]);
+          return own.length
+            ? [[key, { pairs: pairs[key]!, rounds: own, columns: variants }]]
+            : [];
+        }),
+      ),
+    );
     setMeasuring(false);
   };
 
@@ -311,9 +333,8 @@ export const AccuracyTables = memo(function AccuracyTables({
                   ).map(({ key }) => (
                     <GapCell
                       key={key}
-                      gap={getCorrelationGap(
-                        byRound(key),
-                        byRound(REFERENCE.key),
+                      gap={keepFor(accuracy, `${group.key}:${key}`, () =>
+                        getCorrelationGap(byRound(key), byRound(REFERENCE.key)),
                       )}
                     />
                   ))}

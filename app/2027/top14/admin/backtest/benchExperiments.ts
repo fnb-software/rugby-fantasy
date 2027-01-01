@@ -18,16 +18,13 @@ import {
 import {
   addClubPoints,
   clipMargins,
-  getHalfWayMargins,
   IDEAS as STARTER_IDEAS,
   type Row,
   type Settings,
   type Side,
 } from './experiments';
-import { getPlayedClubMargins } from '../../team-builder/priceMargin';
 import { WET_POINTS } from '../../matchHints';
 import { REFEREE_POINTS } from '../../referees';
-import type { Fixtures } from '../../team-builder/venueModifier';
 import { getBenchChecks, getChecklistOrder } from './picks';
 import { withBenchCarries } from './benchCarries';
 import { withBenchSplit } from './benchSplitColumn';
@@ -60,7 +57,6 @@ type SharedSettings = Pick<
   | 'marginSd'
   | 'cards'
   | 'marginCap'
-  | 'halfToPrice'
   | 'wet'
   | 'referee'
 >;
@@ -184,7 +180,6 @@ const IDEAS: Idea[] = [
     adjust: 'checklist',
     ordinal: true,
   },
-  fromStarters('halfToPrice', 'other'),
   fromStarters('referee', 'promising'),
   fromStarters('fade90', 'other'),
   fromStarters('plateau', 'other'),
@@ -314,8 +309,7 @@ export const predictBench = ({
   refereeClubs = [],
 }: {
   players: Players;
-  // every round's: the line-up price margins need the earlier ones
-  fixtures: Fixtures & Record<number, Match[]>;
+  fixtures: Record<number, Match[]>;
   round: number;
   margins: Margins;
   lineups: Lineups;
@@ -323,7 +317,6 @@ export const predictBench = ({
   refereeClubs?: string[];
 }): Record<string, Prediction[]> => {
   const matches = fixtures[round] ?? [];
-  const priceMargins = getPlayedClubMargins(players, fixtures, round);
   const baselines = getBaselines(getPlayersBefore(players, round));
   const worked = new Map<string, Prediction[]>();
   // columns that only differ by their adjustment share the scores
@@ -335,10 +328,7 @@ export const predictBench = ({
     const known = worked.get(id);
     if (known) return known;
     const { maxTries, price, thin, starts, cards, marginCap } = settings;
-    const { fade, form, marginSd, halfToPrice, wet, referee } = settings;
-    const usedMargins = halfToPrice
-      ? getHalfWayMargins(margins, priceMargins)
-      : margins;
+    const { fade, form, marginSd, wet, referee } = settings;
     const typical = getRoleTypicalScores(players, round, {
       benchMaxTries: maxTries,
     });
@@ -355,8 +345,8 @@ export const predictBench = ({
         cardRelief: cards,
         margins:
           marginCap === undefined
-            ? usedMargins
-            : clipMargins(usedMargins, marginCap),
+            ? margins
+            : clipMargins(margins, marginCap),
       },
       subPrice: price
         ? {

@@ -1,6 +1,7 @@
 'use client';
 import { Fragment, memo, useMemo, useState } from 'react';
-import { mean, type Margins, type Match, type Prediction } from './backtest';
+import { mean, type Match, type Prediction } from './backtest';
+import { getPastHost, type Source } from './marginSources';
 import {
   getAccuracy,
   getCorrelationGap,
@@ -66,7 +67,7 @@ const TEXTS: Record<
       '"Try cap (half a try)" counts at most half a try a match in the average.',
       '"Blending for thin records" mixes the average and expected minutes of a player with 0 or 1 earlier appearance with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price.',
       '"Bench starts" takes a bench player\'s starts into the average too, each scaled by the position\'s typical bench score over its typical start score.',
-      '"Error · correlation" is the column\'s own, over the players who came off the bench (who did stands in for the teamsheet), in the rounds from "From round" with bookmaker odds: the average gap in points between prediction and result (lower is better), and how well it orders players (higher is better). "Top 15 bench players" are each column\'s own best of each round.',
+      '"Error · correlation" is the column\'s own, over the players who came off the bench (who did stands in for the teamsheet), in the rounds from "From round" that the table\'s margins cover (bookmaker odds, unless others are ticked under "Margins"): the average gap in points between prediction and result (lower is better), and how well it orders players (higher is better). "Top 15 bench players" are each column\'s own best of each round.',
       '"It adds" is with it minus without it: above zero, it helps. The "Team builder without it" side reads the other way, without minus with: below zero, it helps. Correlations and points a round come with a 95% range from resampling whole rounds: green or red when the whole range is on one side of zero, anything else could be luck. With fewer than three rounds, or a gap that shows as zero, neither colour. The first row\'s "Team builder" side is what all four add together, against "Plain".',
       '"Points a round" and "Rounds better" are about the supersub each column picks, multiplier included, over the same rounds. One pick a round is mostly luck, so they swing far more than the correlations, and their ranges are wide. "Rounds better" also says how many rounds were worse (in the rest both picks scored the same); it is coloured on the "without" side only, as in the starters\' table: by count, with no test for luck.',
     ],
@@ -88,7 +89,7 @@ const TEXTS: Record<
       '"Try cap of one" counts up to one try a match in the average instead of half, as the builder did before.',
       '"Shirts #18-#20" picks only among bench players wearing shirts 18 to 20 (the second wave of forwards), a bench whose numbers the saved lineups do not give left as it is. "#16, #18-#20" keeps the hooker\'s shirt too. They change who may be picked, not any score, so they have no error or correlation. With #18 to #20 the builder\'s first pick finished in the round\'s top 10 more often in both seasons (2 to 4 of 10 rounds in 2026/27, 9 to 11 of 17 in 2025/26), but the numbers were picked after seeing them: judge them from round 12.',
       'The hooker\'s shirt has its own column because hookers often score a diamond, and without #16 the builder\'s top 8 held fewer of the round\'s top scorers, but its first pick finished lower with #16 in 2025/26. Compare the two from round 12.',
-      'The starters\' ideas of the same names, here on the bench score only. "Margins half way to line-up price", "Margins capped at ±5" and "Win bonus by chance of winning" change its team points. "Fade" and "Form" weigh a bench player\'s latest appearances more, the starts that bench starts count included.',
+      'The starters\' ideas of the same names, here on the bench score only. "Margins capped at ±5" and "Win bonus by chance of winning" change its team points. "Fade" and "Form" weigh a bench player\'s latest appearances more, the starts that bench starts count included.',
       `"Wet" takes ${-WET_POINTS} points off the bench score of everyone in a wet match, where the round's weather is saved. "First card forgiven" leaves out of the average the first match with a red or orange card this season, or else gives back the first yellow card's 10 points. Both were chosen on matches up to round 11: judge them from round 12, and the margin cap from round 13.`,
       '"Checklist" picks the player passing the most checks of the supersub shortlist, then a back row, then the higher score: "Plain\'s" in "Plain + checklist", the team builder\'s in "Team builder + checklist", as the shortlist\'s "Checklist" order does. It is an order without points: its correlation, and the one it is compared with, are of the ranks within each round. The checklist was drawn up from rounds 2 to 10, which flatter it: judge it from round 11.',
     ],
@@ -130,7 +131,7 @@ const BenchSections = ({
   players,
   rounds,
   fixtures,
-  margins,
+  sources,
   fromRound,
   lineups,
   myTeams,
@@ -146,8 +147,8 @@ const BenchSections = ({
   players: Parameters<typeof predictBench>[0]['players'];
   rounds: number[];
   fixtures: Record<number, Match[]>;
-  // bookmaker margins by club, for the rounds that have odds
-  margins: Record<string, Margins>;
+  // the ticked margin sources
+  sources: Source[];
   // shared with the starters' and captain's sections
   fromRound: number;
   lineups: Lineups;
@@ -171,37 +172,51 @@ const BenchSections = ({
     () => new Map<number, string>(players.map((p) => [p.id, p.nom])),
     [players],
   );
-  const perRound = useMemo(
+  const perSource = useMemo(
     () =>
-      rounds.flatMap((round): RoundBench[] => {
-        const roundMargins = margins[String(round)];
-        if (!roundMargins) return [];
-        const predictions = predictBench({
-          players,
-          fixtures,
-          round,
-          margins: roundMargins,
-          lineups,
-          wetClubs: wetClubs[round],
-          refereeClubs: refereeClubs[round],
-        });
-        const picks = Object.fromEntries(
-          BENCH_COLUMNS.map(({ key }) => [
-            key,
-            getTopPick(predictions[key]!, 'supersub'),
-          ]),
-        );
-        return [{ round, predictions, picks }];
-      }),
-    [players, rounds, fixtures, margins, lineups, wetClubs, refereeClubs],
-  );
-  const tested = useMemo(
-    () => perRound.filter(({ round }) => round >= fromRound),
-    [perRound, fromRound],
+      sources.map((source) => ({
+        source,
+        perRound: rounds.flatMap((round): RoundBench[] => {
+          const margins = source.clubMargins[String(round)];
+          if (!margins) return [];
+          const predictions = predictBench({
+            players,
+            fixtures,
+            round,
+            margins,
+            lineups,
+            wetClubs: wetClubs[round],
+            refereeClubs: refereeClubs[round],
+          });
+          const picks = Object.fromEntries(
+            BENCH_COLUMNS.map(({ key }) => [
+              key,
+              getTopPick(predictions[key]!, 'supersub'),
+            ]),
+          );
+          return [{ round, predictions, picks }];
+        }),
+      })),
+    [players, rounds, fixtures, sources, lineups, wetClubs, refereeClubs],
   );
   // resampling takes a moment: not on every render
-  const measures = useMemo(() => getMeasures(tested, group), [tested, group]);
-  const scores = useMemo(() => toScores(tested), [tested]);
+  const seasons = useMemo(
+    () =>
+      perSource.map(({ source, perRound }) => {
+        const tested = perRound.filter(({ round }) => round >= fromRound);
+        return {
+          source,
+          perRound,
+          tested,
+          measures: getMeasures(tested, group),
+          scores: toScores(tested),
+        };
+      }),
+    [perSource, fromRound, group],
+  );
+  const covered = seasons.filter(({ perRound }) => perRound.length);
+  // last season's columns stand beside one source's only
+  const pastHost = getPastHost(covered.map(({ source }) => source));
 
   // last season: every round of it, whatever "From round" says
   const pastRounds = usePastRounds(past, predictBenchPastRound);
@@ -216,8 +231,6 @@ const BenchSections = ({
     () => (pastRounds ? toScores(pastRounds) : []),
     [pastRounds],
   );
-  const span = pastRounds ? 8 : 4;
-
   // the four figures of a side in a season
   const seasonFigures = (
     side: Side,
@@ -242,9 +255,14 @@ const BenchSections = ({
     );
   };
 
-  // this season's figures, then last season's once shown
-  const figures = (side: Side, isAll = false) => {
-    const reason = pastRounds && getBenchUnavailable(side.variant.key);
+  // this season's figures, then last season's where shown
+  const figures = (
+    { measures, scores }: Season,
+    withPast: boolean,
+    side: Side,
+    isAll = false,
+  ) => {
+    const reason = withPast && getBenchUnavailable(side.variant.key);
     return (
       <>
         {seasonFigures(side, measures.sides, scores)}
@@ -256,7 +274,7 @@ const BenchSections = ({
             Not available: {reason}
           </td>
         ) : (
-          pastRounds &&
+          withPast &&
           seasonFigures(
             isAll ? pastMeasures!.all : side,
             pastMeasures!.sides,
@@ -267,7 +285,14 @@ const BenchSections = ({
     );
   };
 
-  const figuresTable = (rows: BenchRow[], builderHeading: string) => {
+  const figuresTable = (
+    season: Season,
+    rows: BenchRow[],
+    builderHeading: string,
+  ) => {
+    const { source, tested, measures } = season;
+    const withPast = !!pastRounds && source.key === pastHost;
+    const span = withPast ? 8 : 4;
     const removal = rows.every(({ builder }) => builder.removal);
     return (
       <TableScroll>
@@ -285,7 +310,7 @@ const BenchSections = ({
                 {builderHeading}
               </th>
             </tr>
-            {pastRounds && (
+            {withPast && (
               <tr>
                 <th></th>
                 {[0, 1].map((side) => (
@@ -294,7 +319,8 @@ const BenchSections = ({
                       This season
                     </th>
                     <th className={`${COLUMN_GROUP} text-left`} colSpan={4}>
-                      {LAST_SEASON} ({pastMeasures!.players}), rounds{' '}
+                      {LAST_SEASON} (line-up price margins,{' '}
+                      {pastMeasures!.players}), rounds{' '}
                       {pastRounds[0]?.round} to {pastRounds.at(-1)?.round}
                     </th>
                   </Fragment>
@@ -304,15 +330,15 @@ const BenchSections = ({
             <tr>
               <th className="text-left">Parameter</th>
               <FigureHeadings />
-              {pastRounds && <FigureHeadings />}
+              {withPast && <FigureHeadings />}
               <FigureHeadings removal={removal} />
-              {pastRounds && <FigureHeadings removal={removal} />}
+              {withPast && <FigureHeadings removal={removal} />}
             </tr>
           </thead>
           <tbody>
             <tr className="font-bold">
               <td></td>
-              {[measures, ...(pastMeasures ? [pastMeasures] : [])].map(
+              {[measures, ...(withPast ? [pastMeasures!] : [])].map(
                 (season, i) => (
                   <Fragment key={i}>
                     <td className={COLUMN_GROUP}>{season.plain}</td>
@@ -322,13 +348,13 @@ const BenchSections = ({
                   </Fragment>
                 ),
               )}
-              {figures(measures.all, true)}
+              {figures(season, withPast, measures.all, true)}
             </tr>
             {rows.map(({ name, alone, builder }) => (
               <tr key={name}>
                 <td className="text-left">{name}</td>
-                {figures(alone)}
-                {figures(builder)}
+                {figures(season, withPast, alone)}
+                {figures(season, withPast, builder)}
               </tr>
             ))}
           </tbody>
@@ -337,7 +363,11 @@ const BenchSections = ({
     );
   };
 
-  const picksTable = (rows: BenchRow[], withPeople: boolean) => {
+  const picksTable = (
+    perRound: RoundBench[],
+    rows: BenchRow[],
+    withPeople: boolean,
+  ) => {
     // the real people, only beside the team builder's parameters
     const leaders = withPeople ? eachLeader : [];
     const league = withPeople ? leagueTeams : [];
@@ -474,8 +504,17 @@ const BenchSections = ({
     );
   };
 
-  if (!perRound.length) {
-    return <p>No round with bookmaker odds.</p>;
+  if (!covered.length) {
+    return (
+      <>
+        {seasons.map(({ source }) => (
+          <p key={source.key}>
+            {source.none}
+            {source.suffix}
+          </p>
+        ))}
+      </>
+    );
   }
 
   return (
@@ -494,48 +533,70 @@ const BenchSections = ({
           ))}
         </select>
       </label>
-      {BENCH_SECTIONS.map(({ key, title, rows }) => {
-        const { builderHeading, why, read } = TEXTS[key];
-        const heading = <h2 className="font-bold inline">{title}</h2>;
-        const content = (
-          <div className="flex flex-col gap-2 items-start w-full pt-2">
-            <Explanation why={why} read={[...read, FIRST_ROW]} />
-            {figuresTable(rows, builderHeading)}
-            <section className="flex flex-col gap-2 w-full">
-              <h2 className="font-semibold">{title}: supersub picks</h2>
-              <p className="max-w-2xl text-gray-600">
-                Who each column would have picked from every bench player that
-                round, and the points he brought, multiplier included. Under
-                them is where he finished among that round&apos;s bench players
-                who came on: #1 is the best, #10 or better (in green) a good
-                result. A real pick who did not come off the bench has no
-                place. Every round is listed: &quot;From round&quot; changes only
-                the figures and the second average line.
-                {key === 'builder' &&
-                  ' "You" is your real pick, from a much smaller choice, and "Leader #1" to "#3" those of the top of the general ranking at your last "Save my picks", you left out: not like for like. "League best" is the pick that paid most that round among your friends\' league\'s saved top players, chosen after the fact, so it flatters.'}
-              </p>
-              {picksTable(rows, key === 'builder')}
-            </section>
-          </div>
-        );
+      {seasons.map((season) => {
+        const { source } = season;
+        if (!season.perRound.length) {
+          return (
+            <p key={source.key}>
+              {source.none}
+              {source.suffix}
+            </p>
+          );
+        }
         return (
-          <section key={key} className="w-full">
-            {key === 'builder' ? (
-              <>
-                {heading}
-                {content}
-              </>
-            ) : (
-              // folded, but still in the page, so "Copy results" has it
-              <details>
-                <summary className="cursor-pointer">{heading}</summary>
-                {content}
-              </details>
-            )}
-          </section>
+          <Fragment key={source.key}>
+            {BENCH_SECTIONS.map(({ key, title, rows }) => {
+              const { builderHeading, why, read } = TEXTS[key];
+              const heading = (
+                <h2 className="font-bold inline">
+                  {title}
+                  {source.suffix}
+                </h2>
+              );
+              const content = (
+                <div className="flex flex-col gap-2 items-start w-full pt-2">
+                  <Explanation why={why} read={[...read, FIRST_ROW]} />
+                  {figuresTable(season, rows, builderHeading)}
+                  <section className="flex flex-col gap-2 w-full">
+                    <h2 className="font-semibold">
+                      {title}: supersub picks{source.suffix}
+                    </h2>
+                    <p className="max-w-2xl text-gray-600">
+                      Who each column would have picked from every bench player that
+                      round, and the points he brought, multiplier included. Under
+                      them is where he finished among that round&apos;s bench players
+                      who came on: #1 is the best, #10 or better (in green) a good
+                      result. A real pick who did not come off the bench has no
+                      place. Every round is listed: &quot;From round&quot; changes only
+                      the figures and the second average line.
+                      {key === 'builder' &&
+                        ' "You" is your real pick, from a much smaller choice, and "Leader #1" to "#3" those of the top of the general ranking at your last "Save my picks", you left out: not like for like. "League best" is the pick that paid most that round among your friends\' league\'s saved top players, chosen after the fact, so it flatters.'}
+                    </p>
+                    {picksTable(season.perRound, rows, key === 'builder')}
+                  </section>
+                </div>
+              );
+              return (
+                <section key={key} className="w-full">
+                  {key === 'builder' ? (
+                    <>
+                      {heading}
+                      {content}
+                    </>
+                  ) : (
+                    // folded, but still in the page, so "Copy results" has it
+                    <details>
+                      <summary className="cursor-pointer">{heading}</summary>
+                      {content}
+                    </details>
+                  )}
+                </section>
+              );
+            })}
+            <OrderingSection tested={season.tested} suffix={source.suffix} />
+          </Fragment>
         );
       })}
-      <OrderingSection tested={tested} />
       <div className="flex flex-col gap-2 items-start">
         <h3 className="font-bold">Last season ({LAST_SEASON})</h3>
         <p className="max-w-2xl text-gray-600">
@@ -645,9 +706,24 @@ const toScores = (rounds: RoundBench[]) =>
     ),
   }));
 
+type Season = {
+  source: Source;
+  perRound: RoundBench[];
+  // those from "From round"
+  tested: RoundBench[];
+  measures: ReturnType<typeof getMeasures>;
+  scores: ReturnType<typeof toScores>;
+};
+
 // What every column, the checklist included, can be measured by: the order of
 // each round's bench players, and what its first choices brought
-const OrderingSection = ({ tested }: { tested: RoundBench[] }) => {
+const OrderingSection = ({
+  tested,
+  suffix,
+}: {
+  tested: RoundBench[];
+  suffix: string;
+}) => {
   const [everyone] = BENCH_GROUPS;
   const columns = useMemo(() => {
     const predictions = tested.map((t) => t.predictions);
@@ -677,7 +753,9 @@ const OrderingSection = ({ tested }: { tested: RoundBench[] }) => {
     <section className="w-full">
       <details>
         <summary className="cursor-pointer">
-          <h2 className="font-bold inline">Bench: ordering within each round</h2>
+          <h2 className="font-bold inline">
+            Bench: ordering within each round{suffix}
+          </h2>
         </summary>
         <div className="flex flex-col gap-2 items-start w-full pt-2">
           <Explanation

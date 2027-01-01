@@ -23,7 +23,11 @@ import {
   type Gap,
 } from './accuracy';
 import { POINTS_DIGITS } from './tone';
-import { SECTION_GROUPS, type Measured } from './ExperimentAccuracy';
+import {
+  keepFor,
+  SECTION_GROUPS,
+  type Measured,
+} from './ExperimentAccuracy';
 import { GapCell, RoundsCell } from './AccuracyCells';
 import Explanation from './Explanation';
 import TableScroll, { COLUMN_GROUP } from './TableScroll';
@@ -32,6 +36,7 @@ import {
   LAST_SEASON,
   type RoundScores as SeasonScores,
 } from './lastSeason';
+import type { Source, SourceKey } from './marginSources';
 import { WET_POINTS } from '../../matchHints';
 import { REFEREE_POINTS } from '../../referees';
 
@@ -59,7 +64,6 @@ const TEXTS: Record<
       `"Wet" takes ${-WET_POINTS} points off the starter score of everyone in a wet match. It needs the round's weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.`,
       `"Referee" adds ${REFEREE_POINTS} points to the starter score of everyone in a match refereed by Benoit Rousselet, whose matches produced more points than projected (more carries and tackles, fewer penalties). It needs the referees saved from the admin page, and only rounds he refereed can differ. He was picked on matches up to round 11, so judge it from round 12.`,
       '"Blending for thin records" mixes the average and expected minutes of a starter with 0 or 1 earlier start with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price, so expect small differences. The team builder had it on until it was found to change the starters\' correlation by almost nothing; it has no setting there now.',
-      '"Margins half way to line-up price" moves each bookmaker margin half way to the margin the two line-ups\' prices imply, where a match has both, in the team points and home and margin of a starter.',
     ],
   },
   other: {
@@ -84,6 +88,8 @@ const FIRST_ROW =
   'The first row has no name: its figures are "Plain"\'s on the left and "Team builder"\'s on the right.';
 
 type RoundScores = { scores: Record<string, number> };
+// a run's row, with each margin source's scores
+type RunScores = { scores: Partial<Record<SourceKey, Record<string, number>>> };
 // last season beside this one: its accuracy and its solved scores
 export type PastSeason = {
   measured: Pick<Measured, 'pairs' | 'rounds'>;
@@ -92,8 +98,9 @@ export type PastSeason = {
 type Measure = { text: string; gaps: Map<Side, Gap | null> };
 
 // The three parameter tables: one row per parameter or idea, seen from Plain and
-// from the team builder
+// from the team builder, on one margin source
 const ParameterSections = ({
+  source,
   measured,
   group,
   results,
@@ -102,10 +109,11 @@ const ParameterSections = ({
   disabled,
   past,
 }: {
+  source: Source;
   measured?: Measured;
   group: string;
   // the last run's scores, a row per round
-  results: RoundScores[];
+  results: RunScores[];
   chosen: string[];
   setChosen: Dispatch<SetStateAction<string[]>>;
   disabled: boolean;
@@ -123,7 +131,13 @@ const ParameterSections = ({
     [pastMeasured, group],
   );
   // the points ranges are resampled too: not on every tick or progress update
-  const gains = useMemo(() => getSideGains(results), [results]);
+  const gains = useMemo(
+    () =>
+      getSideGains(
+        results.map(({ scores }) => ({ scores: scores[source.key] ?? {} })),
+      ),
+    [results, source.key],
+  );
   const pastResults = past?.results;
   const pastGains = useMemo(
     () => (pastResults ? getSideGains(pastResults) : undefined),
@@ -235,7 +249,12 @@ const ParameterSections = ({
     <>
       {SECTIONS.map(({ key, title, rows }) => {
         const { builderHeading, why, read } = TEXTS[key];
-        const heading = <h2 className="font-bold inline">{title}</h2>;
+        const heading = (
+          <h2 className="font-bold inline">
+            {title}
+            {source.suffix}
+          </h2>
+        );
         const content = (
           <div className="flex flex-col gap-2 items-start w-full pt-2">
             <Explanation why={why} read={[...read, FIRST_ROW]} />
@@ -266,7 +285,7 @@ const ParameterSections = ({
                             className={`${COLUMN_GROUP} text-left`}
                             colSpan={4}
                           >
-                            {LAST_SEASON}, rounds{' '}
+                            {LAST_SEASON} (line-up price margins), rounds{' '}
                             {past.measured.rounds[0]} to{' '}
                             {past.measured.rounds.at(-1)}
                           </th>
@@ -365,6 +384,14 @@ const getSideGains = (scores: RoundScores[]): Map<Side, ScoreGain | null> =>
 // Each column's "error · correlation" on the group, all rounds together, and
 // the correlation each side's parameter adds
 const getSideAccuracy = (
+  measured: Pick<Measured, 'pairs' | 'rounds'>,
+  group: string,
+): Map<string, Measure> =>
+  keepFor(measured.pairs, `sides:${group}`, () =>
+    measureSides(measured, group),
+  );
+
+const measureSides = (
   { pairs, rounds }: Pick<Measured, 'pairs' | 'rounds'>,
   group: string,
 ): Map<string, Measure> => {

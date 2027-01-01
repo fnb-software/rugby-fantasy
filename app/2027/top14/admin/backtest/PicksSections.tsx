@@ -7,6 +7,7 @@ import {
   type Match,
   type Prediction,
 } from './backtest';
+import type { Source } from './marginSources';
 import {
   comparePicks,
   getAverageLines,
@@ -26,7 +27,6 @@ import {
 import { LAST_SEASON, type SeasonInputs } from './lastSeason';
 import { usePastRounds } from './useLastSeason';
 import { getVenueModel } from '../../team-builder/venueModifier';
-import { getPlayedClubMargins } from '../../team-builder/priceMargin';
 import { getPlayedBackModel } from './unitStrength';
 import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 
@@ -97,11 +97,10 @@ const PicksSectionsView = ({
   players,
   rounds,
   fixtures,
-  margins: byRound,
+  sources,
   myTeams,
   eachLeader,
   leagueTeams,
-  adjusted,
   wetClubs,
   refereeClubs,
   recentMinutes,
@@ -114,8 +113,10 @@ const PicksSectionsView = ({
   players: any[];
   rounds: number[];
   fixtures: Record<number, Match[]>;
-  // bookmaker margins by club, for the rounds that have odds
-  margins: Record<string, Margins>;
+  // the ticked margin sources, each with its predictions with modifiers
+  sources: (Source & {
+    adjusted: Record<number, Record<'all', Prediction[] | null>>;
+  })[];
   myTeams: MyTeams;
   eachLeader: LeaderTeamList[];
   leagueTeams: MyTeams[];
@@ -124,8 +125,6 @@ const PicksSectionsView = ({
   refereeClubs: Record<number, string[]>;
   // by round and player id, for the "Rest" experiment
   recentMinutes: Record<number, Record<number, number>>;
-  // predictions with modifiers, by round, with the same margins
-  adjusted: Record<number, Record<'all', Prediction[] | null>>;
   // shared with the starters' and supersub's sections
   fromRound: number;
   // last season, once shown: one read for every section
@@ -139,33 +138,36 @@ const PicksSectionsView = ({
     () => new Map<number, string>(players.map((p) => [p.id, p.nom])),
     [players],
   );
-  const perRound = useMemo(
+  const perSource = useMemo(
     () =>
-      rounds.flatMap((round) => {
-        const margins = byRound[String(round)];
-        const mine = myTeams[String(round)];
-        if (!margins) return [];
-        const matches = fixtures[round] ?? [];
-        const current = predictRound({ players, matches, round, margins });
-        return [
-          {
-            round,
-            mine,
-            current,
-            all: adjusted[round]?.all ?? current,
-            experiments: predictExperiments({
-              players,
-              fixtures,
+      sources.map((source) => ({
+        source,
+        perRound: rounds.flatMap((round) => {
+          const margins = source.clubMargins[String(round)];
+          const mine = myTeams[String(round)];
+          if (!margins) return [];
+          const matches = fixtures[round] ?? [];
+          const current = predictRound({ players, matches, round, margins });
+          return [
+            {
               round,
-              margins,
-              wetClubs: wetClubs[round],
-              refereeClubs: refereeClubs[round],
-              recentMinutes: recentMinutes[round],
-            }),
-          },
-        ];
-      }),
-    [players, rounds, fixtures, byRound, myTeams, adjusted, wetClubs, refereeClubs, recentMinutes],
+              mine,
+              current,
+              all: source.adjusted[round]?.all ?? current,
+              experiments: predictExperiments({
+                players,
+                fixtures,
+                round,
+                margins,
+                wetClubs: wetClubs[round],
+                refereeClubs: refereeClubs[round],
+                recentMinutes: recentMinutes[round],
+              }),
+            },
+          ];
+        }),
+      })),
+    [players, rounds, fixtures, sources, myTeams, wetClubs, refereeClubs, recentMinutes],
   );
 
   // last season: every round of it, whatever "From round" says
@@ -176,14 +178,10 @@ const PicksSectionsView = ({
     [past],
   );
 
-  const table = ({
-    title,
-    fromSquad,
-    withLeague,
-    columns,
-    why,
-    read,
-  }: RoleSection) => {
+  const table = (
+    { title, fromSquad, withLeague, columns, why, read }: RoleSection,
+    { source, perRound }: (typeof perSource)[number],
+  ) => {
     // the leaders picked from their own squads: only where everyone is eligible
     const leaders = fromSquad ? [] : eachLeader;
     const league = withLeague ? leagueTeams : [];
@@ -225,8 +223,11 @@ const PicksSectionsView = ({
       return [{ round, result }];
     });
     return (
-      <section key={title} className="flex flex-col gap-2">
-        <h2 className="font-bold">{title}</h2>
+      <section key={`${source.key}:${title}`} className="flex flex-col gap-2">
+        <h2 className="font-bold">
+          {title}
+          {source.suffix}
+        </h2>
         <Explanation
           why={why}
           read={[
@@ -241,7 +242,7 @@ const PicksSectionsView = ({
                   '"League best" is, each round, the pick that paid most among the saved top players of your friends\' league, you left out. It is chosen after the fact among several people, so it flatters: no one of them need have done that well.',
                 ]
               : []),
-            'Methods know who started and use the bookmakers\' margins. Compare the averages at the bottom.',
+            `Methods know who started and use ${source.margins}. Compare the averages at the bottom.`,
             'Every round is listed. "Average" is over every round where each column has a pick; "Average from round" is over those from "From round".',
             'A method is only ahead if it wins over many rounds: one big score can carry an average.',
           ]}
@@ -250,7 +251,7 @@ const PicksSectionsView = ({
           <p>
             {fromSquad
               ? 'No saved teams. Use "Save my picks" in the extension.'
-              : 'No round with bookmaker odds.'}
+              : source.none}
           </p>
         )}
         {results.length > 0 && (
@@ -267,16 +268,16 @@ const PicksSectionsView = ({
 
   return (
     <>
-      {ROLES.map(table)}
+      {perSource.flatMap((season) => ROLES.map((role) => table(role, season)))}
       <section className="flex flex-col gap-2 items-start">
         <h2 className="font-bold">
-          Captain, chosen from everyone, {LAST_SEASON}
+          Captain, chosen from everyone, {LAST_SEASON} (line-up price margins)
         </h2>
         <p className="max-w-2xl text-gray-600">
           The same methods on last season, from every starter: there are no
           saved teams of then, so no choice from your own squad. It is replayed
-          on line-up price margins and never pooled with this season, and
-          &quot;From round&quot; does not change it.{' '}
+          on line-up price margins only, whatever is ticked, and never pooled
+          with this season, and &quot;From round&quot; does not change it.{' '}
           {CAPTAIN_PAST_UNAVAILABLE.map(
             ({ label, reason }) => `"${label}" is not available: ${reason}.`,
           ).join(' ')}
@@ -418,7 +419,6 @@ const predictExperiments = ({
   recentMinutes?: Record<number, number>;
 }): Record<string, Prediction[]> => {
   const venueModel = getVenueModel(players, fixtures, round);
-  const priceMargins = getPlayedClubMargins(players, fixtures, round);
   const backModel = getPlayedBackModel(players, fixtures, round);
   return Object.fromEntries(
     CAPTAIN_VARIANTS.map((variant) => [
@@ -429,7 +429,6 @@ const predictExperiments = ({
         round,
         margins,
         venueModel,
-        priceMargins,
         backModel,
         variant,
         wetClubs,

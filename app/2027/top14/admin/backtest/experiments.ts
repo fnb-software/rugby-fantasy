@@ -63,9 +63,6 @@ export type Variant = {
   cards?: boolean;
   // bench games counted in a starter's average, each as this much of a game
   benchGames?: number;
-  // the bookmaker margins moved half way to the line-up price margins, where a
-  // match has both
-  halfToPrice?: boolean;
   // backs by what both units are worth (unitStrength.ts), instead of home and
   // margin
   backUnits?: boolean;
@@ -163,13 +160,6 @@ export const IDEAS: {
     label: 'Blending for thin records',
     section: 'promising',
     settings: { thin: { maxCount: THIN_MAX_COUNT, weight: THIN_WEIGHT } },
-  },
-  {
-    key: 'halfToPrice',
-    label: 'Margins half way to line-up price',
-    section: 'promising',
-    version: 2,
-    settings: { halfToPrice: true },
   },
   {
     key: 'cards',
@@ -343,7 +333,7 @@ export const VARIANTS: Variant[] = ROWS.flatMap(({ alone, builder }) => [
 
 // The captain picks tables' columns, in their order; one not listed comes last
 const CAPTAIN_ORDER = [
-  'tries', 'halfToPrice', 'noVenue', 'backUnits', 'wet',
+  'tries', 'noVenue', 'backUnits', 'wet',
   'referee', 'cards', 'rest', 'marginCap5', 'teamPointsSpread', 'slump',
   'slump75', 'benchGames', 'noPrice', 'price8', 'fade90', 'plateau', 'form50',
   'form100',
@@ -445,7 +435,7 @@ export const getHalfWayMargins = (
     }),
   );
 
-// The variant's parameters and ideas on starter scores, on bookmaker margins,
+// The variant's parameters and ideas on starter scores, on the margins given,
 // with the bench as the team builder scores it (its try cap, starts, price pull and
 // thin-record mix)
 export const predictVariant = ({
@@ -465,14 +455,12 @@ export const predictVariant = ({
     referee,
     cards,
     benchGames,
-    halfToPrice,
     backUnits,
     rest,
     marginCap,
     marginSd,
     slump,
   },
-  priceMargins = {},
   backModel,
   wetClubs = [],
   refereeClubs = [],
@@ -484,8 +472,6 @@ export const predictVariant = ({
   margins: Margins;
   venueModel: ReturnType<typeof getVenueModel>;
   variant: Variant;
-  // by club, needed by the "half way" column
-  priceMargins?: Margins;
   // needed by the "Backs: pack and backline" column
   backModel?: LineupModel;
   wetClubs?: string[];
@@ -499,15 +485,12 @@ export const predictVariant = ({
     benchMaxTries,
   });
   const baselines = getBaselines(getPlayersBefore(players, round));
-  const usedMargins = halfToPrice
-    ? getHalfWayMargins(margins, priceMargins)
-    : margins;
   const predictions = predictRound({
     benchStarts: { scale: 'position', typical: typical.bench, minutes: baselines },
     players,
     matches,
     round,
-    margins: marginCap === undefined ? usedMargins : clipMargins(usedMargins, marginCap),
+    margins: marginCap === undefined ? margins : clipMargins(margins, marginCap),
     maxTries,
     benchMaxTries,
     fade,
@@ -526,7 +509,7 @@ export const predictVariant = ({
           typical: getTypicalScores(players, round, { maxTries }),
         }
       : undefined,
-    // on the bookmakers' margins, whatever the column does to the starters'
+    // on the margins given, whatever the column does to the starters'
     bench: { margins },
     subPrice: {
       models: getPriceModels(players, round, {

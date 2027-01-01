@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
 import {
   applyMinAppearances,
   getTestableRounds,
@@ -10,10 +10,17 @@ import {
   type Match,
   type Prediction,
 } from './backtest';
+import {
+  getSources,
+  MARGIN_SOURCES,
+  onSource,
+  type Source,
+  type SourceKey,
+} from './marginSources';
 import ComputeButton from './ComputeButton';
 import { formatReport, getCopyNotes } from './formatReport';
 import { MarginsSections } from './MarginsSections';
-import { getMarginCalls, getUsualHomeMargin } from './margins';
+import { getMarginCalls } from './margins';
 import { PicksSections } from './PicksSections';
 import BenchSections from './BenchSections';
 import { useLastSeason } from './useLastSeason';
@@ -37,7 +44,6 @@ import {
 } from './savedResults';
 import UnsavedRounds from './UnsavedRounds';
 import { format, percent, solveAndScore } from './teamScore';
-import { toClubMargins } from '../../team-builder/builderPrediction';
 
 type Method = 'current' | 'all' | 'half';
 
@@ -51,11 +57,15 @@ const METHODS: { method: Method; label: string; version?: number }[] = [
   // what better margins would be worth
   { method: 'half', label: 'Builder, margins half way to the results' },
 ];
-// How far the what-if moves the bookmakers' margins
+// How far the what-if moves the source's margins
 const MARGIN_SHARE: Partial<Record<Method, number>> = { half: 0.5 };
+type MethodScores = Partial<Record<Method, number>>;
 type TeamScores = {
   round: number;
-  teams: Partial<Record<Method, number>>;
+  // by margin source, then method
+  teams: Partial<Record<SourceKey, MethodScores>>;
+  // how far each what-if's margins are from the source's
+  gaps: Partial<Record<SourceKey, MethodScores>>;
   best?: number;
   error?: string;
 };
@@ -120,18 +130,34 @@ const BacktestRunner = ({
   const [scoredWith, setScoredWith] = useState(0);
   // one for the starters, supersub and captain sections
   const [fromRound, setFromRound] = useState(4);
+  // nothing is worked out until a section's button asks for it
+  const [computed, setComputed] = useState({
+    margins: false,
+    supersub: false,
+    captain: false,
+  });
+  // the margin sources ticked, at least one
+  const [ticked, setTicked] = useState<SourceKey[]>(['book']);
+  const toggleSource = (key: SourceKey) => {
+    setTicked((previous) => {
+      const next = previous.includes(key)
+        ? previous.filter((other) => other !== key)
+        : [...previous, key];
+      return next.length ? next : previous;
+    });
+    // working them out again takes tens of seconds: only when asked
+    setComputed((previous) => ({
+      ...previous,
+      supersub: false,
+      captain: false,
+    }));
+  };
   const [running, setRunning] = useState(false);
   // held here so that "Run backtest" and last season's solve exclude each other
   const [solvingPast, setSolvingPast] = useState(false);
   const lastSeason = useLastSeason({
     running: solvingPast,
     setRunning: setSolvingPast,
-  });
-  // nothing is worked out until a section's button asks for it
-  const [computed, setComputed] = useState({
-    margins: false,
-    supersub: false,
-    captain: false,
   });
   const show = (section: keyof typeof computed) =>
     setComputed((previous) => ({ ...previous, [section]: true }));
@@ -144,86 +170,87 @@ const BacktestRunner = ({
   const [copyStatus, setCopyStatus] = useState('');
   const pageRef = useRef<HTMLDivElement>(null);
 
-  // every replay uses the bookmakers' margins, by club
-  const clubMargins = useMemo(
-    () =>
-      Object.fromEntries(
-        getTestableRounds(players).flatMap((round) => {
-          const margins = toClubMargins(
-            fixtures[round] ?? [],
-            bookMargins[String(round)],
-            getUsualHomeMargin(fixtures, round) ?? 0,
-          );
-          return margins ? [[String(round), margins]] : [];
-        }),
-      ) as Record<string, Margins>,
-    [players, fixtures, bookMargins],
-  );
-  // For each round, the predictions of each method (null without odds)
-  // worked out one round at a time and kept, so the solver table and the
-  // captain section share the work
-  const testRound = useMemo(() => {
-    const cache = new Map<number, ReturnType<typeof predictAllMethods>>();
-    const predictAllMethods = (round: number) => {
-        const matches = fixtures[round] ?? [];
-        const margins = clubMargins[String(round)];
-        const venueModel = getVenueModel(players, fixtures, round);
-        const results = getResultMargins(matches);
-        // the margins a method predicts with; none for a what-if without results
-        const marginsOf = (method: Method): Margins | null => {
-          const share = MARGIN_SHARE[method];
-          if (share === undefined) return margins ?? null;
-          return margins && results ? moveMargins(margins, results, share) : null;
-        };
-        // the builder's settings, as the experiments' "Team builder" has them
-        const predict = (method: Method): Prediction[] | null => {
-          const used = marginsOf(method);
-          return used
-            ? predictVariant({
-                players,
-                matches,
-                round,
-                margins: used,
-                venueModel,
-                variant: REFERENCE,
-              })
-            : null;
-        };
-        // average gap of each what-if to the bookmakers, in points a match
-        const marginGap = (method: Method) => {
-          const used = marginsOf(method);
-          return used && margins
-            ? getMarginGap(matches, used, margins)
-            : undefined;
-        };
-        return {
-          round,
-          // results don't depend on margins, so none are needed here
-          everyone: predictRound({ players, matches, round, margins: {} }),
-          current: margins
-            ? predictRound({ players, matches, round, margins })
-            : null,
-          all: predict('all'),
-          half: predict('half'),
-          gaps: { half: marginGap('half') } as Partial<
-            Record<Method, number>
-          >,
-        };
-    };
-    return (round: number) => {
-      if (!cache.has(round)) cache.set(round, predictAllMethods(round));
-      return cache.get(round)!;
-    };
-  }, [players, fixtures, clubMargins]);
   const allRounds = useMemo(() => getTestableRounds(players), [players]);
-  const adjusted = useMemo(
+  // each replay uses the margins of a ticked source, by club
+  const sources = useMemo(
+    () =>
+      getSources(ticked, {
+        players,
+        fixtures,
+        bookMargins,
+        rounds: allRounds,
+      }),
+    [ticked, players, fixtures, bookMargins, allRounds],
+  );
+  // For each round and source, the predictions of each method (null without the
+  // source's margins), worked out one round at a time and kept, so the solver
+  // table and the captain section share the work
+  const testRound = useMemo(() => {
+    const cache = new Map<string, ReturnType<typeof predictAllMethods>>();
+    const predictAllMethods = ({ clubMargins }: Source, round: number) => {
+      const matches = fixtures[round] ?? [];
+      const margins = clubMargins[String(round)];
+      const venueModel = getVenueModel(players, fixtures, round);
+      const results = getResultMargins(matches);
+      // the margins a method predicts with; none for a what-if without results
+      const marginsOf = (method: Method): Margins | null => {
+        const share = MARGIN_SHARE[method];
+        if (share === undefined) return margins ?? null;
+        return margins && results ? moveMargins(margins, results, share) : null;
+      };
+      // the builder's settings, as the experiments' "Team builder" has them
+      const predict = (method: Method): Prediction[] | null => {
+        const used = marginsOf(method);
+        return used
+          ? predictVariant({
+              players,
+              matches,
+              round,
+              margins: used,
+              venueModel,
+              variant: REFERENCE,
+            })
+          : null;
+      };
+      // average gap of each what-if to the source, in points a match
+      const marginGap = (method: Method) => {
+        const used = marginsOf(method);
+        return used && margins
+          ? getMarginGap(matches, used, margins)
+          : undefined;
+      };
+      return {
+        round,
+        // results don't depend on margins, so none are needed here
+        everyone: predictRound({ players, matches, round, margins: {} }),
+        current: margins
+          ? predictRound({ players, matches, round, margins })
+          : null,
+        all: predict('all'),
+        half: predict('half'),
+        gaps: { half: marginGap('half') } as MethodScores,
+      };
+    };
+    return (source: Source, round: number) => {
+      const key = `${source.key}:${round}`;
+      if (!cache.has(key)) cache.set(key, predictAllMethods(source, round));
+      return cache.get(key)!;
+    };
+  }, [players, fixtures]);
+  const captainSources = useMemo(
     () =>
       computed.captain
-        ? Object.fromEntries(
-            allRounds.map((round) => [round, { all: testRound(round).all }]),
-          )
-        : {},
-    [computed.captain, allRounds, testRound],
+        ? sources.map((source) => ({
+            ...source,
+            adjusted: Object.fromEntries(
+              allRounds.map((round) => [
+                round,
+                { all: testRound(source, round).all },
+              ]),
+            ),
+          }))
+        : [],
+    [computed.captain, sources, allRounds, testRound],
   );
   const marginCalls = useMemo(
     () =>
@@ -249,26 +276,34 @@ const BacktestRunner = ({
     setScoredWith(minAppearances);
     const saving = results.startRun();
     for (const round of scoredRounds) {
-      const result: TeamScores = { round, teams: {} };
+      const result: TeamScores = {
+        round,
+        teams: Object.fromEntries(sources.map(({ key }) => [key, {}])),
+        gaps: {},
+      };
       try {
         // lets the page repaint before this round's predictions block it
         await new Promise((resolve) => setTimeout(resolve, 0));
-        const t = testRound(round);
+        const { everyone } = testRound(sources[0]!, round);
         result.best = await saving.score(round, BEST_COLUMN, () =>
-          solveAndScore(withHindsight(t.everyone), t.everyone),
+          solveAndScore(withHindsight(everyone), everyone),
         );
-        for (const column of METHODS) {
-          const predictions = t[column.method];
-          if (!predictions) continue;
-          result.teams[column.method] = await saving.score(
-            round,
-            methodColumn(column, minAppearances),
-            () =>
-              solveAndScore(
-                applyMinAppearances(predictions, minAppearances),
-                predictions,
-              ),
-          );
+        for (const source of sources) {
+          const t = testRound(source, round);
+          result.gaps[source.key] = t.gaps;
+          for (const column of METHODS) {
+            const predictions = t[column.method];
+            if (!predictions) continue;
+            result.teams[source.key]![column.method] = await saving.score(
+              round,
+              onSource(methodColumn(column, minAppearances), source.key),
+              () =>
+                solveAndScore(
+                  applyMinAppearances(predictions, minAppearances),
+                  predictions,
+                ),
+            );
+          }
         }
       } catch (e) {
         console.error(`Backtest of round ${round} failed`, e);
@@ -313,39 +348,13 @@ const BacktestRunner = ({
     }
   };
 
-  const missingBook = allRounds.filter((round) => !clubMargins[String(round)]);
-
-  // averages use the rounds every column has, so they compare like with like
-  const filled = METHODS.filter(({ method }) =>
-    scores.some((s) => s.teams[method] !== undefined),
+  const missingBook = allRounds.filter(
+    (round) => !Object.keys(bookMargins[String(round)] ?? {}).length,
   );
-  const comparable = scores.filter(
-    (s) =>
-      s.best && filled.every(({ method }) => s.teams[method] !== undefined),
-  );
-  // what each method's margins differ from the bookmakers' over those rounds
-  const marginGap = (method: Method) => {
-    const gaps = comparable.flatMap((s) => {
-      const gap = testRound(s.round).gaps[method];
-      return gap === undefined ? [] : [gap];
-    });
-    if (MARGIN_SHARE[method] === undefined) return '';
-    return gaps.length ? mean(gaps)!.toFixed(1) : '';
-  };
-  const averageShare = (points: (s: TeamScores) => number | undefined) =>
-    percent(
-      mean(
-        comparable.flatMap((s) => {
-          const value = points(s);
-          return value === undefined ? [] : [value / s.best!];
-        }),
-      ),
-    );
 
   const yourScores = scores.length
     ? getTeamScores(myTeams, players, COMPARABLE)
     : {};
-  const yourPoints = (round: number) => yourScores[String(round)];
 
   return (
     <div
@@ -360,8 +369,8 @@ const BacktestRunner = ({
           This page replays past rounds, predicting each one from earlier rounds
           only, to see what would have worked. Use it to decide what to trust
           when picking: whose margins, which adjustments, which captain and
-          supersub method. Picks and teams are replayed with the bookmakers&apos;
-          margins.
+          supersub method. Picks and teams are replayed with the margins ticked
+          under &quot;Margins&quot; below, each source on its own.
         </p>
         <p className="text-gray-600">
           Read it from top to bottom: margins first, since they matter most,
@@ -417,8 +426,28 @@ const BacktestRunner = ({
             className="border rounded px-2 py-1 w-16 font-normal"
           />
         </label>
+        <fieldset
+          disabled={running || experimentsBusy}
+          className="flex flex-wrap items-center gap-x-3"
+        >
+          <legend className="sr-only">Margins</legend>
+          <span className="font-bold">Margins</span>
+          {MARGIN_SOURCES.map(({ key, label }) => (
+            <label key={key} className="flex items-center gap-1">
+              <input
+                type="checkbox"
+                checked={ticked.includes(key)}
+                // one always stays ticked
+                disabled={ticked.length === 1 && ticked[0] === key}
+                onChange={() => toggleSource(key)}
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
         <span className="text-gray-600">
-          For the Starters, Supersub and Captain sections below.
+          For the Starters, Supersub and Captain sections below. After a change
+          of margins, compute Supersub and Captain again.
         </span>
       </div>
 
@@ -437,6 +466,7 @@ const BacktestRunner = ({
         one. Its scores are saved as soon as its matches are finished.
       </p>
       <UnsavedRounds
+        sources={ticked}
         rounds={allRounds}
         statuses={roundStatuses}
         snapshotAt={snapshotAt}
@@ -455,7 +485,7 @@ const BacktestRunner = ({
       <ExperimentRunner
         players={players}
         fixtures={fixtures}
-        clubMargins={clubMargins}
+        sources={sources}
         leaders={leaders}
         league={league}
         lineups={lineups}
@@ -473,14 +503,14 @@ const BacktestRunner = ({
           <Explanation
             why="The test that counts: what the team the solver picks would really have scored. It shows whether an adjustment gets you more points."
             read={[
-              'Each cell is the real score of the team solved for that round with that method, under the bookmakers\' margins.',
+              'Each cell is the real score of the team solved for that round with that method, under the bookmakers\' margins unless others are ticked under "Margins"; each ticked source has its own table.',
               '"Plain" is the basic formula: a player\'s average individual points in the role, plus the team points of the predicted margin for the minutes they usually play. It has none of the team builder\'s settings: no home adjustment, no price pull, no cap on tries, no mix for thin records, no bench starts.',
               '"Team builder" is what the team builder does by default: "Plain" with the home adjustment for starters, starters\' and bench averages pulled toward what the price implies and, for bench scores only, at most half a try counted a match, bench starts, and the thin-record mix where there is no price.',
               'Neither the supersub nor the captain\'s bonus is counted anywhere in this table, yours, the leaders\' and the league\'s included (the captain scores once): both are mostly luck, hid the rest, and have their own sections below. Scores are therefore lower than in the game.',
               '"Best possible" is the team the solver picks knowing the results, then scored the same way (the solver still weighs a supersub, so a slightly higher total may exist). "Your team", the leaders and the league are the teams saved by "Save my picks", scored in the same way on the stats of your last "Refresh players".',
               'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',
-              'Where one match of a round has no bookmaker odds, it takes the usual home margin.',
-              '"Margins half way" uses the results, so it is what better margins would be worth, not a method you can use. Its row shows how far its margins are from the bookmakers (average points a match).',
+              'A match without bookmaker odds, or without a line-up price margin under "Line-up prices", takes the usual home margin. "Half way" keeps the bookmaker margin where a match has no line-up price one.',
+              '"Builder, margins half way to the results" moves the table\'s margins half way to what really happened. It uses the results, so it is what better margins would be worth, not a method you can use. The last row shows how far it moves them (average points a match).',
               'A round with an unplayed match has no result to move toward and is left out of the average.',
               'A few points of share over a handful of rounds is noise. Recheck the adjustments after 4 or 5 more rounds.',
             ]}
@@ -498,8 +528,8 @@ const BacktestRunner = ({
           <p className="max-w-2xl text-gray-600">
             It starts at the &quot;From round&quot; set above the Starters section.
             To compare two settings, start both from the same round. A round not
-            saved yet needs up to {METHODS.length + 1} solves, so this can take a
-            while.
+            saved yet needs up to {METHODS.length * sources.length + 1} solves, so
+            this can take a while.
           </p>
           <button
             onClick={run}
@@ -510,78 +540,35 @@ const BacktestRunner = ({
               ? `Solving round ${scores.length + 1}/${scoredRounds.length}…`
               : 'Run backtest'}
           </button>
-          {scores.length > 0 && (
-            <TableScroll>
-              <table className="text-right">
-                <thead>
-                  <tr>
-                    <th className="text-left">Round</th>
-                    {METHODS.map(({ method, label }) => (
-                      <th
-                        key={method}
-                        className={method === 'all' ? REFERENCE_COLUMN : undefined}
-                      >
-                        {label}
-                      </th>
-                    ))}
-                    <th className={COLUMN_GROUP}>Best possible</th>
-                    <th className="pl-4">Your team</th>
-                    <th className="pl-4">Leaders (average)</th>
-                    <th className="pl-4">League best</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {scores.map((s) => (
-                    <tr key={s.round}>
-                      <td className="text-left">
-                        {s.round} {s.error}
-                      </td>
-                      {METHODS.map(({ method }) => (
-                        <td
-                          key={method}
-                          className={method === 'all' ? REFERENCE_COLUMN : undefined}
-                        >
-                          {format(s.teams[method])}
-                        </td>
-                      ))}
-                      <td className={COLUMN_GROUP}>{format(s.best)}</td>
-                      <td>{format(yourPoints(s.round))}</td>
-                      <td>{format(leaders[String(s.round)])}</td>
-                      <td>{format(league[String(s.round)])}</td>
-                    </tr>
-                  ))}
-                  <tr className="font-bold">
-                    <td className="text-left">
-                      Average share of best ({comparable.length} rounds)
-                    </td>
-                    {METHODS.map(({ method }) => (
-                      <td
-                        key={method}
-                        className={method === 'all' ? REFERENCE_COLUMN : undefined}
-                      >
-                        {averageShare((s) => s.teams[method])}
-                      </td>
-                    ))}
-                    <td className={COLUMN_GROUP}></td>
-                    <td>
-                      {averageShare((s) => yourPoints(s.round))}
-                    </td>
-                    <td>{averageShare((s) => leaders[String(s.round)])}</td>
-                    <td>{averageShare((s) => league[String(s.round)])}</td>
-                  </tr>
-                  <tr>
-                    <td className="text-left">
-                      Margin gap to bookmakers (points a match)
-                    </td>
-                    {METHODS.map(({ method }) => (
-                      <td key={method}>{marginGap(method)}</td>
-                    ))}
-                    <td colSpan={4}></td>
-                  </tr>
-                </tbody>
-              </table>
-            </TableScroll>
-          )}
+          {sources.map(({ key, suffix, gapTo }) => {
+            if (!scores.some((s) => s.teams[key])) return null;
+            const table = (
+              <SolverTable
+                rows={scores.map((s) => ({
+                  round: s.round,
+                  teams: s.teams[key] ?? {},
+                  gaps: s.gaps[key] ?? {},
+                  best: s.best,
+                  error: s.error,
+                }))}
+                gapTo={gapTo}
+                yourScores={yourScores}
+                leaders={leaders}
+                league={league}
+              />
+            );
+            // its own heading only when it needs one to be told apart
+            return suffix ? (
+              <section key={key} className="flex flex-col gap-2 w-full">
+                <h2 className="font-bold">
+                  Solver team score (proven methods){suffix}
+                </h2>
+                {table}
+              </section>
+            ) : (
+              <Fragment key={key}>{table}</Fragment>
+            );
+          })}
           {scores.length > 0 && (
             <p className="text-gray-600">
               Run with min appearances {scoredWith}.
@@ -596,7 +583,7 @@ const BacktestRunner = ({
           players={players}
           rounds={allRounds}
           fixtures={fixtures}
-          margins={clubMargins}
+          sources={sources}
           fromRound={fromRound}
           lineups={lineups}
           myTeams={myTeams}
@@ -622,14 +609,13 @@ const BacktestRunner = ({
           players={players}
           rounds={allRounds}
           fixtures={fixtures}
-          margins={clubMargins}
+          sources={captainSources}
           myTeams={myTeams}
           eachLeader={eachLeader}
           leagueTeams={leagueTeams}
           wetClubs={wetClubs}
           refereeClubs={refereeClubs}
           recentMinutes={recentMinutes}
-          adjusted={adjusted}
           fromRound={fromRound}
           past={lastSeason.inputs}
           pastProgress={lastSeason.progress}
@@ -648,6 +634,124 @@ const BacktestRunner = ({
 
 // --- helpers ---
 
+// One margin source's solved teams, round by round
+const SolverTable = ({
+  rows,
+  gapTo,
+  yourScores,
+  leaders,
+  league,
+}: {
+  rows: {
+    round: number;
+    teams: MethodScores;
+    gaps: MethodScores;
+    best?: number;
+    error?: string;
+  }[];
+  gapTo: string;
+  yourScores: Record<string, number>;
+  leaders: Record<string, number>;
+  league: Record<string, number>;
+}) => {
+  // averages use the rounds every column has, so they compare like with like
+  const filled = METHODS.filter(({ method }) =>
+    rows.some((s) => s.teams[method] !== undefined),
+  );
+  const comparable = rows.filter(
+    (s) =>
+      s.best && filled.every(({ method }) => s.teams[method] !== undefined),
+  );
+  // what each method's margins differ from the source's over those rounds
+  const marginGap = (method: Method) => {
+    const gaps = comparable.flatMap((s) => {
+      const gap = s.gaps[method];
+      return gap === undefined ? [] : [gap];
+    });
+    if (MARGIN_SHARE[method] === undefined) return '';
+    return gaps.length ? mean(gaps)!.toFixed(1) : '';
+  };
+  const averageShare = (points: (s: (typeof rows)[number]) => number | undefined) =>
+    percent(
+      mean(
+        comparable.flatMap((s) => {
+          const value = points(s);
+          return value === undefined ? [] : [value / s.best!];
+        }),
+      ),
+    );
+  const yourPoints = (round: number) => yourScores[String(round)];
+
+  return (
+    <TableScroll>
+      <table className="text-right">
+        <thead>
+          <tr>
+            <th className="text-left">Round</th>
+            {METHODS.map(({ method, label }) => (
+              <th
+                key={method}
+                className={method === 'all' ? REFERENCE_COLUMN : undefined}
+              >
+                {label}
+              </th>
+            ))}
+            <th className={COLUMN_GROUP}>Best possible</th>
+            <th className="pl-4">Your team</th>
+            <th className="pl-4">Leaders (average)</th>
+            <th className="pl-4">League best</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((s) => (
+            <tr key={s.round}>
+              <td className="text-left">
+                {s.round} {s.error}
+              </td>
+              {METHODS.map(({ method }) => (
+                <td
+                  key={method}
+                  className={method === 'all' ? REFERENCE_COLUMN : undefined}
+                >
+                  {format(s.teams[method])}
+                </td>
+              ))}
+              <td className={COLUMN_GROUP}>{format(s.best)}</td>
+              <td>{format(yourPoints(s.round))}</td>
+              <td>{format(leaders[String(s.round)])}</td>
+              <td>{format(league[String(s.round)])}</td>
+            </tr>
+          ))}
+          <tr className="font-bold">
+            <td className="text-left">
+              Average share of best ({comparable.length} rounds)
+            </td>
+            {METHODS.map(({ method }) => (
+              <td
+                key={method}
+                className={method === 'all' ? REFERENCE_COLUMN : undefined}
+              >
+                {averageShare((s) => s.teams[method])}
+              </td>
+            ))}
+            <td className={COLUMN_GROUP}></td>
+            <td>{averageShare((s) => yourPoints(s.round))}</td>
+            <td>{averageShare((s) => leaders[String(s.round)])}</td>
+            <td>{averageShare((s) => league[String(s.round)])}</td>
+          </tr>
+          <tr>
+            <td className="text-left">Margin gap to {gapTo} (points a match)</td>
+            {METHODS.map(({ method }) => (
+              <td key={method}>{marginGap(method)}</td>
+            ))}
+            <td colSpan={4}></td>
+          </tr>
+        </tbody>
+      </table>
+    </TableScroll>
+  );
+};
+
 const sendResults = async (results: SavedResults) => {
   const response = await fetch('/api/admin/backtest-results', {
     method: 'POST',
@@ -657,6 +761,4 @@ const sendResults = async (results: SavedResults) => {
   if (!response.ok) throw new Error(`Save answered ${response.status}`);
 };
 
-// Bookmaker margins by club, from margins keyed by home club. A fixture without
-// odds takes the usual home margin; a round without any gives null.
 export default BacktestRunner;

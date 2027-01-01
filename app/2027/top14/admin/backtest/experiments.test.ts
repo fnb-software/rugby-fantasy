@@ -27,7 +27,7 @@ import { getVenueModel } from '../../team-builder/venueModifier.js';
 
 // the ideas that would move a bench score too if nothing held them to starters
 const BOTH_ROLES = [
-  'teamPointsSpread', 'wet', 'halfToPrice', 'cards', 'referee', 'marginCap5',
+  'teamPointsSpread', 'wet', 'cards', 'referee', 'marginCap5',
   'fade90', 'plateau', 'form50', 'form100',
 ];
 
@@ -295,8 +295,8 @@ describe('predictVariant', () => {
 });
 
 describe('starter ideas', () => {
-  // cards to forgive, a wet match, a high-scoring referee, line-up price
-  // margins and some with more starts than "form" looks back on
+  // cards to forgive, a wet match, a high-scoring referee and some with more
+  // starts than "form" looks back on
   const data = (() => {
     const round = makeRound();
     round.players.forEach((p, i) => {
@@ -314,7 +314,6 @@ describe('starter ideas', () => {
       ...round,
       wetClubs: ['Pau'],
       refereeClubs: ['Pau'],
-      priceMargins: { Pau: -3, Lyon: 3 },
     };
   })();
   const scores = (variant: Variant, role: 'Starter' | 'Sub') =>
@@ -362,7 +361,6 @@ describe('saved solved scores', () => {
       'exp:fade90 v2',
       'exp:form100 v2',
       'exp:form50 v2',
-      'exp:halfToPrice v2',
       'exp:marginCap5 v2',
       'exp:noPrice v1',
       'exp:noVenue v1',
@@ -373,7 +371,6 @@ describe('saved solved scores', () => {
       'exp:plain:fade90 v2',
       'exp:plain:form100 v2',
       'exp:plain:form50 v2',
-      'exp:plain:halfToPrice v2',
       'exp:plain:marginCap5 v2',
       'exp:plain:plateau v2',
       'exp:plain:price v1',

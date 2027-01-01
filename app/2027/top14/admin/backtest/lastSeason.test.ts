@@ -104,7 +104,7 @@ describe('trimSnapshot', () => {
 });
 
 describe('getUnavailable', () => {
-  for (const key of ['wet', 'referee', 'rest', 'halfToPrice']) {
+  for (const key of ['wet', 'referee', 'rest']) {
     it(`has nothing to measure "${key}" with, on either side`, () => {
       assert.ok(getUnavailable(variant(key)));
       assert.ok(getUnavailable(variant(`plain:${key}`)));
