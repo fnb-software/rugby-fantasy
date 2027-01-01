@@ -296,6 +296,15 @@ describe('createResultsCache', () => {
     assert.equal(solves(), 0);
   });
 
+  it('reads a saved score without solving', () => {
+    assert.equal(setup().cache.getSaved(2, BEST_COLUMN), 100);
+  });
+
+  it('reads nothing for a column of another version', () => {
+    const bumped = { ...BEST_COLUMN, version: 2 };
+    assert.equal(setup().cache.getSaved(2, bumped), undefined);
+  });
+
   it('solves only the missing column', async () => {
     const { cache, solve, solves } = setup();
     const run = cache.startRun();
