@@ -25,7 +25,7 @@ import {
 } from './savedResults.js';
 import { onSource, type SourceKey } from './marginSources.js';
 import { STARTER_FORMULA } from '../../team-builder/builderSettings.js';
-import { predictRound } from './backtest.js';
+import { getRoleTypicalScores, predictRound } from './backtest.js';
 import {
   DEFAULT_OPTIONS,
   getBuilderPrediction,
@@ -35,6 +35,25 @@ import {
   getVenueModel,
   getVenueModifier,
 } from '../../team-builder/venueModifier.js';
+import {
+  getCappedStarterPoints,
+  MARGIN_CAP,
+} from '../../team-builder/marginCap.js';
+import {
+  getPriceModels,
+  getPricePrior,
+  PRICE_WEIGHT,
+} from '../../team-builder/priceShrink.js';
+import { getSlumpModifiers } from '../../team-builder/slump.js';
+import {
+  THIN_MAX_COUNT,
+  THIN_WEIGHT,
+} from '../../team-builder/thinRecord.js';
+import { getBaselines } from '../../team-builder/shortlist.js';
+import { getPlayersBefore } from '../../team-builder/playersBefore.js';
+import { MAX_BENCH_TRIES } from '../../team-builder/projectPlayer.js';
+import { WET_POINTS } from '../../matchHints.js';
+import { REFEREE_POINTS } from '../../referees.js';
 
 // the ideas that would move a bench score too if nothing held them to starters
 const BOTH_ROLES = [
@@ -619,18 +638,96 @@ describe('getHalfWayMargins', () => {
   });
 });
 
-describe('clipMargins', () => {
-  it('holds big margins to the cap on both sides', () => {
-    assert.deepEqual(clipMargins({ Pau: 14.5, Lyon: -14.5 }, 5), {
-      Pau: 5,
-      Lyon: -5,
-    });
+describe('the captain list\'s "Capped"', () => {
+  const data = makeCappedRound();
+  const { players, round, venueModel } = data;
+  // the team builder's formula, its margins capped
+  const variant = { ...REFERENCE, marginCap: MARGIN_CAP };
+  const clubs = { wetClubs: ['Pau'], refereeClubs: ['Lyon'] };
+  const column = predictVariant({ ...data, ...clubs, variant });
+
+  // each starter's parts, put together as the team builder does
+  const priceModels = getPriceModels(players, round);
+  const { thin } = getRoleTypicalScores(players, round, {
+    benchMaxTries: MAX_BENCH_TRIES,
+  });
+  const baselines = getBaselines(getPlayersBefore(players, round));
+  const slumps = getSlumpModifiers(players, round, STARTER_FORMULA.slump);
+  const parts = (player: (typeof players)[number]) => ({
+    price: {
+      prior: getPricePrior(priceModels, player, round),
+      weight: PRICE_WEIGHT,
+    },
+    thin: {
+      weight: THIN_WEIGHT,
+      maxCount: THIN_MAX_COUNT,
+      typical: thin[`${player.position}:starter`] ?? 0,
+      typicalMinutes: baselines[player.position]!.starterMinutes,
+    },
+    slump: slumps.get(player.id) ?? 0,
+    wet: clubs.wetClubs.includes(player.club) ? WET_POINTS : 0,
+    referee: clubs.refereeClubs.includes(player.club) ? REFEREE_POINTS : 0,
   });
 
-  it('leaves margins within the cap as they are', () => {
-    assert.deepEqual(clipMargins({ Pau: 3.5, Lyon: -3.5 }, 5), {
-      Pau: 3.5,
-      Lyon: -3.5,
-    });
+  it('scores a starter as the "Margins capped" column does', () => {
+    const starters = column.filter((p) => p.isTeamsheetStarter);
+    assert.ok(starters.length);
+    for (const { id, expectedStarterPoints } of starters) {
+      const player = players.find((p) => p.id === id)!;
+      const isHome = data.matches[0]!.clubdom === player.club;
+      const capped = getCappedStarterPoints({
+        fixture: {
+          player,
+          isMatchHome: isHome,
+          margin: data.margins[player.club as 'Pau' | 'Lyon'],
+          maxRound: round - 1,
+          benchTryCap: true,
+        },
+        venue: { model: venueModel, playerId: id, isHome },
+        score: parts(player),
+      });
+      assert.ok(Math.abs(capped - expectedStarterPoints) < 1e-9);
+    }
+  });
+
+  it('is compared on players with a price, a slump and a thin record', () => {
+    assert.ok(players.some((p) => parts(p).price.prior !== undefined));
+    assert.ok(slumps.size);
+    assert.ok(
+      column.some((p) => p.isTeamsheetStarter && p.startCount <= THIN_MAX_COUNT),
+    );
+  });
+
+  it('differs from the uncapped score on a big margin', () => {
+    assert.notDeepEqual(
+      column.map((p) => p.expectedStarterPoints),
+      predictVariant({ ...data, ...clubs, variant: REFERENCE }).map(
+        (p) => p.expectedStarterPoints,
+      ),
+    );
   });
 });
+
+// a big margin, a home and margin effect big enough to see, and one regular
+// starter in a slump among peers with as many starts
+function makeCappedRound() {
+  const round = makeRound();
+  const slumping = round.players[1]!;
+  for (const p of round.players) {
+    if (p.position !== slumping.position) continue;
+    p.stats.detail = p.stats.detail.map((r) => ({
+      ...r,
+      titulaire: true,
+      remplacant: false,
+    }));
+  }
+  slumping.stats.detail = slumping.stats.detail.map((r) => ({
+    ...r,
+    stats: [{ libelle: 'lib_essai', total: r.numero <= 2 ? 6 : 0 }],
+  }));
+  return {
+    ...round,
+    margins: { Pau: 18, Lyon: -18 },
+    venueModel: { ...round.venueModel, home: 4, margin: 0.3 },
+  };
+}

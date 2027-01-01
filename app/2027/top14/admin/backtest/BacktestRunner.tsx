@@ -23,6 +23,7 @@ import { MarginsSections } from './MarginsSections';
 import { getMarginCalls } from './margins';
 import { PicksSections } from './PicksSections';
 import BenchSections from './BenchSections';
+import FormulaComparisonSections from './FormulaComparisonSection';
 import { useLastSeason } from './useLastSeason';
 import type { Lineups } from './shirtNumbers';
 import { getVenueModel } from '../../team-builder/venueModifier';
@@ -155,6 +156,7 @@ const BacktestRunner = ({
   // nothing is worked out until a section's button asks for it
   const [computed, setComputed] = useState({
     margins: false,
+    comparison: false,
     supersub: false,
     captain: false,
   });
@@ -170,6 +172,7 @@ const BacktestRunner = ({
     // working them out again takes tens of seconds: only when asked
     setComputed((previous) => ({
       ...previous,
+      comparison: false,
       supersub: false,
       captain: false,
     }));
@@ -377,6 +380,7 @@ const BacktestRunner = ({
     const notes = getCopyNotes({
       computed: {
         Margins: computed.margins,
+        'Team builder against Plain': computed.comparison,
         Supersub: computed.supersub,
         Captain: computed.captain,
       },
@@ -491,7 +495,8 @@ const BacktestRunner = ({
         </fieldset>
         <span className="text-gray-600">
           For the Starters, Supersub and Captain sections below. After a change
-          of margins, compute Supersub and Captain again.
+          of margins, compare Team builder with Plain and compute Supersub and
+          Captain again.
         </span>
       </div>
 
@@ -626,6 +631,26 @@ const BacktestRunner = ({
           )}
         </section>
       </ExperimentRunner>
+
+      {computed.comparison ? (
+        <FormulaComparisonSections
+          players={players}
+          fixtures={fixtures}
+          sources={sources}
+          rounds={allRounds}
+          wetClubs={wetClubs}
+          refereeClubs={refereeClubs}
+          recentMinutes={recentMinutes}
+          statuses={roundStatuses}
+          cache={results}
+          past={lastSeason.past?.measured}
+        />
+      ) : (
+        <ComputeButton
+          label="Compare Team builder with Plain"
+          onCompute={() => show('comparison')}
+        />
+      )}
 
       <h2 className="text-lg font-bold border-t pt-4">Supersub</h2>
       {computed.supersub ? (

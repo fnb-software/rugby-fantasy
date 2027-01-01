@@ -1,7 +1,14 @@
 import { getRankPairs, getTopActual } from './accuracy';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getAccuracy, getCorrelationGap, getMeanGap, getPairs, type Group } from './accuracy';
+import {
+  getAccuracy,
+  getCorrelationGap,
+  getCorrelationRanges,
+  getMeanGap,
+  getPairs,
+  type Group,
+} from './accuracy';
 
 const makePrediction = (id: number, overrides: any = {}) => ({
   id,
@@ -215,5 +222,42 @@ describe('getMeanGap', () => {
 
   it('gives nothing without a round', () => {
     assert.equal(getMeanGap([]), null);
+  });
+});
+
+describe('getCorrelationRanges', () => {
+  const rounds = (predicted: (x: number) => number) =>
+    [1, 2, 3, 4, 5, 6, 7].map((r) =>
+      [1, 2, 3, 4, 5, 6].map((x) => ({
+        predicted: predicted(x),
+        actual: (x * r * 7) % 11,
+      })),
+    );
+  const a = rounds((x) => x);
+  const b = rounds((x) => (x * 5) % 7);
+
+  it('leaves the 95% range of the other tables as it was', () => {
+    assert.deepEqual(getCorrelationGap(a, b), {
+      difference: 0.11549902134544646,
+      low: -0.2168522846781652,
+      high: 0.5000416718757235,
+      rounds: 7,
+    });
+  });
+
+  it('has a 99% range around the 95% one', () => {
+    const { low, high, wide } = getCorrelationRanges(a, b, 5000)!;
+    assert.ok(wide.low < low && wide.high > high);
+  });
+});
+
+describe('getMeanGap’s 95% range', () => {
+  it('is as it was', () => {
+    assert.deepEqual(getMeanGap([10, -4, 6, 0, 23, -17, 8]), {
+      difference: 3.7142857142857144,
+      low: -4.285714285714286,
+      high: 12,
+      rounds: 7,
+    });
   });
 });
