@@ -1,3 +1,5 @@
+import { getKickOff, type MatchInfo } from './weather';
+
 type Scheduled = {
   date_match?: string;
   // false while only the day is known
@@ -9,6 +11,20 @@ export const sortByKickOff = <T extends Scheduled>(matches: T[]): T[] =>
   [...matches].sort(
     (a, b) => Date.parse(a.date_match ?? '') - Date.parse(b.date_match ?? ''),
   );
+
+// A kick-off read from allrugby, by home club, replaces the match's own
+export const withAllrugbyKickOffs = <
+  T extends Scheduled & { clubdom: string },
+>(
+  matches: T[],
+  info: Record<string, MatchInfo>,
+): T[] =>
+  matches.map((match) => {
+    const kickOff = info[match.clubdom]?.kickOff;
+    return kickOff && getKickOff(kickOff)
+      ? { ...match, date_match: kickOff, horaire_match: true }
+      : match;
+  });
 
 // French time whatever the machine's, so the server and the browser agree
 const DAY = new Intl.DateTimeFormat('en-GB', {
@@ -41,11 +57,12 @@ export const groupByDay = <T extends Scheduled>(
   return groups;
 };
 
-// null while only the day is known
+// null while only the day is known: the game may say the time is known while it
+// is still at midnight
 export const formatTime = ({
   date_match,
   horaire_match,
 }: Scheduled): string | null =>
-  date_match && horaire_match !== false
+  date_match && horaire_match !== false && getKickOff(date_match)
     ? TIME.format(new Date(date_match))
     : null;

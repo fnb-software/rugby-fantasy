@@ -154,6 +154,7 @@ Chart.register(CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend);
 const TeamBuilder = ({
   players: snapshot,
   currentRound,
+  matches,
   adminRound,
   initialResultsForRound,
   teamsheets,
@@ -170,6 +171,8 @@ const TeamBuilder = ({
   players: any[];
   // the round on screen: the admin's unless overridden
   currentRound: number;
+  // of that round, with the kick-offs saved since data/rounds.js
+  matches: (typeof rounds)[number]['journee']['matchs'][number][];
   adminRound: number;
   initialResultsForRound: Record<string, number> | null;
   teamsheets: Record<string, Teamsheet>;
@@ -455,14 +458,17 @@ const TeamBuilder = ({
     () => getSlumps(snapshot, shownRound),
     [snapshot, shownRound],
   );
-  const roundInfo = rounds.find(
-    (round) => parseInt(String(round.journee.numero)) === shownRound,
-  );
-  if (!roundInfo) {
+  // "Count stats until" takes its results from data/rounds.js
+  const shownMatches = maxRound
+    ? rounds.find(
+        (round) => parseInt(String(round.journee.numero)) === shownRound,
+      )?.journee.matchs
+    : matches;
+  if (!shownMatches?.length) {
     throw new Error(`Round not found ${shownRound}`);
   }
-  const wetClubs = getWetClubs(roundInfo.journee.matchs, weather);
-  const refereeClubs = getHighScoringClubs(roundInfo.journee.matchs, referees);
+  const wetClubs = getWetClubs(shownMatches, weather);
+  const refereeClubs = getHighScoringClubs(shownMatches, referees);
   // from the whole snapshot: `seen` stops before the round being picked
   const snapshotById = new Map(snapshot.map((p) => [p.id, p]));
 
@@ -478,7 +484,7 @@ const TeamBuilder = ({
 
   const allPlayersWithPoints = seen.map((p) => {
     const getRoundOnlyPoints = getRoundPlayerOnlyPoints(p);
-    const match = roundInfo?.journee.matchs.find(
+    const match = shownMatches.find(
       (match) => p.club === match.clubdom || p.club === match.clubext,
     );
     if (!match) {
@@ -756,7 +762,7 @@ const TeamBuilder = ({
       : [];
 
   const clubsWithoutTeamsheet = getClubsWithoutTeamsheet(
-    roundInfo.journee.matchs,
+    shownMatches,
     teamsheets,
   );
   const filteredOwner = filterByOwner(allPlayersWithPoints, owner);
@@ -1213,7 +1219,7 @@ const TeamBuilder = ({
         <section id="margins" className="flex scroll-mt-16 flex-col gap-2">
           <h2 className="text-base font-bold">Match margins</h2>
           <TeamResultsEditor
-            matches={roundInfo.journee.matchs}
+            matches={shownMatches}
             teamResultsExpected={teamResultsExpected}
             usualHomeMargin={usualHomeMargin}
             bookmakerOdds={bookmakerOdds}
@@ -1229,7 +1235,7 @@ const TeamBuilder = ({
             }}
           />
           <MissingInputsNote
-            matches={roundInfo.journee.matchs}
+            matches={shownMatches}
             weather={useWet ? weather : undefined}
             referees={useReferee ? referees : undefined}
           />
@@ -1541,7 +1547,7 @@ const TeamBuilder = ({
       </section>
       {!maxRound && (
         <ClubNotesPanel
-          notes={sortByKickOff(roundInfo.journee.matchs)
+          notes={sortByKickOff(shownMatches)
             .flatMap((m: any) => [m.clubdom, m.clubext])
             .map((club: string) =>
               getClubNotes(
@@ -1659,7 +1665,7 @@ const TeamBuilder = ({
             screen={getSnapshot()}
             screenIds={selectedPlayerIds}
             nameOf={(id) => snapshotById.get(id)?.nom ?? `#${id}`}
-            clubs={roundInfo.journee.matchs.map((m): [string, string] => [
+            clubs={shownMatches.map((m): [string, string] => [
               m.clubdom,
               m.clubext,
             ])}
