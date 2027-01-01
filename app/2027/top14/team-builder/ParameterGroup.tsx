@@ -30,16 +30,18 @@ export const PromisingSelect = <T extends string>({
   label,
   value,
   options,
+  title,
   disabledTitle,
   onChange,
 }: {
   label: string;
   value: T;
   options: { value: T; label: string }[];
+  title?: string;
   disabledTitle?: string;
   onChange: (value: T) => void;
 }) => (
-  <label className="flex items-center gap-1">
+  <label className="flex items-center gap-1" title={title}>
     {label}
     <select
       className="rounded border border-slate-300 bg-white px-1 py-0.5 disabled:opacity-50"

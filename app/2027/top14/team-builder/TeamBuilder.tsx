@@ -1042,6 +1042,7 @@ const TeamBuilder = ({
                   label={FADE_LABEL}
                   value={fadeOverride}
                   options={toOptions(FADE_LABELS)}
+                  title="Counts a starter’s recent starts for more in their average. Fade 0.9: each start counts 0.9 of the one after it. Last 3 flat, then halving: the latest three count almost the same, then each older one half as much. Starters only"
                   onChange={setFadeOverride}
                 />
               </>
