@@ -8,6 +8,7 @@ import ActualResult from './ActualResult';
 import LatestGames from './LatestGames';
 import MinutesInput from './MinutesInput';
 import { describeBreak, type Break } from './backAfterBreak';
+import { MARGIN_CAP } from './marginCap';
 import type { getForm } from './shortlist';
 import type { Role, ShortlistProps, ShortlistRow } from './shortlistRows';
 import { CheckChip, PassBadge } from './SupersubChips';
@@ -298,7 +299,7 @@ const ScoreHeaders = ({
       Current
     </th>
     {withCapped && (
-      <th className="px-1" title="Current with margins held within ±5">
+      <th className="px-1" title={`Current with margins held within ±${MARGIN_CAP}`}>
         Capped
       </th>
     )}
