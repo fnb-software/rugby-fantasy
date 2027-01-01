@@ -393,8 +393,9 @@ export const predictBench = ({
   const matches = fixtures[round] ?? [];
   const baselines = getBaselines(getPlayersBefore(players, round));
   const worked = new Map<string, Prediction[]>();
-  // columns that only differ by their adjustment share the scores
-  const score = (settings: BenchSettings) => {
+  // `predictRound` takes neither wet nor referee, so columns that only differ by
+  // those, or by their adjustment, share its scores
+  const predict = (settings: Omit<BenchSettings, 'wet' | 'referee'>) => {
     // a fade may be a function, which JSON would leave out
     const id = JSON.stringify(settings, (_key, value) =>
       typeof value === 'function' ? String(value) : value,
@@ -402,7 +403,7 @@ export const predictBench = ({
     const known = worked.get(id);
     if (known) return known;
     const { maxTries, price, thin, starts, cards, marginCap } = settings;
-    const { fade, form, marginSd, wet, referee } = settings;
+    const { fade, form, marginSd } = settings;
     const typical = getRoleTypicalScores(players, round, {
       benchMaxTries: maxTries,
     });
@@ -441,24 +442,26 @@ export const predictBench = ({
         ? { scale: starts, typical: typical.bench, minutes: baselines }
         : undefined,
     });
+    worked.set(id, scored);
+    return scored;
+  };
+  const score = ({ wet, referee, ...settings }: BenchSettings) => {
     // Apply each input separately: a column with both wet and referee gets both
     // once, including when the same club is in both lists.
     const withWet = addClubPoints({
-      predictions: scored,
+      predictions: predict(settings),
       players,
       clubs: wet ? wetClubs : [],
       points: WET_POINTS,
       role: 'expectedSubPoints',
     });
-    const predictions = addClubPoints({
+    return addClubPoints({
       predictions: withWet,
       players,
       clubs: referee ? refereeClubs : [],
       points: REFEREE_POINTS,
       role: 'expectedSubPoints',
     });
-    worked.set(id, predictions);
-    return predictions;
   };
   const checks = getBenchChecks({ players, matches, round, margins });
   const adjustments: Record<Adjustment, (p: Prediction[]) => Prediction[]> = {
