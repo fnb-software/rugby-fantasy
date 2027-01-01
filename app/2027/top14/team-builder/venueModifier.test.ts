@@ -46,6 +46,14 @@ describe("getVenueModel", () => {
     assert.deepEqual([home.toFixed(2), margin.toFixed(2)], ["5.00", "0.50"]);
   });
 
+  it("fits each effect alone, which then takes what they share", () => {
+    const { homeAlone, marginAlone } = model();
+    assert.deepEqual(
+      [homeAlone.toFixed(3), marginAlone.toFixed(3)],
+      ["10.000", "0.625"],
+    );
+  });
+
   it("only uses earlier rounds", () => {
     assert.deepEqual(getVenueModel([player], fixtures, 1).history, {});
   });

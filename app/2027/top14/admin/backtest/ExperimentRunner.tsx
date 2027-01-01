@@ -11,7 +11,6 @@ import { getVenueModel } from '../../team-builder/venueModifier';
 import { getPlayedBackModel } from './unitStrength';
 import type { Lineups } from './shirtNumbers';
 import {
-  DEFAULT_CHOICE,
   getVariants,
   predictVariant,
   REFERENCE,
@@ -97,7 +96,7 @@ const ExperimentRunner = ({
   children: ReactNode;
 }) => {
   // the columns ticked under "Solve"
-  const [chosen, setChosen] = useState<string[]>(DEFAULT_CHOICE);
+  const [chosen, setChosen] = useState<string[]>([]);
   const [group, setGroup] = useState('starters');
   const [results, setResults] = useState<Result[]>([]);
   const [running, setRunning] = useState(false);
