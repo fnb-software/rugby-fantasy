@@ -57,8 +57,8 @@ export type Variant = {
   maxTries?: number;
   // starters pulled toward their price, counted as `weight` matches
   price?: { weight: number };
-  // thin records: how many earlier appearances still blend, and the weight
-  thin?: { maxCount: number; weight: number };
+  // starters' thin records blended too (thinRecord.ts)
+  thin?: boolean;
   // The ideas
   fade?: Fade;
   form?: Form;
@@ -597,8 +597,8 @@ export const predictVariant = ({
       : undefined,
     blend: {
       typical: typical.thin,
-      weight: thin?.weight ?? THIN_WEIGHT,
-      maxCount: thin?.maxCount ?? THIN_MAX_COUNT,
+      weight: THIN_WEIGHT,
+      maxCount: THIN_MAX_COUNT,
       minutes: baselines,
       starters: !!thin,
     },

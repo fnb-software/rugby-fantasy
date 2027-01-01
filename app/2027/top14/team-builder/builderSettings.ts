@@ -3,7 +3,6 @@ import { REFEREE_POINTS } from '../referees';
 import type { StartsScale } from './benchStarts';
 import { HEAVY_PRICE_WEIGHT, PRICE_WEIGHT } from './priceShrink';
 import { PLATEAU_FADE, SLOW_FADE, type Fade } from './projectPlayer';
-import { THIN_MAX_COUNT, THIN_WEIGHT } from './thinRecord';
 
 export type BenchStartsOverride = 'default' | 'minutes';
 export type PriceWeightOverride = 'default' | 'heavy';
@@ -18,10 +17,13 @@ export const STARTER_FORMULA = {
   reviewRound: 12,
   // home and margin modifier (venueModifier.ts)
   venue: true,
+  // the starters' own: the bench's is PRICE_WEIGHT
   price: { weight: PRICE_WEIGHT },
   // outliers in a slump moved this far toward their last starts (slump.ts)
   slump: { weight: 0.75 },
-  thin: { maxCount: THIN_MAX_COUNT, weight: THIN_WEIGHT },
+  // thin records mixed with the typical score; the bench mixes the same way, so
+  // its figures are in thinRecord.ts
+  thin: true,
   // WET_POINTS in a wet match
   wet: true,
   // REFEREE_POINTS in a high-scoring referee's match
@@ -36,7 +38,7 @@ export const DEFAULT_SWITCHES = {
   matchModifier: (STARTER_FORMULA.venue ? 'venue' : 'off') as 'off' | 'venue',
   // the starters' formula beside the price pull and the match modifier
   slump: !!STARTER_FORMULA.slump,
-  starterThinRecords: !!STARTER_FORMULA.thin,
+  starterThinRecords: STARTER_FORMULA.thin,
   wet: STARTER_FORMULA.wet,
   referee: STARTER_FORMULA.referee,
   // at most half a try a match counted in a bench average
@@ -117,7 +119,7 @@ export const toOptions = <T extends string>(labels: Record<T, string>) =>
   }));
 
 export const getPriceWeight = (override: PriceWeightOverride): number =>
-  override === 'heavy' ? HEAVY_PRICE_WEIGHT : PRICE_WEIGHT;
+  override === 'heavy' ? HEAVY_PRICE_WEIGHT : STARTER_FORMULA.price.weight;
 
 export const getStarterFade = (override: FadeOverride): Fade | undefined =>
   ({ default: undefined, slow: SLOW_FADE, plateau: PLATEAU_FADE })[override];

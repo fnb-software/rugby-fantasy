@@ -88,7 +88,12 @@ import {
 import { getVenueModifier, type VenueModel } from './venueModifier';
 import { sortByKickOff } from '../kickOff';
 import { getRoleTypicalScores } from '../admin/backtest/backtest';
-import { getThinRecordMinutes, getThinRecordModifier } from './thinRecord';
+import {
+  getThinRecordMinutes,
+  getThinRecordModifier,
+  THIN_MAX_COUNT,
+  THIN_WEIGHT,
+} from './thinRecord';
 import {
   getPriceModels,
   getPricePrior,
@@ -617,7 +622,8 @@ const TeamBuilder = ({
       thin:
         useStarterThin && starts
           ? {
-              ...STARTER_FORMULA.thin,
+              weight: THIN_WEIGHT,
+              maxCount: THIN_MAX_COUNT,
               typical: typicalScores[`${p.position}:starter`] ?? 0,
               typicalMinutes: baselines[p.position].starterMinutes,
             }

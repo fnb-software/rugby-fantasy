@@ -17,6 +17,8 @@ import { getBaselines } from './shortlist.js';
 import { getPlayersBefore } from './playersBefore.js';
 import { WET_POINTS } from '../matchHints.js';
 import { REFEREE_POINTS } from '../referees.js';
+import { getPriceWeight } from './builderSettings.js';
+import { THIN_MAX_COUNT, THIN_WEIGHT } from './thinRecord.js';
 
 // who a thin record and a slump belong to
 const THIN_ID = 1;
@@ -134,6 +136,34 @@ describe('the starters’ formula', () => {
     );
   });
 
+  it('follows a change of the formula’s price weight and slump', () => {
+    const { price, slump } = STARTER_FORMULA;
+    const before = { price: price.weight, slump: slump.weight };
+    const old = predict();
+    try {
+      price.weight = 9;
+      slump.weight = 1;
+      assert.equal(getPriceWeight('default'), 9);
+      assert.notDeepEqual(predict(), old);
+      assert.deepEqual(
+        predictVariant({
+          players,
+          matches: fixtures[ROUND]!,
+          round: ROUND,
+          margins: { Pau: 8, Lyon: -8 },
+          venueModel: getVenueModel(players, fixtures, ROUND),
+          variant: REFERENCE,
+          wetClubs: ['Pau'],
+          refereeClubs: ['Pau'],
+        }),
+        predict(),
+      );
+    } finally {
+      price.weight = before.price;
+      slump.weight = before.slump;
+    }
+  });
+
   it('does nothing for wet and referee without their clubs', () => {
     assert.deepEqual(predict({}, {}), predict({ wet: false, referee: false }));
   });
@@ -204,7 +234,8 @@ describe('getStarterScore', () => {
           weight: STARTER_FORMULA.price.weight,
         },
         thin: {
-          ...STARTER_FORMULA.thin,
+          weight: THIN_WEIGHT,
+          maxCount: THIN_MAX_COUNT,
           typical: typical[`${player.position}:starter`]!,
           typicalMinutes: baselines[player.position]!.starterMinutes,
         },
