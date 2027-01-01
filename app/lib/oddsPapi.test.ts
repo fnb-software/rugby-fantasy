@@ -57,12 +57,7 @@ describe("getBookmakerMargin", () => {
   });
 
   it("rejects a lopsided line below the highest handicap", () => {
-    const below = getHandicapLines([
-      definition(10, -4.5),
-      definition(20, -10.5),
-    ]);
-    const markets = market(10, price(1.37), price(2.7));
-    assert.equal(getBookmakerMargin(markets, below, asOf), "oneSided");
+    assert.equal(margin(market(10, price(1.37), price(2.7))), "oneSided");
   });
 
   it("gives the highest handicap for a home favourite beyond it", () => {
