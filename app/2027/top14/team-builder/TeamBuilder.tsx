@@ -542,7 +542,7 @@ const TeamBuilder = ({
             { live: livePrices },
           )
         : undefined;
-    const slump = isTeamsheetSub ? undefined : slumps.get(p.id);
+    const slump = thinRole === 'sub' ? undefined : slumps.get(p.id);
     // a bench player's starts count too, brought down to bench level
     const withStarts =
       benchStartsScale && thinRole === 'sub' && !maxRound
