@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {
   BUILDER_PARAMETERS,
   CAPTAIN_VARIANTS,
-  DEFAULT_CHOICE,
   getHalfWayMargins,
   getRemovalGain,
   getScoreGain,
@@ -31,7 +30,10 @@ import {
   getBuilderPrediction,
   type BuilderOptions,
 } from '../../team-builder/builderPrediction.js';
-import { getVenueModel } from '../../team-builder/venueModifier.js';
+import {
+  getVenueModel,
+  getVenueModifier,
+} from '../../team-builder/venueModifier.js';
 import {
   getCappedStarterPoints,
   MARGIN_CAP,
@@ -184,6 +186,65 @@ describe('team builder parameters', () => {
   });
 });
 
+describe('the two parts of the match modifier', () => {
+  const data = makeRound();
+  const { venueModel } = data;
+  const starters = (variant: Variant) =>
+    predictVariant({ ...data, variant }).map((p) => p.expectedStarterPoints);
+  const variant = (key: string) => VARIANTS.find((v) => v.key === key)!;
+  // what a column adds to "Plain", against the modifier of the model given
+  const assertAdds = (column: Variant, model: typeof venueModel) => {
+    const plain = starters(PLAIN);
+    const added = starters(column);
+    data.players.forEach((p, i) => {
+      const isHome = p.club === data.matches[0]!.clubdom;
+      const expected = getVenueModifier({
+        model,
+        playerId: p.id,
+        isHome,
+        margin: data.margins[p.club as 'Pau' | 'Lyon'],
+      });
+      assert.ok(Math.abs(added[i]! - plain[i]! - expected) < 1e-9, p.nom);
+    });
+  };
+
+  it('add home fitted alone', () => {
+    assertAdds(variant('plain:home'), {
+      ...venueModel,
+      home: venueModel.homeAlone,
+      margin: 0,
+    });
+  });
+
+  it('add the margin effect fitted alone', () => {
+    assertAdds(variant('plain:marginEffect'), {
+      ...venueModel,
+      home: 0,
+      margin: venueModel.marginAlone,
+    });
+  });
+
+  it('are fitted together when both are on', () => {
+    assertAdds(
+      { ...PLAIN, key: 'both', home: true, marginEffect: true },
+      venueModel,
+    );
+  });
+
+  it('leave each other in the "without" columns', () => {
+    assert.deepEqual(
+      [variant('noHome'), variant('noMarginEffect')].map((v) => [
+        !!v.home,
+        !!v.marginEffect,
+      ]),
+      [
+        [false, true],
+        [true, false],
+      ],
+    );
+  });
+});
+
 describe('the try cap, which the team builder has off for starters', () => {
   const data = makeRound();
   const starters = (variant: Variant) =>
@@ -239,19 +300,11 @@ describe('columns', () => {
     );
   });
 
-  it('solve Plain only when it is compared with', () => {
+  it('are the two references and the ticked ones', () => {
     assert.deepEqual(
-      getVariants(['noPrice']).map((v) => v.key),
-      [REFERENCE.key, 'noPrice'],
+      getVariants(['noHome']).map((v) => v.key),
+      [REFERENCE.key, PLAIN.key, 'noHome'],
     );
-    assert.deepEqual(
-      getVariants(['plain:venue']).map((v) => v.key),
-      [REFERENCE.key, 'plain', 'plain:venue'],
-    );
-  });
-
-  it('start with only what needed no new solving ticked', () => {
-    assert.deepEqual(DEFAULT_CHOICE, ['plain:venue']);
   });
 });
 
@@ -400,7 +453,8 @@ describe('saved solved scores', () => {
       'exp:form100 v3',
       'exp:form50 v3',
       'exp:marginCap5 v3',
-      'exp:noHomeMargin v1',
+      'exp:noHome v1',
+      'exp:noMarginEffect v1',
       'exp:noPrice v2',
       'exp:noReferee v1',
       'exp:noSlump v1',
@@ -413,7 +467,9 @@ describe('saved solved scores', () => {
       'exp:plain:fade90 v3',
       'exp:plain:form100 v3',
       'exp:plain:form50 v3',
+      'exp:plain:home v1',
       'exp:plain:marginCap5 v3',
+      'exp:plain:marginEffect v1',
       'exp:plain:plateau v3',
       'exp:plain:price8 v1',
       'exp:plain:referee v3',
@@ -426,7 +482,6 @@ describe('saved solved scores', () => {
       'exp:plain:wet v3',
       'exp:plateau v3',
       'exp:price8 v2',
-      'exp:reference v1',
       'exp:rest v2',
       'exp:slump v2',
       'exp:teamPointsSpread v3',
@@ -444,7 +499,6 @@ describe('saved solved scores', () => {
           4: Object.fromEntries(
             [
               ['exp:noVenue', 100],
-              ['exp:reference', 200],
               ['run:all:min0', 300],
               ['run:half:min0', 400],
               ['run:current:min0', 500],
@@ -463,20 +517,15 @@ describe('saved solved scores', () => {
   const noSolve = () => Promise.reject(new Error('solved again'));
 
   for (const source of ['book', 'price', 'halfWay'] as const) {
-    it(`are reused under the new names on "${source}"`, async () => {
+    it(`are reused under the new name on "${source}"`, async () => {
       const saving = makeCache(source).startRun();
-      const alone = builderSection!.rows[0]!.alone!.variant;
-      assert.deepEqual(
-        await Promise.all(
-          [PLAIN, alone].map((variant) =>
-            saving.score(
-              4,
-              onSource(experimentColumn(variant), source),
-              noSolve,
-            ),
-          ),
+      assert.equal(
+        await saving.score(
+          4,
+          onSource(experimentColumn(PLAIN), source),
+          noSolve,
         ),
-        [100, 200],
+        100,
       );
     });
 

@@ -22,6 +22,9 @@ export type VenueModel = {
   // individual points for playing at home, and per point of margin
   home: number;
   margin: number;
+  // each fitted without the other, for the backtest's rows on one of the two
+  homeAlone: number;
+  marginAlone: number;
   // player id -> their past starts: share at home and average margin
   history: Record<string, { home: number; margin: number }>;
 };
@@ -75,6 +78,8 @@ export const getVenueModel = (
     // nothing to tell the two apart: no effect
     home: det > 1e-9 ? (hy * mm - my * hm) / det : 0,
     margin: det > 1e-9 ? (my * hh - hy * hm) / det : 0,
+    homeAlone: hh > 1e-9 ? hy / hh : 0,
+    marginAlone: mm > 1e-9 ? my / mm : 0,
     history,
   };
 };

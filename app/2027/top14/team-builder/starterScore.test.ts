@@ -180,7 +180,8 @@ describe('the starters’ formula', () => {
         variant: {
           key: 'before',
           label: 'Before',
-          venue: true,
+          home: true,
+          marginEffect: true,
           price: STARTER_FORMULA.price,
         },
       }),

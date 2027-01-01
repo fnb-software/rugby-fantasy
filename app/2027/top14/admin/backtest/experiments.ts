@@ -8,7 +8,10 @@ import {
   type Prediction,
 } from './backtest';
 import { getMeanGap, reverseGap, type Gap } from './accuracy';
-import { getVenueModel, getVenueModifier } from '../../team-builder/venueModifier';
+import {
+  getVenueModifier,
+  type VenueModel,
+} from '../../team-builder/venueModifier';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import { STARTER_FORMULA } from '../../team-builder/builderSettings';
 import { clipMargins, MARGIN_CAP } from '../../team-builder/marginCap';
@@ -52,8 +55,10 @@ export type Variant = {
   // The team builder's parameters and the ideas, each off unless given. They all
   // change starter scores only: every variant scores the bench as the team
   // builder does. What an idea does to the bench is in benchExperiments.ts.
-  // home and margin modifier
-  venue?: boolean;
+  // the two parts of the match modifier (venueModifier.ts): playing at home or
+  // away, and what the margin does to individual points
+  home?: boolean;
+  marginEffect?: boolean;
   // the most tries a match counted in a starter's average
   maxTries?: number;
   // starters pulled toward their price, counted as `weight` matches
@@ -100,17 +105,21 @@ export const BUILDER_PARAMETERS: {
   // the one the others are added to: "Plain" is it alone
   baseline?: boolean;
   // "Plain + it", for the others
-  alone?: { version?: number; savedAs?: string };
+  alone?: { version?: number };
   // the team builder without it
   without: { key: string; label: string; version?: number };
 }[] = [
   {
-    key: 'venue',
-    name: 'Home and margin',
-    settings: { venue: STARTER_FORMULA.venue },
-    // solved as "Team builder" before the formula had more than these two
-    alone: { savedAs: 'reference' },
-    without: { key: 'noHomeMargin', label: 'No home or margin' },
+    key: 'home',
+    name: 'Home',
+    settings: { home: STARTER_FORMULA.venue },
+    without: { key: 'noHome', label: 'No home' },
+  },
+  {
+    key: 'marginEffect',
+    name: 'Margin effect on individual points',
+    settings: { marginEffect: STARTER_FORMULA.venue },
+    without: { key: 'noMarginEffect', label: 'No margin effect' },
   },
   {
     key: 'price',
@@ -275,7 +284,7 @@ export const REFERENCE: Variant = {
 export const PLAIN: Variant = {
   key: 'plain',
   label: "Plain, builder's bench",
-  // solved as "No home or margin" when those two were the whole formula
+  // solved as "No home or margin" when home and margin were the whole formula
   savedAs: 'noVenue',
   ...BASELINE_SETTINGS,
 };
@@ -302,7 +311,7 @@ const aloneSide = (
   key: string,
   name: string,
   settings: Settings,
-  saved: { version?: number; savedAs?: string },
+  saved: { version?: number },
 ): Side => {
   const variant = {
     key: `plain:${key}`,
@@ -388,9 +397,9 @@ export const VARIANTS: Variant[] = ROWS.flatMap(getSides).map(
 
 // The captain picks tables' columns, in their order; one not listed comes last
 const CAPTAIN_ORDER = [
-  'tries', 'noHomeMargin', 'backUnits', 'noWet', 'noReferee', 'cards', 'rest',
-  'marginCap5', 'teamPointsSpread', 'slump', 'noSlump', 'benchGames', 'noPrice',
-  'price8', 'fade90', 'plateau', 'form50', 'form100',
+  'tries', 'noHome', 'noMarginEffect', 'backUnits', 'noWet', 'noReferee',
+  'cards', 'rest', 'marginCap5', 'teamPointsSpread', 'slump', 'noSlump',
+  'benchGames', 'noPrice', 'price8', 'fade90', 'plateau', 'form50', 'form100',
 ];
 const captainPlace = ({ key }: Variant) => {
   const place = CAPTAIN_ORDER.indexOf(key);
@@ -405,19 +414,13 @@ export const CAPTAIN_VARIANTS: Variant[] = ROWS.map(
   .filter(({ key }) => key !== 'noThin')
   .sort((a, b) => captainPlace(a) - captainPlace(b));
 
-// The columns a run solves and compares: the team builder, Plain when a column
-// of it with something more is chosen, and the chosen ones
-export const getVariants = (chosen: string[]): Variant[] => {
-  const picked = VARIANTS.filter(({ key }) => chosen.includes(key));
-  const needsPlain = ROWS.some(
-    ({ alone }) => alone && picked.includes(alone.variant),
-  );
-  return [REFERENCE, ...(needsPlain ? [PLAIN] : []), ...picked];
-};
-
-// Ticked to start: only what is compared with the team builder and was solved
-// before. The rest is solved when asked for.
-export const DEFAULT_CHOICE: string[] = ['plain:venue'];
+// The columns a run solves and compares: the team builder, Plain and the chosen
+// ones
+export const getVariants = (chosen: string[]): Variant[] => [
+  REFERENCE,
+  PLAIN,
+  ...VARIANTS.filter(({ key }) => chosen.includes(key)),
+];
 
 // The full backtest's "Plain" and the captain tables': the basic formula with the
 // price pull, for starters
@@ -507,7 +510,8 @@ export const predictVariant = ({
   margins,
   venueModel,
   variant: {
-    venue,
+    home,
+    marginEffect,
     maxTries,
     fade,
     form,
@@ -532,7 +536,7 @@ export const predictVariant = ({
   matches: Match[];
   round: number;
   margins: Margins;
-  venueModel: ReturnType<typeof getVenueModel>;
+  venueModel: VenueModel;
   variant: Variant;
   // needed by the "Backs: pack and backline" column
   backModel?: LineupModel;
@@ -547,6 +551,7 @@ export const predictVariant = ({
     benchMaxTries,
   });
   const baselines = getBaselines(getPlayersBefore(players, round));
+  const partsModel = getPartsModel(venueModel, { home, marginEffect });
   const predictions = predictRound({
     benchStarts: { scale: 'position', typical: typical.bench, minutes: baselines },
     players,
@@ -594,9 +599,9 @@ export const predictVariant = ({
       starters: !!thin,
     },
     lineup: backUnits ? backModel : undefined,
-    starterAdjustment: venue
+    starterAdjustment: partsModel
       ? (p, _minutes, fixture) =>
-          getVenueModifier({ model: venueModel, playerId: p.id, ...fixture })
+          getVenueModifier({ model: partsModel, playerId: p.id, ...fixture })
       : undefined,
   });
   const rested = rest ? withRest(predictions, recentMinutes) : predictions;
@@ -614,4 +619,18 @@ export const predictVariant = ({
     points: REFEREE_POINTS,
     role: 'expectedStarterPoints',
   });
+};
+
+// --- helpers ---
+
+// The match modifier with the parts asked for: both fitted together, as the
+// team builder does, or one fitted alone
+const getPartsModel = (
+  model: VenueModel,
+  { home, marginEffect }: Pick<Variant, 'home' | 'marginEffect'>,
+): VenueModel | undefined => {
+  if (home && marginEffect) return model;
+  if (home) return { ...model, home: model.homeAlone, margin: 0 };
+  if (marginEffect) return { ...model, home: 0, margin: model.marginAlone };
+  return undefined;
 };

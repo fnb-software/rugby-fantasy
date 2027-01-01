@@ -1,12 +1,11 @@
 'use client';
 import type { Dispatch, SetStateAction } from 'react';
-import { DEFAULT_CHOICE, VARIANTS } from './experiments';
+import { VARIANTS } from './experiments';
 import { SECTION_GROUPS } from './ExperimentAccuracy';
 
 const ALL_KEYS = VARIANTS.map(({ key }) => key);
 
 const PRESETS = [
-  { label: 'Default', keys: DEFAULT_CHOICE },
   { label: 'All', keys: ALL_KEYS },
   { label: 'None', keys: [] },
 ];
