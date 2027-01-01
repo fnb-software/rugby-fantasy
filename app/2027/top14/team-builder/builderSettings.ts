@@ -10,8 +10,8 @@ export type FadeOverride = 'default' | 'slow' | 'plateau';
 // and bench players each have their own where a parameter applies to both.
 // Nothing keeps a changed switch: every visit starts from these.
 export const DEFAULT_SWITCHES = {
-  // home and margin until line-up price has proved itself on later rounds
-  matchModifier: 'venue' as 'off' | 'venue' | 'lineup',
+  // starters' home and margin modifier (venueModifier.ts), or none
+  matchModifier: 'venue' as 'off' | 'venue',
   // at most half a try a match counted in a bench average
   benchTryCap: true,
   // averages pulled toward what the price implies

@@ -78,11 +78,6 @@ import {
 } from './minutesOverride';
 import { getVenueModifier, type VenueModel } from './venueModifier';
 import { sortByKickOff } from '../kickOff';
-import {
-  getLineupAdjustment,
-  getLineupModifier,
-  type LineupModel,
-} from './lineupStrength';
 import { getRoleTypicalScores } from '../admin/backtest/backtest';
 import { getThinRecordMinutes, getThinRecordModifier } from './thinRecord';
 import {
@@ -149,7 +144,6 @@ const TeamBuilder = ({
   initialResultsForRound,
   teamsheets,
   venueModel,
-  lineupModel,
   usualHomeMargin,
   bookmakerOdds,
   priceMargins,
@@ -166,7 +160,6 @@ const TeamBuilder = ({
   initialResultsForRound: Record<string, number> | null;
   teamsheets: Record<string, Teamsheet>;
   venueModel: VenueModel;
-  lineupModel: LineupModel;
   usualHomeMargin: number | null;
   bookmakerOdds: RoundOdds;
   priceMargins: Record<string, number>;
@@ -573,21 +566,10 @@ const TeamBuilder = ({
             typical: typicalScores[`${p.position}:sub`] ?? 0,
           })
         : 0;
-    // what the match adds to a starter: the chosen modifier. Line-up price falls
-    // back to home and margin for a match without two priced teamsheets.
-    const lineup =
-      matchModifier === 'lineup' && isTeamsheetStarter && !maxRound
-        ? getLineupAdjustment(lineupModel, p)
-        : null;
+    // what the match adds to a starter
     const venueModifier =
       matchModifier === 'off' || !isTeamsheetStarter || maxRound
         ? 0
-        : lineup
-        ? getLineupModifier({
-            adjustment: lineup,
-            count: thinCount,
-            weight: priceModifier !== undefined ? priceWeight : 0,
-          })
         : getVenueModifier({
             model: venueModel,
             playerId: p.id,
@@ -662,7 +644,6 @@ const TeamBuilder = ({
       isTeamsheetSub,
       shirtNumber,
       venueModifier,
-      fromLineups: !!lineup,
       thinModifier,
       // which of the two mixes the modifier is
       pulledToPrice: pull !== undefined,
@@ -723,9 +704,6 @@ const TeamBuilder = ({
     roundInfo.journee.matchs,
     teamsheets,
   );
-  const unpricedClubs: string[] = roundInfo.journee.matchs
-    .flatMap((m) => [m.clubdom, m.clubext])
-    .filter((name) => lineupModel.next[name] === undefined);
   const filteredOwner = filterByOwner(allPlayersWithPoints, owner);
   const filteredClubPlayers = club
     ? filteredOwner.filter((p) => p.trgclub === club)
@@ -1050,7 +1028,7 @@ const TeamBuilder = ({
           >
             <label
               className="flex items-center gap-1"
-              title="Adjusts starters for the match. Home and margin: playing at home or away and your predicted margin, compared with their earlier starts. Line-up price: what the two teamsheets are worth, with each earlier start corrected for the line-ups of that match"
+              title="Adjusts starters for the match. Home and margin: playing at home or away and your predicted margin, compared with their earlier starts"
             >
               Match modifier
               <select
@@ -1062,7 +1040,6 @@ const TeamBuilder = ({
               >
                 <option value="off">Off</option>
                 <option value="venue">Home and margin</option>
-                <option value="lineup">Line-up price</option>
               </select>
             </label>
             {toggle(
@@ -1138,15 +1115,6 @@ const TeamBuilder = ({
           {currentRound < adminRound
             ? 'Owners are today’s. Prices are those of the round, estimated for a player who had not played for a while.'
             : 'Prices and owners are today’s.'}
-        </div>
-      )}
-      {matchModifier === 'lineup' && !maxRound && unpricedClubs.length > 0 && (
-        <div
-          role="alert"
-          className="rounded border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"
-        >
-          <strong>No line-up price for {unpricedClubs.join(', ')}.</strong> Their
-          starters get the home and margin modifier instead.
         </div>
       )}
       {filterByTeamsheet && clubsWithoutTeamsheet.length > 0 && (

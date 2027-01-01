@@ -205,8 +205,8 @@ export const predictRound = ({
   // experiment: a starter's average counts their bench games too (see
   // getStartsWithBench); `typical` under the starters' try cap
   startsWithBench?: { weight: number; typical: TypicalScores };
-  // line-up strength for those who started (lineupStrength.ts). It replaces
-  // `starterAdjustment`, which stays for a match without line-up prices.
+  // unit strength for those who started (unitStrength.ts). It replaces
+  // `starterAdjustment`, which stays for those the model does not cover.
   lineup?: LineupModel;
   // see projectPlayer
   marginSd?: number;
@@ -282,7 +282,7 @@ export const predictRound = ({
           ? projection.starterPlayerAverage
           : benchProjection.subPlayerAverage);
       const roleStrength = isStarter ? strength : null;
-      // earlier starts corrected for their line-ups, before any mixing
+      // earlier starts corrected for their matches, before any mixing
       const average =
         own -
         (roleStrength?.past ?? 0) +

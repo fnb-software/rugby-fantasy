@@ -16,6 +16,7 @@ import {
   VARIANTS,
   type Variant,
 } from './experiments.js';
+import { experimentColumn, RESULTS_VERSION } from './savedResults.js';
 import { predictRound } from './backtest.js';
 import {
   DEFAULT_OPTIONS,
@@ -294,8 +295,8 @@ describe('predictVariant', () => {
 });
 
 describe('starter ideas', () => {
-  // cards to forgive, a wet match, a high-scoring referee, line-up prices and
-  // some with more starts than "form" looks back on
+  // cards to forgive, a wet match, a high-scoring referee, line-up price
+  // margins and some with more starts than "form" looks back on
   const data = (() => {
     const round = makeRound();
     round.players.forEach((p, i) => {
@@ -313,7 +314,7 @@ describe('starter ideas', () => {
       ...round,
       wetClubs: ['Pau'],
       refereeClubs: ['Pau'],
-      lineupModel: { rate: 0, usual: {}, next: { Pau: -3, Lyon: 3 } },
+      priceMargins: { Pau: -3, Lyon: 3 },
     };
   })();
   const scores = (variant: Variant, role: 'Starter' | 'Sub') =>
@@ -342,6 +343,62 @@ describe('starter ideas', () => {
       bumped.sort(),
       BOTH_ROLES.flatMap((key) => [key, `plain:${key}`]).sort(),
     );
+  });
+});
+
+// changing any of these loses the scores users have saved for that column:
+// bump a version only with a change to what the column predicts
+describe('saved solved scores', () => {
+  it('are found under the same ids and versions', () => {
+    const saved = [REFERENCE, PLAIN, ...VARIANTS].map((variant) => {
+      const { id, version } = experimentColumn(variant);
+      return `${id} v${version}`;
+    });
+    assert.equal(RESULTS_VERSION, 2);
+    assert.deepEqual(saved.sort(), [
+      'exp:backUnits v1',
+      'exp:benchGames v1',
+      'exp:cards v2',
+      'exp:fade90 v2',
+      'exp:form100 v2',
+      'exp:form50 v2',
+      'exp:halfToPrice v2',
+      'exp:marginCap5 v2',
+      'exp:noPrice v1',
+      'exp:noVenue v1',
+      'exp:plain v1',
+      'exp:plain:backUnits v1',
+      'exp:plain:benchGames v1',
+      'exp:plain:cards v2',
+      'exp:plain:fade90 v2',
+      'exp:plain:form100 v2',
+      'exp:plain:form50 v2',
+      'exp:plain:halfToPrice v2',
+      'exp:plain:marginCap5 v2',
+      'exp:plain:plateau v2',
+      'exp:plain:price v1',
+      'exp:plain:price8 v1',
+      'exp:plain:referee v2',
+      'exp:plain:rest v1',
+      'exp:plain:slump v1',
+      'exp:plain:slump75 v1',
+      'exp:plain:teamPointsSpread v2',
+      'exp:plain:thin v1',
+      'exp:plain:tries v1',
+      'exp:plain:venue v1',
+      'exp:plain:wet v2',
+      'exp:plateau v2',
+      'exp:price8 v1',
+      'exp:referee v2',
+      'exp:reference v1',
+      'exp:rest v1',
+      'exp:slump v1',
+      'exp:slump75 v1',
+      'exp:teamPointsSpread v2',
+      'exp:thin v1',
+      'exp:tries v1',
+      'exp:wet v2',
+    ]);
   });
 });
 

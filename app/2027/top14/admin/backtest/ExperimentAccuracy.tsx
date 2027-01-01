@@ -8,7 +8,7 @@ import {
   type Match,
 } from './backtest';
 import { getVenueModel } from '../../team-builder/venueModifier';
-import { getPlayedLineupModel } from '../../team-builder/lineupStrength';
+import { getPlayedClubMargins } from '../../team-builder/priceMargin';
 import { getPlayedBackModel } from './unitStrength';
 import { getShirtStarts, type Lineups } from './shirtNumbers';
 import { getSlumpModifiers, SLUMP_GAMES } from '../../team-builder/slump';
@@ -143,7 +143,7 @@ export const useAccuracy = ({
       const matches = fixtures[round] ?? [];
       const margins = clubMargins[String(round)];
       const venueModel = getVenueModel(players, fixtures, round);
-      const lineupModel = getPlayedLineupModel(players, fixtures, round);
+      const priceMargins = getPlayedClubMargins(players, fixtures, round);
       const backModel = getPlayedBackModel(players, fixtures, round);
       const byVariant: Record<string, Prediction[]> = Object.fromEntries(
         everything.map((variant) => [
@@ -154,7 +154,7 @@ export const useAccuracy = ({
             round,
             margins,
             venueModel,
-            lineupModel,
+            priceMargins,
             backModel,
             variant,
             wetClubs: wetClubs[round],
