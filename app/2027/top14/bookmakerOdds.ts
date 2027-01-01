@@ -31,5 +31,5 @@ export const formatMargin = (margin: number): string => {
 
 export const formatBookmakerMargin = (margin: number): string =>
   Math.abs(margin) === MARGIN_LIMIT
-    ? `${formatMargin(margin)} or more`
+    ? `${formatMargin(margin)} or\u00a0more` // wraps as one on a fixture card
     : formatMargin(margin);

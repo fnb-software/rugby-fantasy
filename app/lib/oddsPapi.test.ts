@@ -169,7 +169,7 @@ describe("formatBookmakerMargin", () => {
   it("says a margin at the limit may be more, home and away", () => {
     assert.deepEqual(
       [formatBookmakerMargin(24.5), formatBookmakerMargin(-24.5)],
-      ["+24.5 or more", "-24.5 or more"],
+      ["+24.5 or\u00a0more", "-24.5 or\u00a0more"],
     );
   });
 
