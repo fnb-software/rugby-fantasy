@@ -2,8 +2,10 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getPlayers } from "@/app/lib/players";
 import { getAdminData } from "@/app/lib/adminData";
+import { getFixtures } from "@/app/lib/resultsStore";
 import NoPlayers from "../NoPlayers";
 import Solve from "./Solve";
+import { getExperimentFixtures } from "../noTryObjective";
 import {
   EMPTY_PLAYER_COUNT,
   EMPTY_TEAM_POSITION,
@@ -20,6 +22,10 @@ const Fantasy = async ({
   const players = (await getPlayers(session.user.id)) as any[];
   if (players.length === 0) return <NoPlayers />;
   const { currentRound } = await getAdminData();
+  const fixtures = await getExperimentFixtures({
+    isAdmin,
+    loadFixtures: getFixtures,
+  });
   const resolvedSearchParams = await searchParams;
   const budget = resolvedSearchParams.budget
     ? parseInt(resolvedSearchParams.budget, 10)
@@ -51,6 +57,8 @@ const Fantasy = async ({
       endRound={currentRound - 1}
       isAdmin={isAdmin}
       budget={budget}
+      fixtures={fixtures ?? {}}
+      fixturesUnavailable={fixtures === null}
     />
   );
 };
