@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { getCaptainShortlist } from './captainShortlist';
+import { MARGIN_CAP } from './marginCap';
 import { PRIOR_MINUTES } from './shortlist';
 import { useShortlistRow, type ShortlistProps } from './shortlistRows';
 import { StarterTable, SupersubTable } from './ShortlistTables';
@@ -32,6 +34,7 @@ const Shortlists = (
     excludedSubIds,
   } = props;
   const [order, setOrder] = useState<SupersubOrder>('current');
+  const [capMargins, setCapMargins] = useState(false);
   const toRow = useShortlistRow(props);
 
   const bench = availablePlayers
@@ -45,16 +48,11 @@ const Shortlists = (
   );
   const starters = availablePlayers
     .filter((p) => p.isTeamsheetStarter && !excludedStarterIds.includes(p.id))
-    .map((p) => toRow(p, 'starter'))
-    .sort((a, b) => b.current - a.current);
-  const topPlain = new Set(
-    [...starters].sort((a, b) => b.plain - a.plain).slice(0, CAPTAIN_COUNT),
-  );
-  // the best by either projection; typed minutes keep a player listed, so
-  // they can be changed back
-  const captains = starters.filter(
-    (row, i) => i < CAPTAIN_COUNT || topPlain.has(row) || row.typed,
-  );
+    .map((p) => toRow(p, 'starter'));
+  const { rows: captains, first } = getCaptainShortlist(starters, {
+    count: CAPTAIN_COUNT,
+    useCapped: capMargins,
+  });
 
   return (
     <div className="flex flex-col gap-6 text-xs">
@@ -128,13 +126,37 @@ const Shortlists = (
             plus the first {CAPTAIN_COUNT} by plain. Plain has none of the
             starters’ settings; where the two disagree, make
             the call yourself. Scores are before the ×2. Minutes you type also go to
-            the solver, and are kept in this browser for this round.
+            the solver, and are kept in this browser for this round. &quot;Capped&quot;
+            is a second opinion: current with every margin held within
+            ±{MARGIN_CAP}. When ticked it orders this
+            list and adds its first {CAPTAIN_COUNT}; no team changes.
           </span>
         </div>
+        <label className="mb-1 flex items-center gap-1">
+          <input
+            type="checkbox"
+            checked={capMargins}
+            onChange={(e) => setCapMargins(e.target.checked)}
+          />
+          Cap margins at ±{MARGIN_CAP} (captain only)
+        </label>
         {captains.length === 0 ? (
           <p>No candidate on the teamsheets.</p>
         ) : (
-          <StarterTable {...props} rows={captains} />
+          <>
+            {capMargins && (
+              <p className="mb-1">
+                {first.current === first.capped
+                  ? `Current and capped both put ${
+                      first.current!.player.nom
+                    } first.`
+                  : `They differ: current puts ${
+                      first.current!.player.nom
+                    } first, capped puts ${first.capped!.player.nom}.`}
+              </p>
+            )}
+            <StarterTable {...props} rows={captains} withCapped={capMargins} />
+          </>
         )}
       </section>
     </div>
