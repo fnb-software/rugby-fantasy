@@ -156,7 +156,7 @@ const BenchFormulaComparisonSection = ({
                     {
                       title: `${LAST_SEASON}, from round ${first}${
                         reference === BENCH_CANDIDATE.label
-                          ? ` (${PAST_CANDIDATE})`
+                          ? ' (candidate: carries only)'
                           : ''
                       }`,
                       rows: past.figures.changes[i]!.rows,
