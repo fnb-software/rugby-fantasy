@@ -11,6 +11,7 @@ import { getMeanGap, reverseGap, type Gap } from './accuracy';
 import { getVenueModel, getVenueModifier } from '../../team-builder/venueModifier';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
 import { STARTER_FORMULA } from '../../team-builder/builderSettings';
+import { clipMargins, MARGIN_CAP } from '../../team-builder/marginCap';
 import {
   getPriceModels,
   HEAVY_PRICE_WEIGHT,
@@ -254,7 +255,7 @@ export const IDEAS: {
     label: 'Margins capped at ±5',
     section: 'other',
     version: 3,
-    settings: { marginCap: 5 },
+    settings: { marginCap: MARGIN_CAP },
   },
 ];
 
@@ -482,16 +483,6 @@ export const getRemovalGain = (
     }
   );
 };
-
-// Margins held within [-cap, cap]: the size of a big favourite's margin is the
-// least reliable part of it, and the squads built on it fell together on an upset
-export const clipMargins = (margins: Margins, cap: number): Margins =>
-  Object.fromEntries(
-    Object.entries(margins).map(([club, margin]) => [
-      club,
-      Math.max(-cap, Math.min(cap, margin)),
-    ]),
-  );
 
 // Each club's bookmaker margin plus half its gap to the line-up price margin
 // (same side's view); a club without both keeps what it has
