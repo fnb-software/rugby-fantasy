@@ -76,23 +76,23 @@ const TEXTS: Record<
       '"Blending for thin records" mixes the average and expected minutes of a player with 0 or 1 earlier appearance with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price.',
       '"Bench starts" takes a bench player\'s starts into the average too, each scaled by the position\'s typical bench score over its typical start score.',
       '"Error · correlation" is the column\'s own, over the players who came off the bench (who did stands in for the teamsheet), in the rounds from "From round" that the table\'s margins cover (bookmaker odds, unless others are ticked under "Margins"): the average gap in points between prediction and result (lower is better), and how well it orders players (higher is better). "Top 15 bench players" are each column\'s own best of each round.',
-      '"It adds" is with it minus without it: above zero, it helps. The "Team builder without it" side reads the other way, without minus with: below zero, it helps. Correlations and points a round come with a 95% range from resampling whole rounds: green or red when the whole range is on one side of zero, anything else could be luck. With fewer than three rounds, or a gap that shows as zero, neither colour. The first row\'s "Team builder" side is what all four add together, against "Plain".',
+      '"It adds" is with it minus without it: above zero, it helps. The "Team builder without it" side reads the other way, without minus with: below zero, it helps. Correlations and points a round come with a 95% range from resampling whole rounds: green or red when the whole range is on one side of zero, anything else could be luck. With fewer than three rounds, or a gap that shows as zero, neither colour. The first row\'s "Team builder" side is what the other three add together, on top of the price pull.',
       '"Points a round" and "Rounds better" are about the supersub each column picks, multiplier included, over the same rounds. One pick a round is mostly luck, so they swing far more than the correlations, and their ranges are wide. "Rounds better" also says how many rounds were worse (in the rest both picks scored the same); it is coloured on the "without" side only, as in the starters\' table: by count, with no test for luck.',
     ],
   },
   promising: {
     builderHeading: 'Team builder + it',
-    why: 'Bench ideas whose "It adds: correlation" was green on at least one side and group of bench players, on rounds 4 to 13 of 2026/27. They were sorted once: the list does not follow later figures. With this many ideas and figures, a green can be luck.',
+    why: 'Bench ideas whose "It adds: correlation" was green on at least one side and group of bench players when they were sorted, on rounds 4 to 13 of 2026/27, against a "Plain" without the price pull. They have not been sorted again, so the figures here may no longer show it. With this many ideas and figures, a green can be luck.',
     read: [
-      '"Starts by minutes" replaces bench starts: a start is scaled by the player\'s bench minutes over their start minutes. Its green is on "Plain + it", where most of what it adds is counting starts at all.',
+      '"Starts by minutes" replaces bench starts: a start is scaled by the player\'s bench minutes over their start minutes.',
       '"Bench split" adds half a point to a forward on a bench of five forwards or fewer, and takes it off on a bench of six or more, from the saved lineups. Its green was only just above zero, on the top 15 of "Team builder + it". It comes from rounds 4 to 11, so judge it from round 12; 2025/26, under other substitution rules, did not show it.',
       '"Carries" adds a point for each standard deviation of carries per 80 minutes above the round\'s other bench players (and takes it off below). It was found among 25 stats on matches up to round 11, so judge it from round 12.',
-      `"Referee" adds ${REFEREE_POINTS} points to the bench score of everyone in a match refereed by Benoit Rousselet. It needs the referees saved from the admin page, and only rounds he refereed can differ. Its green is on "Plain + it", only just above zero, and he was picked on matches up to round 11, so judge it from round 12.`,
+      `"Referee" adds ${REFEREE_POINTS} points to the bench score of everyone in a match refereed by Benoit Rousselet. It needs the referees saved from the admin page, and only rounds he refereed can differ. He was picked on matches up to round 11, so judge it from round 12.`,
     ],
   },
   other: {
     builderHeading: 'Team builder + it',
-    why: 'Every other bench idea tried: none had a green "It adds: correlation" on rounds 4 to 13 of 2026/27.',
+    why: 'Every other bench idea tried: none had a green "It adds: correlation" when they were sorted, on rounds 4 to 13 of 2026/27, against a "Plain" without the price pull. They have not been sorted again.',
     read: [
       '"Try cap of one" counts up to one try a match in the average instead of half, as the builder did before.',
       '"Shirts #18-#20" picks only among bench players wearing shirts 18 to 20 (the second wave of forwards), a bench whose numbers the saved lineups do not give left as it is. "#16, #18-#20" keeps the hooker\'s shirt too. They change who may be picked, not any score, so they have no error or correlation. With #18 to #20 the builder\'s first pick finished in the round\'s top 10 more often in both seasons (2 to 4 of 10 rounds in 2026/27, 9 to 11 of 17 in 2025/26), but the numbers were picked after seeing them: judge them from round 12.',
@@ -660,13 +660,11 @@ const BenchSections = ({
       <div className="flex flex-col gap-2 items-start">
         <h3 className="font-bold">Last season ({LAST_SEASON})</h3>
         <p className="max-w-2xl text-gray-600">
-          {LAST_SEASON} shows beside this season in the figures tables above. It
-          is replayed on line-up price margins and never pooled with this
+          {LAST_SEASON} shows beside this season in the figures tables and the
+          formula comparison above. It is replayed on line-up price margins and never pooled with this
           season: bench players&apos; time on the pitch differs between them.
-          &quot;From round&quot; does not change it. The parameter/idea picks and
-          ordering tables show this season only; the formula comparison&apos;s
-          separate pick table also shows 2025/26 as described above. The sections
-          stay sorted on 2026/27.
+          &quot;From round&quot; does not change it. The picks and ordering
+          tables show this season only, and the sections stay sorted on 2026/27.
         </p>
         {!past && (
           <button
