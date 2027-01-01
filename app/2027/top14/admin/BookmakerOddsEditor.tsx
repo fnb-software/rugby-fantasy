@@ -1,6 +1,20 @@
 'use client';
 import { useState } from 'react';
-import { formatMargin, type RoundOdds } from '../bookmakerOdds';
+import {
+  formatBookmakerMargin,
+  type MissingOdds,
+  type OddsGap,
+  type RoundOdds,
+} from '../bookmakerOdds';
+
+const GAP_REASONS: Record<OddsGap, string> = {
+  noHandicap: 'no handicap found; if the match is under way, fetch again once it is finished',
+  afterDeadline:
+    "bookmakers have handicaps, but none from before the round's first kickoff; fetching again will not fill it",
+  oneSided: 'the handicaps are too one-sided to read a margin from',
+  roundStarted:
+    'the round has started, so current odds are not used; fetch again once the match has been played',
+};
 
 const BookmakerOddsEditor = ({
   currentRound,
@@ -11,7 +25,7 @@ const BookmakerOddsEditor = ({
 }) => {
   const [result, setResult] = useState<{
     odds: RoundOdds;
-    missing: string[];
+    missing: MissingOdds[];
     noOdds?: string[];
   }>({ odds: initial, missing: [] });
   // the round being fetched
@@ -36,8 +50,10 @@ const BookmakerOddsEditor = ({
         if (!res.ok) throw new Error(body.error ?? `HTTP ${res.status}`);
         if (current === currentRound) setResult(body);
         else if (body.missing.length) {
-          const gap = `Round ${current}: ${body.missing.join(', ')}`;
-          setGaps((prev) => [...prev, gap]);
+          const found = (body.missing as MissingOdds[]).map(
+            (m) => `Round ${current}, ${describeGap(m)}.`,
+          );
+          setGaps((prev) => [...prev, ...found]);
         }
       }
     } catch (e) {
@@ -75,22 +91,22 @@ const BookmakerOddsEditor = ({
         </p>
       )}
       {result.missing.length > 0 && (
-        <p className="text-sm text-amber-800">
-          No odds for {result.missing.join(', ')}.
+        <p className="whitespace-pre-line text-sm text-amber-800">
+          {result.missing.map((m) => `No odds for ${describeGap(m)}.`).join('\n')}
         </p>
       )}
       {gaps.length > 0 && (
-        <p className="text-sm text-amber-800">
-          Still no odds in earlier rounds. {gaps.join('; ')}.
+        <p className="whitespace-pre-line text-sm text-amber-800">
+          {['Still no odds in earlier rounds.', ...gaps].join('\n')}
         </p>
       )}
       {fixtures.length > 0 && (
         <ul className="text-sm">
           {fixtures.map(([home, o]) => (
             <li key={home}>
-              {home} {formatMargin(o.margin)} (
+              {home} {formatBookmakerMargin(o.margin)} (
               {Object.entries(o.books)
-                .map(([book, m]) => `${book} ${formatMargin(m)}`)
+                .map(([book, m]) => `${book} ${formatBookmakerMargin(m)}`)
                 .join(', ')}
               ), fetched {o.fetchedAt.slice(0, 16).replace('T', ' ')} UTC
             </li>
@@ -100,5 +116,8 @@ const BookmakerOddsEditor = ({
     </section>
   );
 };
+
+const describeGap = ({ match, reason }: MissingOdds): string =>
+  `${match}: ${GAP_REASONS[reason]}`;
 
 export default BookmakerOddsEditor;
