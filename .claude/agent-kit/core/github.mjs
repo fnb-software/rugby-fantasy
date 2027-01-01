@@ -1,5 +1,4 @@
-// Which GitHub repository an address names, for the two scripts that write there: the GitHub App wrapper (agent-gh.mjs)
-// and the lead's clean-up (cleanup.mjs).
+// Which GitHub repository an address names, for the scripts that read or write there.
 import { spawnSync } from 'node:child_process';
 
 // GitHub's own names. Any other host is GitHub only when it is an SSH alias that leads to one of the first two.

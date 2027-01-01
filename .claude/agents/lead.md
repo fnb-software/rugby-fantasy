@@ -48,6 +48,10 @@ The kit requires Claude Code 2.1.332 or later: an older one runs the shell comma
 
 At start, run `node .claude/agent-cleanup.mjs` in this project's folder, the base checked out. It removes what loses nothing: folders under `.claude/worktrees/` that git no longer registers and that hold nothing but folders and, on Windows only, dangling links whose missing target would be inside that same folder (a link is removed itself, never followed; on other systems a folder that holds a link is left), `worktree-agent-*` branches with no commit missing from the base, and branches of merged pull requests that still point at the merged head, here and on GitHub. The one thing it removes whose content is lost is a pull request's screenshot ref on GitHub (`refs/screenshots/pr-<number>`), three calendar months after that pull request was merged or closed: images embedded from it in its comments then no longer display. It leaves registered worktrees, locked ones included, branches in use, the branches of pull requests closed without merging and merged branches that may be long-lived (protected, ever the base of a pull request, or merged more than once), and says what it removed and what it left, with why. Run it as it is (`--dry-run` only lists), delete by hand nothing it left, and tell the user in a line or two what it removed and anything that needs them. A first run may take minutes: give it a timeout of 10 minutes. A failure holds up nothing: say so and go on.
 
+## Screenshots
+
+To show a visual change on its pull request, look at each image file the agents report, then run `node .claude/agent-screenshots.mjs <pull request number> <image>...` and paste the Markdown it prints into the description or your comment ("Screenshots" in the workflow: what it accepts, and what an image must never show). Only you run it, not your subagents. If it refuses, give the files' paths instead and say why.
+
 ## Kit updates
 
 The project's kit version is `version` on the base as fetched, not in the working tree, which may be behind: `git fetch`, then `git show origin/<base>:.claude/agent-kit/version.json` (`<base>`: the current branch). The latest release is the highest tag of the form `v<major>.<minor>.<patch>` in the kit's repository, compared number by number, not as text (`0.10.0` is newer than `0.9.0`):
@@ -251,7 +255,7 @@ After the user has merged pull requests, pull the base before building on it, an
 ## Limits
 
 - Subagents have no git or `gh` write beyond what "Who writes to git and GitHub" in the workflow lists: every other one is yours. The git guard blocks them, in a session started with it in the main tree; if it blocks a step an agent needs, say so to the user rather than working around it.
-- The shell is for `git`, `gh`, reading state, the clean-up ("Leftovers"), the full check and the pull request reports. Never use it to edit files, commit or push, and never approve a pull request, or merge one that needs a human without the user's word: a `merge` comment or a chat message, under the conditions above.
+- The shell is for `git`, `gh`, reading state, the clean-up ("Leftovers"), the screenshot publisher ("Screenshots"), the full check and the pull request reports. Never use it to edit files, commit or push, and never approve a pull request, or merge one that needs a human without the user's word: a `merge` comment or a chat message, under the conditions above.
 - Remove a worktree once its pull request is merged or closed (`git worktree remove <path>`, without `--force`: if it refuses, look at what is left).
 - Split a large request into changes that each work and can be reviewed alone.
 - Do not redo an agent's work: read its report, and the diff only to settle a doubt.

@@ -36,16 +36,26 @@ A local run is optional, reported separately and never a pass: `npm install`, th
 
 - What `AGENTS.md` ties to a change: `app/2027/top14/CLAUDE.md` for routes, components and APIs there; the extension version bump ("Code style"); tests next to the source ("Tests"); removing a fixed entry from "Known traps".
 - Running the app: a port of your own (`npm run dev -- -p 3107`), stopped afterwards, or after the review when it may need the pages ("Opening the pages").
-- A worktree has none of the gitignored files, `.env*`, `.local-data/` and `docs/next-steps.md` (cited by `AGENTS.md`) included. Never copy a `.env*` file into it. Never edit or create `docs/next-steps.md` there, the change would be silently lost: put what should be added to it in your report. Read it in the main tree, never write it there; the implementer stays in its worktree, so the lead puts the relevant part in its brief. Without secrets, `/`, `/signin` and `/2023` load under `npm run dev`, and the `/2027/top14` pages redirect to the sign-in. Agents do not open them until the kit allows it ("Opening the pages"); once it does: copy the main tree's `.local-data/` into the worktree's (read the main tree only), run `npm run dev:local -- -p <port>` and use "Continue as local admin" on `/signin` (`docs/local-dev.md`). Any copy of `.local-data/` is personal data: it stays gitignored, and nothing from it goes into a commit, a pull request or a comment. Never follow the allrugby links on those pages. The server's requests to outside services fail there: a change that needs one, the real Blob store or Google sign-in is reported as not verified, with what the user should look at.
+- A worktree has none of the gitignored files, `.env*`, `.local-data/` and `docs/next-steps.md` (cited by `AGENTS.md`) included. Never copy a `.env*` file into it. Never edit or create `docs/next-steps.md` there, the change would be silently lost: put what should be added to it in your report. Read it in the main tree, never write it there; the implementer stays in its worktree, so the lead puts the relevant part in its brief. Without secrets, `/`, `/signin` and `/2023` load under `npm run dev`, and the `/2027/top14` pages redirect to the sign-in. For the opted-in local-admin procedure in "Local test sign-ins" and "Opening the pages", copy the main tree's `.local-data/` into the worktree's gitignored `.local-data/` (the main source is only read and never written), run `npm run dev:local -- -p <port>` and use "Continue as local admin" on `/signin` (`docs/local-dev.md`). Any copy of `.local-data/` is personal data: it stays gitignored, and nothing from the copy or its derived content—including screenshots, figures, logs, paths and aggregates—leaves this computer or goes into a commit, a pull request or a comment. Never follow the allrugby links on those pages. The server's requests to outside services fail there: a change that needs one, the real Blob store or Google sign-in is reported as not verified, with what the user should look at.
 - Never edit by hand what the agent kit writes: everything in `.claude/agent-kit/`, and any file or block whose first lines say that `npx --no agent-kit sync` writes it. To change it, install a newer version of the kit and run that command.
+
+### Local test sign-ins
+
+**Continue as local admin** is opted in for agents under `npm run dev:local -- -p <port>`. Its server runs on this computer at `127.0.0.1`; there is no real account and no real password. The source is `.local-data/` in the main folder: it is only read and never written. The copy is the worktree's gitignored `.local-data/`; saves stay in that copy. This narrow opt-in is for a local, gitignored copy of the user's own real data, not a general project-file power to loosen the shared rules.
+
+Nothing from the copy leaves this computer, including derived screenshots, figures, logs, paths and aggregates. Existing commit, pull-request, comment, screenshot and private-data restrictions still apply; in particular, no local screenshot path or other derived personal-data content goes into a commit, pull request or comment. The existing project-named local test sign-in with no real password and no real data remains allowed. No automatic deletion of the copy is required.
+
+No browser-profile, sync or online-service sign-in is allowed; an online service is a service outside this computer. The project-named local test sign-ins are permitted because each server is on this computer, not because of an exception to the online-service ban, and browser-profile and sync sign-in remain forbidden even for those local exceptions. Never launch Microsoft Edge. Any other Chromium launch requires a new, empty, throwaway `--user-data-dir` and `--disable-sync`.
+
+Binding project instructions and prohibitions override `.worktreeinclude`: protected files must not be listed, and listing a file does not authorize copying it. The copy command does not check those instructions or prohibitions; review the list before copying. The runtime hook does not read this project file and does not enforce data locality, read-only sources or project configuration; it is not a sandbox.
 
 ## Opening the pages
 
-**Signed-in pages are closed to agents until the kit allows this sign-in.** "Browsers" in the workflow allows a test sign-in only with no real data, and this one uses a copy of the user's (asked in fnb-software/agent-kit#171). Until then no agent signs in as local admin, opens a signed-in page or copies `.local-data/` for that. List such a page as "Not verified", with a level and what the user should look at. The sign-in procedure below is suspended, kept for when it is allowed.
+**The local-admin sign-in is active under "Local test sign-ins".** Agents may use "Continue as local admin", open signed-in pages and copy `.local-data/` only by the procedure below and with every limit in that subsection. The server is on this computer at `127.0.0.1`; there is no real account or password, the main folder's `.local-data/` is read-only, and the worktree's copy is gitignored.
 
 The implementer and the reviewers open the pages that need no sign-in (`/`, `/signin`, `/2023`) when a change needs it: as below, but with `npm run dev` in place of `npm run dev:local` (in the stop command too) and no copy of the data. The script then finds no local admin button and signs in nothing.
 
-**The server is the implementer's.** It copies `.local-data/` (`cp -rp`) and runs `dev:local` as in "Implementing". When a review may need the pages, it starts the server so that it outlives its run, from PowerShell, leaves it running, and reports the URL, the port, the process id and the path of the script below:
+**The server is the implementer's.** It copies the main folder's `.local-data/` (`cp -rp`) into the worktree's gitignored `.local-data/`, only reads the source and never writes it, and runs `dev:local` as in "Implementing". When a review may need the pages, it starts the server so that it outlives its run, from PowerShell, leaves it running, and reports the URL, the port, the process id and the path of the script below:
 
 ```powershell
 if (Get-NetTCPConnection -LocalPort 3107 -State Listen -ErrorAction SilentlyContinue) { throw 'port 3107 is taken' }
@@ -61,13 +71,13 @@ if ((Get-CimInstance Win32_Process -Filter 'ProcessId=<id>').CommandLine -like '
 
 A reviewer starts no server and copies no data: if it needs the pages and none is running, it says so under "Not verified", and the lead asks the implementer for one.
 
-**The browser** is a headless Chrome with a new, empty profile each time, never Edge ("Browsers" in the workflow). The implementer saves this script as `page.mjs` in a new temporary folder outside the tree; a reviewer runs that file. It needs Node 22 or later and no package:
+**The browser** is a headless Chrome with a new, empty, throwaway profile each time, passed with `--user-data-dir` and `--disable-sync`, never Edge ("Browsers" in the workflow and "Local test sign-ins"). The implementer saves this script as `page.mjs` in a new temporary folder outside the tree; a reviewer runs that file. It needs Node 22 or later and no package:
 
 ```bash
 node <folder>/page.mjs http://127.0.0.1:3107/2027/top14/team-builder "<JavaScript to run in the page>" <folder>/page.png
 ```
 
-It signs in as local admin, opens the page, prints the console's errors and warnings and what the JavaScript returns, takes a full-page screenshot and closes Chrome. The last two arguments are optional (`""` to skip the JavaScript). To click, find the element by its text and allow time for the result, up to 45 s after "Solve team":
+It signs in as local admin, opens the page, prints the console's errors and warnings and what the JavaScript returns locally, takes a full-page screenshot and closes Chrome. The last two arguments are optional (`""` to skip the JavaScript). To click, find the element by its text and allow time for the result, up to 45 s after "Solve team":
 
 ```js
 (async () => {
@@ -77,7 +87,7 @@ It signs in as local admin, opens the page, prints the console's errors and warn
 })()
 ```
 
-A console error saying that `dev:local` blocks a request is expected. What saves writes to the local copy, which all share: "Save ...", "Run backtest", "Run experiments", "Solve 2025/26". Only the implementer presses it, when the change is about it; a reviewer never does, and lists what it could not see under "Not verified". Nobody follows the allrugby links, reviewers included (`AGENTS.md`, "allrugby.com"). The screenshots show personal data: they stay in the temporary folder, and neither they nor figures from them go into a commit, a pull request or a comment; give their paths instead.
+A console error saying that `dev:local` blocks a request is expected. What saves writes to the local copy, which all share: "Save ...", "Run backtest", "Run experiments", "Solve 2025/26". Only the implementer presses it, when the change is about it; a reviewer never does, and lists what it could not see under "Not verified". Nobody follows the allrugby links, reviewers included (`AGENTS.md`, "allrugby.com"). The screenshots show personal data: they stay in the temporary folder. No screenshot path, figure, log or other derived personal-data content from them or the local-data copy goes into a commit, a pull request or a comment; nothing from the copy, including paths and aggregates, leaves this computer.
 
 ```js
 // node page.mjs <url> [JavaScript to run in the page] [screenshot.png]
