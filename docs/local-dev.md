@@ -25,6 +25,9 @@ the copy. Keep the file times when copying (`cp -rp`): the backtest takes the
 snapshot file's time as the extension's last update, so a plain `cp -r` shows the
 time of the copy and solves the last played round again.
 
+For agents, browser use must be headless Chrome with a new, empty, throwaway
+profile on every launch, passed with `--user-data-dir` and `--disable-sync`.
+
 For agents, no browser-profile, sync or online-service sign-in is allowed, and
 Microsoft Edge must never be launched. Nothing from the worktree copy, including
 derived screenshots, figures, logs, paths and aggregates, may leave this computer
