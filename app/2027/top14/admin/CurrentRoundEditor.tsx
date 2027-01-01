@@ -1,7 +1,9 @@
 "use client";
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 const CurrentRoundEditor = ({ initial }: { initial: number }) => {
+  const router = useRouter();
   const [round, setRound] = useState(initial);
   const [status, setStatus] = useState<"idle" | "saving" | "saved" | "error">(
     "idle",
@@ -22,6 +24,7 @@ const CurrentRoundEditor = ({ initial }: { initial: number }) => {
         throw new Error(body.error ?? `HTTP ${res.status}`);
       }
       setStatus("saved");
+      router.refresh();
     } catch (e) {
       setStatus("error");
       setError(e instanceof Error ? e.message : "save_failed");
