@@ -45,7 +45,7 @@ try {
     ...origin(PROJECT),
     gh: (words) => run('gh', words).stdout,
     push: (words) => {
-      // A project's pre-push hook runs here, once for all the branches of a push. A refused ref is told apart by the output.
+      // A project's pre-push hook runs here, once for all the refs of a push. A refused ref is told apart by the output.
       const done = spawnSync(process.execPath, [resolve(PROJECT, '.claude', 'agent-gh.mjs'), 'git', '-C', PROJECT, 'push', ...words],
         { encoding: 'utf8', timeout: 480_000, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
       const stderr = done.stderr || done.error?.message || '';

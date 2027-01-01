@@ -1,5 +1,5 @@
-// The clean-up of what sessions leave behind, run by the lead when its session starts (agent-cleanup.mjs). It removes only
-// what loses nothing:
+// The clean-up of what sessions leave behind, run by the lead when its session starts (agent-cleanup.mjs). It removes what
+// loses nothing:
 // - a folder under .claude/worktrees/ that git no longer registers and that holds only folders and, on Windows, dangling
 //   links whose missing target would be inside that same folder; a link is removed itself, never followed;
 // - a `worktree-agent-*` branch with no commit missing from the base;
@@ -7,8 +7,12 @@
 //   it looks long-lived: GitHub protects it or has rules on it, it has been the base of a pull request, or more than one
 //   was merged from it. One that was merged from once and shows none of these cannot be told from a task branch.
 // It never removes a registered worktree, the base or default branch, a branch a worktree uses, or one that is the head or
-// base of an open pull request. What it cannot tell, it leaves: with any list unread, it deletes nothing that depends on
-// it. It reports what it removed, with each branch's commit, and what it left and why. Tested by `npm test`.
+// base of an open pull request.
+// It also removes one thing whose content is then lost: `refs/screenshots/pr-<number>` on origin, three UTC calendar months
+// after that pull request of this repository was merged or closed. Images embedded from it in the pull request's comments
+// then no longer display. Nothing else under refs/screenshots/ is removed.
+// What it cannot tell, it leaves: with any list or pull request unread, it deletes nothing that depends on it. It reports
+// what it removed, with each branch's commit, and what it left and why. Tested by `npm test`.
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -16,7 +20,10 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 const AGENT = 'worktree-agent-';
 /** A list this long may have been cut short. */
 export const LIMIT = 1000;
-/** Branches deleted on origin by one push: a command line has a length limit. */
+const SHOTS = 'refs/screenshots/';
+/** Months a screenshot ref is kept after its pull request is merged or closed. */
+const KEPT_MONTHS = 3;
+/** Refs deleted on origin by one push: a command line has a length limit. */
 const BATCH = 50;
 
 function git(dir, ...args) {
@@ -203,18 +210,31 @@ function reason(output) {
   return all[0]?.trim() ?? 'the push failed';
 }
 
-/** Deletes branches on origin with one push, each only if origin still has it at its commit (a lease on the sha). Returns
- * why each one stayed, by name; none for one that went. */
+/** Deletes refs on origin with one push, each only if origin still has it at its commit (a lease on the sha). Returns
+ * why each one stayed, by ref; none for one that went. */
 function deleteOnOrigin(push, deletions) {
-  const done = push(['--porcelain', '--no-follow-tags', ...deletions.map((d) => `--force-with-lease=refs/heads/${d.name}:${d.sha}`),
-    'origin', ...deletions.map((d) => `:refs/heads/${d.name}`)]);
+  const done = push(['--porcelain', '--no-follow-tags', ...deletions.map((d) => `--force-with-lease=${d.ref}:${d.sha}`),
+    'origin', ...deletions.map((d) => `:${d.ref}`)]);
   // `<flag>\t<from>:<to>\t<summary>`, one line for each ref.
   const results = new Map(lines(done.stdout).map((line) => line.split('\t')).filter((f) => f.length === 3).map(([flag, refs, summary]) => [refs.slice(refs.indexOf(':') + 1), { flag, summary }]));
-  return new Map(deletions.flatMap(({ name }) => {
-    const result = results.get(`refs/heads/${name}`);
+  return new Map(deletions.flatMap(({ ref }) => {
+    const result = results.get(ref);
     if (result?.flag === '-') return [];
-    return [[name, result?.flag === '!' ? result.summary : reason(done.stderr)]];
+    return [[ref, result?.flag === '!' ? result.summary : reason(done.stderr)]];
   }));
+}
+
+/** Deletes `{ ref, sha, what, gone }` of each on origin, a batch to a push, and reports each one. */
+function removeOnOrigin({ dryRun, push, report }, deletions) {
+  for (let n = 0; n < deletions.length; n += BATCH) {
+    const batch = deletions.slice(n, n + BATCH);
+    let kept;
+    try { kept = dryRun ? new Map() : deleteOnOrigin(push, batch); } catch (error) { kept = new Map(batch.map((d) => [d.ref, firstLine(error)])); }
+    for (const { ref, what, gone } of batch) {
+      if (kept.has(ref)) report.left(what, `origin refused: ${kept.get(ref)}`);
+      else report.removed(what, gone);
+    }
+  }
 }
 
 /** Whether every commit of `sha` is on the base, as this clone has it or as origin last did. */
@@ -277,26 +297,65 @@ function branches({ root, cwd, dryRun, trees, repo, noRepo, noPush, gh, push, re
     const what = `branch ${name} on origin (${sha.slice(0, 12)})`;
     const found = why(name) ? { kept: why(name) } : merged(name, sha);
     if (!found.gone) report.left(what, found.kept);
-    else deletions.push({ name, sha, what, gone: found.gone });
+    else deletions.push({ ref, sha, what, gone: found.gone });
   }
-  for (let n = 0; n < deletions.length; n += BATCH) {
-    const batch = deletions.slice(n, n + BATCH);
-    let kept;
-    try { kept = dryRun ? new Map() : deleteOnOrigin(push, batch); } catch (error) { kept = new Map(batch.map((d) => [d.name, firstLine(error)])); }
-    for (const { name, what, gone } of batch) {
-      if (kept.has(name)) report.left(what, `origin refused: ${kept.get(name)}`);
-      else report.removed(what, gone);
-    }
+  removeOnOrigin({ dryRun, push, report }, deletions);
+}
+
+// ---- Screenshot refs ---------------------------------------------------------------------------------------------
+
+/** Until when a screenshot ref is kept: the same day and time `KEPT_MONTHS` later in UTC, or that month's last day when it
+ * has no such day. */
+export function keptUntil(closed) {
+  const at = new Date(closed);
+  const day = at.getUTCDate();
+  at.setUTCMonth(at.getUTCMonth() + KEPT_MONTHS + 1, 0);
+  at.setUTCDate(Math.min(day, at.getUTCDate()));
+  return at;
+}
+
+/** Why the screenshot ref of this pull request goes, or why it stays. A throw or an answer out of shape leaves it. */
+function expired(repo, gh, now, number) {
+  const pr = ask(gh, ['pr', 'view', String(number), '-R', repo, '--json', 'number,state,closedAt'], (v) => v?.number === number
+    && (v.state === 'OPEN' || ((v.state === 'MERGED' || v.state === 'CLOSED') && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/.test(v.closedAt))));
+  if (pr.state === 'OPEN') return { kept: `pull request #${number} is open` };
+  const closed = `pull request #${number} was ${pr.state.toLowerCase()} on ${pr.closedAt.slice(0, 10)}`;
+  const until = keptUntil(pr.closedAt);
+  // Written so that a time that cannot be compared keeps the ref.
+  if (!(now >= until)) return { kept: `${closed}: kept until ${until.toISOString()}` };
+  return { gone: `${closed}: images embedded from it in that pull request's comments no longer display` };
+}
+
+function screenshots({ root, dryRun, repo, noRepo, noPush, now, gh, push, report }) {
+  const every = 'every screenshot ref on origin';
+  if (!repo) return report.left(every, noRepo);
+  let listed;
+  try { listed = lines(git(root, 'ls-remote', '--refs', 'origin', `${SHOTS}*`)); } catch (error) { return report.left(every, `origin could not be listed (${firstLine(error)})`); }
+  // The pattern matches the end of a name too.
+  const refs = listed.map((line) => line.split('\t')).filter(([, ref]) => ref.startsWith(SHOTS));
+  if (!refs.length) return;
+  if (noPush) return report.left(every, noPush);
+  if (ask(gh, ['repo', 'view', repo, '--json', 'isFork'], (v) => typeof v?.isFork === 'boolean').isFork) return report.left(every, 'origin is a fork');
+  const deletions = [];
+  for (const [sha, ref] of refs) {
+    const what = `screenshot ref ${ref} on origin (${sha.slice(0, 12)})`;
+    const number = Number(/^pr-([1-9]\d*)$/.exec(ref.slice(SHOTS.length))?.[1]);
+    if (!number) { report.left(what, `its name is not ${SHOTS}pr-<number>`); continue; }
+    let found;
+    try { found = expired(repo, gh, now, number); } catch (error) { found = { kept: `pull request #${number} could not be read (${firstLine(error)})` }; }
+    if (!found.gone) report.left(what, found.kept);
+    else deletions.push({ ref, sha, what, gone: found.gone });
   }
+  removeOnOrigin({ dryRun, push, report }, deletions);
 }
 
 /**
  * `root`: the project's folder. `cwd`: where the command runs, whose branch is the base. `repo`: `<owner>/<name>` of origin
  * on GitHub, or null with `noRepo`, why. `noPush`: why nothing on origin may be deleted, or null. `gh(args)` returns what
  * gh prints and throws when it fails; `push(args)` runs `git push` with them and returns its `{ stdout, stderr }`, whatever
- * its status. `say(line)` gets the report.
+ * its status. `say(line)` gets the report. `now`: the time the age of a screenshot ref is told by.
  */
-export function cleanup({ root, cwd, dryRun, repo, noRepo = '', noPush = null, gh, push, say }) {
+export function cleanup({ root, cwd, dryRun, repo, noRepo = '', noPush = null, now = new Date(), gh, push, say }) {
   const count = { removed: 0, left: 0 };
   const report = {
     removed: (what, why) => { count.removed++; say(`${dryRun ? 'would remove' : 'removed'}: ${what}: ${why}`); },
@@ -305,8 +364,8 @@ export function cleanup({ root, cwd, dryRun, repo, noRepo = '', noPush = null, g
   if (dryRun) say('agent-cleanup (dry run): nothing is removed.');
   let trees;
   try { trees = worktrees(root); } catch (error) { return say(`agent-cleanup: nothing removed, the worktrees could not be listed (${firstLine(error)}).`); }
-  const options = { root, cwd, dryRun, trees, repo, noRepo, noPush, gh, push, report };
-  for (const [kind, step] of [['folders', folders], ['branches', branches]]) {
+  const options = { root, cwd, dryRun, trees, repo, noRepo, noPush, now, gh, push, report };
+  for (const [kind, step] of [['folders', folders], ['branches', branches], ['screenshot refs', screenshots]]) {
     try { step(options); } catch (error) { report.left(`the other ${kind}`, firstLine(error)); }
   }
   say(`agent-cleanup: ${count.removed} ${dryRun ? 'to remove' : 'removed'}, ${count.left} left.`);
