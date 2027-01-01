@@ -74,11 +74,14 @@ export type BenchColumn = {
   label: string;
   settings: BenchSettings;
   adjust?: Adjustment;
+  // a whole formula whose previous-season replay explicitly leaves out inputs
+  // the season does not have (the candidate's wet and referee effects)
+  pastOverall?: boolean;
 };
 
 export type BenchRow = Row & {
-  // every bench row has one
-  alone: Side;
+  // the price pull is already "Plain", so it has no "Plain + it" side
+  alone?: Side;
   // an order without points (the checklist): measured by the ranks in a round
   ordinal?: boolean;
   // limits who may be picked and changes no score, so has no accuracy
@@ -92,6 +95,8 @@ type Parameter = {
   key: string;
   name: string;
   settings: BenchSettings;
+  // the one the others are added to: "Plain" is it alone
+  baseline?: boolean;
   // the team builder without it
   without: { key: string; label: string };
 };
@@ -102,6 +107,7 @@ export const BENCH_PARAMETERS: Parameter[] = [
     key: 'price',
     name: 'Price pull',
     settings: { price: true },
+    baseline: true,
     without: { key: 'noPrice', label: 'No price pull' },
   },
   {
@@ -212,11 +218,25 @@ export const BENCH_REFERENCE: BenchColumn = {
   settings: combine(BENCH_PARAMETERS),
 };
 
-// none of the four parameters
+// The backtest-only candidate: the four builder parameters, plus carries, wet
+// and referee. It is not a live formula or a solver input. Last season has no
+// wet or referee data, so its overall replay explicitly uses carries only.
+export const BENCH_CANDIDATE = {
+  key: 'candidate',
+  label: 'Candidate',
+  settings: { ...BENCH_REFERENCE.settings, wet: true, referee: true },
+  adjust: 'carries',
+  pastOverall: true,
+  reviewRound: 12,
+} satisfies BenchColumn & { reviewRound: number };
+// derived from the one candidate constant, for the comparison's review split
+export const BENCH_CANDIDATE_REVIEW_ROUND = BENCH_CANDIDATE.reviewRound;
+
+// the bench price pull alone, as for the starters' Plain
 export const BENCH_PLAIN: BenchColumn = {
   key: 'plain',
   label: 'Plain',
-  settings: {},
+  settings: { price: true },
 };
 
 type Built = { row: BenchRow; columns: BenchColumn[] };
@@ -236,12 +256,15 @@ const aloneColumn = (
 ): BenchColumn => ({
   key: `plain:${key}`,
   label: `Plain + ${name.toLowerCase()}`,
-  settings,
+  // every "Plain + it" column starts with the price pull in "Plain"
+  settings: { ...BENCH_PLAIN.settings, ...settings },
   adjust,
 });
 
 const PARAMETER_ROWS: Built[] = BENCH_PARAMETERS.map((parameter) => {
-  const alone = aloneColumn(parameter.key, parameter.name, parameter.settings);
+  const alone = parameter.baseline
+    ? undefined
+    : aloneColumn(parameter.key, parameter.name, parameter.settings);
   const without: BenchColumn = {
     ...parameter.without,
     settings: combine(BENCH_PARAMETERS.filter((p) => p !== parameter)),
@@ -249,10 +272,10 @@ const PARAMETER_ROWS: Built[] = BENCH_PARAMETERS.map((parameter) => {
   return {
     row: {
       name: parameter.name,
-      alone: toSide(alone, alone.key, BENCH_PLAIN.key),
+      alone: alone && toSide(alone, alone.key, BENCH_PLAIN.key),
       builder: toSide(without, BENCH_REFERENCE.key, without.key, true),
     },
-    columns: [alone, without],
+    columns: [...(alone ? [alone] : []), without],
   };
 });
 
@@ -306,6 +329,7 @@ export const BENCH_SECTIONS = BUILT.map(({ key, title, built }) => ({
 export const BENCH_COLUMNS: BenchColumn[] = [
   BENCH_PLAIN,
   BENCH_REFERENCE,
+  BENCH_CANDIDATE,
   ...BUILT.flatMap(({ built }) => built.flatMap(({ columns }) => columns)),
 ];
 
@@ -379,11 +403,20 @@ export const predictBench = ({
         ? { scale: starts, typical: typical.bench, minutes: baselines }
         : undefined,
     });
-    const predictions = addClubPoints({
+    // Apply each input separately: a column with both wet and referee gets both
+    // once, including when the same club is in both lists.
+    const withWet = addClubPoints({
       predictions: scored,
       players,
-      clubs: wet ? wetClubs : referee ? refereeClubs : [],
-      points: wet ? WET_POINTS : REFEREE_POINTS,
+      clubs: wet ? wetClubs : [],
+      points: WET_POINTS,
+      role: 'expectedSubPoints',
+    });
+    const predictions = addClubPoints({
+      predictions: withWet,
+      players,
+      clubs: referee ? refereeClubs : [],
+      points: REFEREE_POINTS,
       role: 'expectedSubPoints',
     });
     worked.set(id, predictions);

@@ -1,7 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getBenchUnavailable, predictBenchSeason } from './benchLastSeason.js';
-import { BENCH_COLUMNS, predictBench } from './benchExperiments.js';
+import {
+  getBenchUnavailable,
+  isBenchPastColumn,
+  predictBenchSeason,
+} from './benchLastSeason.js';
+import {
+  BENCH_CANDIDATE,
+  BENCH_COLUMNS,
+  predictBench,
+} from './benchExperiments.js';
 import { getSeasonInputs } from './lastSeason.js';
 
 // two clubs' squads over five rounds, the home side dearer
@@ -69,13 +77,24 @@ describe('predictBenchSeason', () => {
     }
   });
 
-  it('predicts every other column', () => {
+  it('predicts every column the season can replay', () => {
     assert.deepEqual(
       Object.keys(season[0]!.predictions).sort(),
       BENCH_COLUMNS.map(({ key }) => key)
-        .filter((key) => !UNSUPPORTED.includes(key))
+        .filter(isBenchPastColumn)
         .sort(),
     );
+  });
+
+  it('replays the overall candidate with wet and referee explicitly absent', () => {
+    assert.ok(getBenchUnavailable(BENCH_CANDIDATE.key));
+    assert.equal(isBenchPastColumn(BENCH_CANDIDATE.key), true);
+    for (const round of season) {
+      assert.deepEqual(
+        round.predictions[BENCH_CANDIDATE.key],
+        round.predictions.carries,
+      );
+    }
   });
 
   it('uses the line-up price margins', () => {

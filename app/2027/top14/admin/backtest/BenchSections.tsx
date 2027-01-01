@@ -34,8 +34,10 @@ import {
   getAverageLines,
   getBestChosenPick,
   getChosenPick,
+  getPickStats,
   getSupersubRank,
   getTopPick,
+  SUPERSUB_TOP_10,
   type Pick,
 } from './picks';
 import type { LeaderTeamList, MyTeams } from '../../myTeam';
@@ -43,10 +45,16 @@ import type { Lineups } from './shirtNumbers';
 import { POINTS_DIGITS } from './tone';
 import { GapCell, RoundsCell } from './AccuracyCells';
 import Explanation from './Explanation';
+import BenchFormulaComparisonSection from './BenchFormulaComparisonSection';
+import {
+  getBenchFormulaFigures,
+  type BenchFormulaFigures,
+} from './benchFormulaComparison';
+import type { RoundStatus } from './savedResults';
 import TableScroll, { COLUMN_GROUP, REFERENCE_COLUMN } from './TableScroll';
 
 // a supersub this high in the round's bench scorers is highlighted
-const TOP_RANK = 10;
+const TOP_RANK = SUPERSUB_TOP_10;
 // how many of each column's first choices the "as supersub" row averages
 const TOP_PICKS = 5;
 // a supersub who comes off the bench counts three times
@@ -62,7 +70,7 @@ const TEXTS: Record<
     builderHeading: 'Team builder without it',
     why: 'A supersub\'s points count three times if they come off the bench, and half if they start: it is one of the two deciding picks. These are the parameters the team builder has on by default for bench players, each on its own.',
     read: [
-      '"Team builder" is what the team builder does by default for bench players: the four parameters below. "Plain" has none of them: a player\'s average individual points off the bench, plus the team points of the predicted margin for the minutes they usually play. There is no home adjustment in either: it changes starters only, so it has no row here.',
+      '"Team builder" is what the team builder does by default for bench players: the four parameters below. "Plain" is the price pull alone: a player\'s average individual points off the bench, pulled toward what their price implies, plus the team points of the predicted margin for the minutes they usually play. The price pull is already in "Plain", so it has no "Plain + it" row. There is no home adjustment in either: it changes starters only, so it has no row here.',
       '"Price pull" pulls a bench player\'s average toward what their price implies for a bench player of their position, counted as 5 matches.',
       '"Try cap (half a try)" counts at most half a try a match in the average.',
       '"Blending for thin records" mixes the average and expected minutes of a player with 0 or 1 earlier appearance with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price.',
@@ -106,8 +114,8 @@ const ORDERED = [
   ...BENCH_ROWS.filter((row) => !row.picksOnly).map(
     (row) => row.builder.variant.key,
   ),
-  ...BENCH_ROWS.filter((row) => row.ordinal).map(
-    (row) => row.alone.variant.key,
+  ...BENCH_ROWS.flatMap((row) =>
+    row.ordinal && row.alone ? [row.alone.variant.key] : [],
   ),
 ];
 
@@ -139,6 +147,7 @@ const BenchSections = ({
   leagueTeams,
   wetClubs,
   refereeClubs,
+  statuses,
   past,
   pastProgress,
   pastMessage,
@@ -159,6 +168,8 @@ const BenchSections = ({
   wetClubs: Record<number, string[]>;
   // clubs under a high-scoring referee, where referees are saved
   refereeClubs: Record<number, string[]>;
+  // observed-input availability by round, for the formula comparison notes
+  statuses: Record<number, RoundStatus>;
   // last season, once shown: one read for every section
   past?: SeasonInputs;
   // what is being read, empty when idle, and why it could not be
@@ -174,9 +185,8 @@ const BenchSections = ({
   );
   const perSource = useMemo(
     () =>
-      sources.map((source) => ({
-        source,
-        perRound: rounds.flatMap((round): RoundBench[] => {
+      sources.map((source) => {
+        const perRound = rounds.flatMap((round): RoundBench[] => {
           const margins = source.clubMargins[String(round)];
           if (!margins) return [];
           const predictions = predictBench({
@@ -195,18 +205,25 @@ const BenchSections = ({
             ]),
           );
           return [{ round, predictions, picks }];
-        }),
-      })),
+        });
+        return {
+          source,
+          perRound,
+          // Keep the whole-round resampling with the replay, not in a render.
+          formula: getBenchFormulaFigures(perRound),
+        };
+      }),
     [players, rounds, fixtures, sources, lineups, wetClubs, refereeClubs],
   );
   // resampling takes a moment: not on every render
   const seasons = useMemo(
     () =>
-      perSource.map(({ source, perRound }) => {
+      perSource.map(({ source, perRound, formula }) => {
         const tested = perRound.filter(({ round }) => round >= fromRound);
         return {
           source,
           perRound,
+          formula,
           tested,
           measures: getMeasures(tested, group),
           scores: toScores(tested),
@@ -220,6 +237,10 @@ const BenchSections = ({
 
   // last season: every round of it, whatever "From round" says
   const pastRounds = usePastRounds(past, predictBenchPastRound);
+  const pastFormula = useMemo(
+    () => (pastRounds ? getBenchFormulaFigures(pastRounds) : undefined),
+    [pastRounds],
+  );
   const pastMeasures = useMemo(
     () =>
       pastRounds
@@ -353,7 +374,16 @@ const BenchSections = ({
             {rows.map(({ name, alone, builder }) => (
               <tr key={name}>
                 <td className="text-left">{name}</td>
-                {figures(season, withPast, alone)}
+                {alone ? (
+                  figures(season, withPast, alone)
+                ) : (
+                  <td
+                    className={`${COLUMN_GROUP} !text-center text-gray-500`}
+                    colSpan={span}
+                  >
+                    In &quot;Plain&quot;
+                  </td>
+                )}
                 {figures(season, withPast, builder)}
               </tr>
             ))}
@@ -387,10 +417,11 @@ const BenchSections = ({
     const shown = [
       BENCH_PLAIN.key,
       BENCH_REFERENCE.key,
-      ...rows.flatMap(({ alone, builder }) => [
-        alone.variant.key,
-        builder.variant.key,
-      ]),
+      ...rows.flatMap(({ alone, builder }) =>
+        [alone, builder].flatMap((side) =>
+          side ? [side.variant.key] : [],
+        ),
+      ),
     ]
       .map((key) => ({ key, label: LABELS.get(key)! }))
       .concat(people);
@@ -489,13 +520,30 @@ const BenchSections = ({
                 <td className="text-left">
                   {title} ({over.length} rounds)
                 </td>
-                {shown.map(({ key }) => (
-                  <td key={key} className={columnClass(key)}>
-                    {mean(
-                      over.map(({ result }) => result[key]!.points),
-                    )?.toFixed(1) ?? '-'}
-                  </td>
-                ))}
+                {shown.map(({ key }) => {
+                  const stats = getPickStats(
+                    over.map(({ result, plain }) => ({
+                      predictions: plain,
+                      pick: result[key] ?? null,
+                    })),
+                  );
+                  return (
+                    <td key={key} className={columnClass(key)}>
+                      {stats ? (
+                        <>
+                          <span className="block">
+                            {stats.points.toFixed(1)}
+                          </span>{' '}
+                          <span className="block text-xs font-normal text-slate-500">
+                            {stats.top10} of {stats.rounds} in actual top 10
+                          </span>
+                        </>
+                      ) : (
+                        '-'
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             ))}
           </tbody>
@@ -545,6 +593,18 @@ const BenchSections = ({
         }
         return (
           <Fragment key={source.key}>
+            <BenchFormulaComparisonSection
+              source={source}
+              rounds={season.perRound}
+              figures={season.formula}
+              pastRounds={pastRounds}
+              pastFigures={pastFormula}
+              pastInputs={past}
+              showPast={!!pastRounds && source.key === pastHost}
+              statuses={statuses}
+              fixtures={fixtures}
+              lineups={lineups}
+            />
             {BENCH_SECTIONS.map(({ key, title, rows }) => {
               const { builderHeading, why, read } = TEXTS[key];
               const heading = (
@@ -603,8 +663,10 @@ const BenchSections = ({
           {LAST_SEASON} shows beside this season in the figures tables above. It
           is replayed on line-up price margins and never pooled with this
           season: bench players&apos; time on the pitch differs between them.
-          &quot;From round&quot; does not change it, the picks and ordering
-          tables show this season only, and the tables stay sorted on 2026/27.
+          &quot;From round&quot; does not change it. The parameter/idea picks and
+          ordering tables show this season only; the formula comparison&apos;s
+          separate pick table also shows 2025/26 as described above. The sections
+          stay sorted on 2026/27.
         </p>
         {!past && (
           <button
@@ -684,7 +746,9 @@ const getMeasures = (
   const sides = new Map<Side, Measure>([[all, measure(all, {})]]);
   for (const row of BENCH_ROWS) {
     for (const side of [row.alone, row.builder]) {
-      if (!unavailable(side.variant.key)) sides.set(side, measure(side, row));
+      if (side && !unavailable(side.variant.key)) {
+        sides.set(side, measure(side, row));
+      }
     }
   }
   return {
@@ -709,6 +773,7 @@ const toScores = (rounds: RoundBench[]) =>
 type Season = {
   source: Source;
   perRound: RoundBench[];
+  formula: BenchFormulaFigures;
   // those from "From round"
   tested: RoundBench[];
   measures: ReturnType<typeof getMeasures>;
