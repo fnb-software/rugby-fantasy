@@ -10,8 +10,9 @@ import {
 import Explanation from './Explanation';
 import TableScroll from './TableScroll';
 import { getHalfWayCall } from './halfWayCall';
+import { getMarginCoverage, type MarginSource } from './marginCoverage';
 
-type Source = { label: string; margin: (c: MarginCall) => number | null };
+type Source = MarginSource;
 
 const BIG_MARGINS = [15, 10];
 
@@ -20,7 +21,7 @@ export const MarginsSections = ({ calls }: { calls: MarginCall[] }) => {
   // sources that only some fixtures have, listed once any fixture has them
   const listed = ({ margin }: Source) => calls.some((c) => margin(c) !== null);
   const guesses: Source[] = [
-    { label: 'You', margin: (c: MarginCall) => c.yours },
+    { label: 'You', margin: (c: MarginCall) => c.yours, manual: true },
     { label: 'Bookmakers', margin: (c: MarginCall) => c.book },
     { label: 'Line-up prices', margin: (c: MarginCall) => c.price },
   ].filter(listed);
@@ -31,25 +32,15 @@ export const MarginsSections = ({ calls }: { calls: MarginCall[] }) => {
     margin: (c) => c.homeAverage,
   };
   const sources = [...guesses, ...blends, usual];
-  // each source on every fixture it covers, or all of them on the fixtures
-  // that every source covers
-  const covered = (source: Source) =>
-    calls.filter(
-      (c) =>
-        source.margin(c) !== null &&
-        (!sameMatches || sources.every((other) => other.margin(c) !== null)),
-    );
+  // You keeps its own coverage; the automatic sources share their fixtures.
+  const { shared, covered } = getMarginCoverage(calls, sources, sameMatches);
   const pairs = (source: Source) =>
     covered(source).map((c) => ({
       predicted: source.margin(c)!,
       actual: c.actual,
     }));
   const everyHomeSide = summarizeBigMargins(
-    calls
-      .filter(
-        (c) => !sameMatches || sources.every((s) => s.margin(c) !== null),
-      )
-      .map((c) => ({ predicted: 1, actual: c.actual })),
+    shared.map((c) => ({ predicted: 1, actual: c.actual })),
     1,
   );
 
@@ -64,7 +55,7 @@ export const MarginsSections = ({ calls }: { calls: MarginCall[] }) => {
             '"Bias" is from the home side: below 0 means home sides were rated too low, above 0 too high.',
             '"Usual home margin" gives every home side the average home margin of all the results so far (the same figure in every round, so it knows a little of the later results) and nothing else. A source that does not beat it adds nothing.',
             'Small gaps are noise: over 45 matches, a gap of 0.2 in average miss is 9 points in total.',
-            'Every played match counts from round 1. Each source is measured on the matches it covers, so the "Matches" column differs: "You" only has the rounds you saved, "Line-up prices" starts at round 3 (it needs earlier rounds to fit), Tick "Same matches only" to compare them all on the matches every source covers.',
+            'Every played match counts from round 1. Each source is measured on the matches it covers, so the "Matches" column differs: "You" only has the rounds you saved, "Line-up prices" starts at round 3 (it needs earlier rounds to fit). Tick "Same matches only" to compare the automatic sources (excluding "You") on their shared matches in both margin tables; "You" keeps its own coverage.',
             '"Line-up prices" uses the prices of those who appeared; bookmaker odds are fetched on the admin page.',
             '"Half way" is the bookmaker margin moved half way to the line-up price margin. It covers only matches with both margins.',
           ]}
@@ -75,7 +66,7 @@ export const MarginsSections = ({ calls }: { calls: MarginCall[] }) => {
             checked={sameMatches}
             onChange={(e) => setSameMatches(e.target.checked)}
           />
-          Same matches only
+          Same matches only (automatic sources, excluding You)
         </label>
         <TableScroll>
           <table className="text-right">
@@ -112,7 +103,7 @@ export const MarginsSections = ({ calls }: { calls: MarginCall[] }) => {
           read={[
             `Each row counts the matches where a source predicted at least that margin for either side, then how often that side won, and won by ${BIG_WIN} or more.`,
             'Prefer the source with the highest "Won by 10+" share, and look at how many matches it is based on: one result moves a small count a lot.',
-            '"Every home side" is the share to beat. A source no better than that is not finding the big wins.',
+            '"Every home side" is the share to beat. With "Same matches only" it uses the shared automatic-source set, excluding "You"; a source no better than that is not finding the big wins.',
           ]}
         />
         <TableScroll>
