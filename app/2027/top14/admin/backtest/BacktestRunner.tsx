@@ -509,7 +509,7 @@ const BacktestRunner = ({
               'Neither the supersub nor the captain\'s bonus is counted anywhere in this table, yours, the leaders\' and the league\'s included (the captain scores once): both are mostly luck, hid the rest, and have their own sections below. Scores are therefore lower than in the game.',
               '"Best possible" is the team the solver picks knowing the results, then scored the same way (the solver still weighs a supersub, so a slightly higher total may exist). "Your team", the leaders and the league are the teams saved by "Save my picks", scored in the same way on the stats of your last "Refresh players".',
               'The bottom line is the average share of the best possible, over the rounds every column has. Compare columns there, not round by round.',
-              'Where one match of a round has no bookmaker odds, it takes the usual home margin.',
+              'A match without bookmaker odds, or without a line-up price margin under "Line-up prices", takes the usual home margin. "Half way" keeps the bookmaker margin where a match has no line-up price one.',
               '"Builder, margins half way to the results" moves the table\'s margins half way to what really happened. It uses the results, so it is what better margins would be worth, not a method you can use. The last row shows how far it moves them (average points a match).',
               'A round with an unplayed match has no result to move toward and is left out of the average.',
               'A few points of share over a handful of rounds is noise. Recheck the adjustments after 4 or 5 more rounds.',

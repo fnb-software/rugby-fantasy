@@ -42,7 +42,7 @@ export const MARGIN_SOURCES: {
     label: 'Half way',
     margins:
       "margins half way between the bookmakers' and the line-up prices'",
-    gapTo: 'half way',
+    gapTo: 'the "Half way" source\'s margins',
     none: 'No round with bookmaker odds.',
   },
 ];
