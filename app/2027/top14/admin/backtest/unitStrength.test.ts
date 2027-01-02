@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getLineupAdjustment } from '../../team-builder/lineupStrength';
+import { getBackAdjustment } from './backModel';
 import { getPlayedBackModel } from './unitStrength';
 
 const makeGame = (numero: number, price: number) => ({
@@ -25,10 +25,10 @@ const model = () =>
 
 describe('getPlayedBackModel', () => {
   it('leaves forwards to the other modifier', () => {
-    assert.equal(getLineupAdjustment(model(), players[0]!), null);
+    assert.equal(getBackAdjustment(model(), players[0]!), null);
   });
 
   it('covers backs with a priced match', () => {
-    assert.ok(getLineupAdjustment(model(), players[8]!));
+    assert.ok(getBackAdjustment(model(), players[8]!));
   });
 });
