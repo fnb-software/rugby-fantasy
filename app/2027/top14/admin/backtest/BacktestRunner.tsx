@@ -666,6 +666,7 @@ const BacktestRunner = ({
           leagueTeams={leagueTeams}
           wetClubs={wetClubs}
           refereeClubs={refereeClubs}
+          statuses={roundStatuses}
           past={lastSeason.inputs}
           pastProgress={lastSeason.progress}
           pastMessage={lastSeason.message}

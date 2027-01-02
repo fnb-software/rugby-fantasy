@@ -1,7 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { getBenchUnavailable, predictBenchSeason } from './benchLastSeason.js';
-import { BENCH_COLUMNS, predictBench } from './benchExperiments.js';
+import {
+  getBenchUnavailable,
+  isBenchPastColumn,
+  predictBenchSeason,
+} from './benchLastSeason.js';
+import {
+  BENCH_CANDIDATE,
+  BENCH_CANDIDATE_REMOVALS,
+  BENCH_COLUMNS,
+  predictBench,
+} from './benchExperiments.js';
 import { getSeasonInputs } from './lastSeason.js';
 
 // two clubs' squads over five rounds, the home side dearer
@@ -69,13 +78,46 @@ describe('predictBenchSeason', () => {
     }
   });
 
-  it('predicts every other column', () => {
+  it('predicts every column the season can replay', () => {
     assert.deepEqual(
       Object.keys(season[0]!.predictions).sort(),
       BENCH_COLUMNS.map(({ key }) => key)
-        .filter((key) => !UNSUPPORTED.includes(key))
+        .filter(isBenchPastColumn)
         .sort(),
     );
+  });
+
+  it('replays the overall candidate with wet and referee explicitly absent', () => {
+    assert.ok(getBenchUnavailable(BENCH_CANDIDATE.key));
+    assert.equal(isBenchPastColumn(BENCH_CANDIDATE.key), true);
+    for (const round of season) {
+      assert.deepEqual(
+        round.predictions[BENCH_CANDIDATE.key],
+        round.predictions.carries,
+      );
+    }
+  });
+
+  it('replays the candidate without a part, but not without wet or referee', () => {
+    for (const key of ['price', 'tries', 'thin', 'starts', 'carries']) {
+      assert.equal(isBenchPastColumn(`candidate:${key}`), true, key);
+    }
+    assert.equal(isBenchPastColumn('candidate:wet'), false);
+    assert.equal(isBenchPastColumn('candidate:referee'), false);
+  });
+
+  it('retains candidate-removal predictions but not their unused picks', () => {
+    for (const round of season) {
+      for (const { column } of BENCH_CANDIDATE_REMOVALS) {
+        const key = column.key;
+        if (!isBenchPastColumn(key)) continue;
+        assert.ok(round.predictions[key], key);
+        assert.equal(key in round.picks, false, key);
+      }
+      for (const key of Object.keys(round.predictions)) {
+        assert.equal(key in round.picks, !key.startsWith('candidate:'), key);
+      }
+    }
   });
 
   it('uses the line-up price margins', () => {

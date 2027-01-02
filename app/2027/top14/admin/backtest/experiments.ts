@@ -42,7 +42,7 @@ import {
   getSlumpModifiers,
   SLUMP_WEIGHT,
 } from '../../team-builder/slump';
-import type { LineupModel } from '../../team-builder/lineupStrength';
+import type { BackModel } from './backModel';
 
 // The backtest's parameters and ideas: the three parameter tables, the
 // experiments' solver and accuracy tables, and the captain picks. A new idea
@@ -546,7 +546,7 @@ export const predictVariant = ({
   venueModel: VenueModel;
   variant: Variant;
   // needed by the "Backs: pack and backline" column
-  backModel?: LineupModel;
+  backModel?: BackModel;
   wetClubs?: string[];
   refereeClubs?: string[];
   // by player id, for the "Rest" column
@@ -605,7 +605,7 @@ export const predictVariant = ({
       minutes: baselines,
       starters: !!thin,
     },
-    lineup: backUnits ? backModel : undefined,
+    backModel: backUnits ? backModel : undefined,
     starterAdjustment: partsModel
       ? (p, _minutes, fixture) =>
           getVenueModifier({ model: partsModel, playerId: p.id, ...fixture })

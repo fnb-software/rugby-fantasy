@@ -25,7 +25,12 @@ import {
 } from './experiments';
 import { WET_POINTS } from '../../matchHints';
 import { REFEREE_POINTS } from '../../referees';
-import { getBenchChecks, getChecklistOrder } from './picks';
+import {
+  getBenchChecks,
+  getChecklistOrder,
+  getTopPick,
+  type Pick as BenchPick,
+} from './picks';
 import { withBenchCarries } from './benchCarries';
 import { withBenchSplit } from './benchSplitColumn';
 import { WITH_HOOKER, withBenchNumbers } from './benchNumbers';
@@ -74,11 +79,14 @@ export type BenchColumn = {
   label: string;
   settings: BenchSettings;
   adjust?: Adjustment;
+  // a whole formula whose previous-season replay explicitly leaves out inputs
+  // the season does not have (the candidate's wet and referee effects)
+  pastOverall?: boolean;
 };
 
 export type BenchRow = Row & {
-  // every bench row has one
-  alone: Side;
+  // the price pull is already "Plain", so it has no "Plain + it" side
+  alone?: Side;
   // an order without points (the checklist): measured by the ranks in a round
   ordinal?: boolean;
   // limits who may be picked and changes no score, so has no accuracy
@@ -92,6 +100,8 @@ type Parameter = {
   key: string;
   name: string;
   settings: BenchSettings;
+  // the one the others are added to: "Plain" is it alone
+  baseline?: boolean;
   // the team builder without it
   without: { key: string; label: string };
 };
@@ -102,6 +112,7 @@ export const BENCH_PARAMETERS: Parameter[] = [
     key: 'price',
     name: 'Price pull',
     settings: { price: true },
+    baseline: true,
     without: { key: 'noPrice', label: 'No price pull' },
   },
   {
@@ -132,7 +143,8 @@ type Idea = {
   // set by hand: "promising" when "It adds: correlation" is green (its whole 95%
   // range above zero, over at least 3 measured rounds and not shown as 0.00:
   // `getGapTone`) on either side, on all bench players or the top 15 of
-  // 2026/27, else "other". Last sorted on rounds 4 to 13.
+  // 2026/27, else "other". Last sorted on rounds 4 to 13, against the "Plain" of
+  // then, without the price pull, and not sorted again since.
   section: IdeaSection;
   settings?: BenchSettings;
   adjust?: Adjustment;
@@ -212,11 +224,61 @@ export const BENCH_REFERENCE: BenchColumn = {
   settings: combine(BENCH_PARAMETERS),
 };
 
-// none of the four parameters
+// The backtest-only candidate's parts: the four builder parameters, plus
+// carries, wet and referee
+const CANDIDATE_PARTS: {
+  key: string;
+  name: string;
+  settings?: BenchSettings;
+  adjust?: Adjustment;
+}[] = [
+  ...BENCH_PARAMETERS,
+  { key: 'carries', name: 'Carries', adjust: 'carries' },
+  { key: 'wet', name: `Wet: ${WET_POINTS}`, settings: { wet: true } },
+  {
+    key: 'referee',
+    name: `Referee: +${REFEREE_POINTS}`,
+    settings: { referee: true },
+  },
+];
+
+const combineParts = (parts: typeof CANDIDATE_PARTS) => ({
+  settings: Object.assign(
+    {},
+    ...parts.map(({ settings }) => settings),
+  ) as BenchSettings,
+  adjust: parts.find(({ adjust }) => adjust)?.adjust,
+});
+
+// The candidate is not a live formula or a solver input. Last season has no wet
+// or referee data, so its overall replay explicitly uses carries only.
+export const BENCH_CANDIDATE = {
+  key: 'candidate',
+  label: 'Candidate',
+  ...combineParts(CANDIDATE_PARTS),
+  pastOverall: true,
+  reviewRound: 12,
+} satisfies BenchColumn & { reviewRound: number };
+
+// The candidate without each of its parts. Last season can replay it where the
+// part left out is one it has: the other effects are absent there anyway.
+export const BENCH_CANDIDATE_REMOVALS = CANDIDATE_PARTS.map((part) => ({
+  name: part.name,
+  // what is left out
+  removed: part.settings ?? {},
+  column: {
+    key: `candidate:${part.key}`,
+    label: `Candidate without ${part.name.toLowerCase()}`,
+    ...combineParts(CANDIDATE_PARTS.filter((other) => other !== part)),
+    pastOverall: !part.settings?.wet && !part.settings?.referee,
+  } satisfies BenchColumn,
+}));
+
+// the bench price pull alone, as for the starters' Plain
 export const BENCH_PLAIN: BenchColumn = {
   key: 'plain',
   label: 'Plain',
-  settings: {},
+  settings: { price: true },
 };
 
 type Built = { row: BenchRow; columns: BenchColumn[] };
@@ -236,12 +298,15 @@ const aloneColumn = (
 ): BenchColumn => ({
   key: `plain:${key}`,
   label: `Plain + ${name.toLowerCase()}`,
-  settings,
+  // every "Plain + it" column starts with the price pull in "Plain"
+  settings: { ...BENCH_PLAIN.settings, ...settings },
   adjust,
 });
 
 const PARAMETER_ROWS: Built[] = BENCH_PARAMETERS.map((parameter) => {
-  const alone = aloneColumn(parameter.key, parameter.name, parameter.settings);
+  const alone = parameter.baseline
+    ? undefined
+    : aloneColumn(parameter.key, parameter.name, parameter.settings);
   const without: BenchColumn = {
     ...parameter.without,
     settings: combine(BENCH_PARAMETERS.filter((p) => p !== parameter)),
@@ -249,10 +314,10 @@ const PARAMETER_ROWS: Built[] = BENCH_PARAMETERS.map((parameter) => {
   return {
     row: {
       name: parameter.name,
-      alone: toSide(alone, alone.key, BENCH_PLAIN.key),
+      alone: alone && toSide(alone, alone.key, BENCH_PLAIN.key),
       builder: toSide(without, BENCH_REFERENCE.key, without.key, true),
     },
-    columns: [alone, without],
+    columns: [...(alone ? [alone] : []), without],
   };
 });
 
@@ -306,6 +371,8 @@ export const BENCH_SECTIONS = BUILT.map(({ key, title, built }) => ({
 export const BENCH_COLUMNS: BenchColumn[] = [
   BENCH_PLAIN,
   BENCH_REFERENCE,
+  BENCH_CANDIDATE,
+  ...BENCH_CANDIDATE_REMOVALS.map(({ column }) => column),
   ...BUILT.flatMap(({ built }) => built.flatMap(({ columns }) => columns)),
 ];
 
@@ -331,8 +398,9 @@ export const predictBench = ({
   const matches = fixtures[round] ?? [];
   const baselines = getBaselines(getPlayersBefore(players, round));
   const worked = new Map<string, Prediction[]>();
-  // columns that only differ by their adjustment share the scores
-  const score = (settings: BenchSettings) => {
+  // `predictRound` takes neither wet nor referee, so columns that only differ by
+  // those, or by their adjustment, share its scores
+  const predict = (settings: Omit<BenchSettings, 'wet' | 'referee'>) => {
     // a fade may be a function, which JSON would leave out
     const id = JSON.stringify(settings, (_key, value) =>
       typeof value === 'function' ? String(value) : value,
@@ -340,7 +408,7 @@ export const predictBench = ({
     const known = worked.get(id);
     if (known) return known;
     const { maxTries, price, thin, starts, cards, marginCap } = settings;
-    const { fade, form, marginSd, wet, referee } = settings;
+    const { fade, form, marginSd } = settings;
     const typical = getRoleTypicalScores(players, round, {
       benchMaxTries: maxTries,
     });
@@ -379,15 +447,26 @@ export const predictBench = ({
         ? { scale: starts, typical: typical.bench, minutes: baselines }
         : undefined,
     });
-    const predictions = addClubPoints({
-      predictions: scored,
+    worked.set(id, scored);
+    return scored;
+  };
+  const score = ({ wet, referee, ...settings }: BenchSettings) => {
+    // Apply each input separately: a column with both wet and referee gets both
+    // once, including when the same club is in both lists.
+    const withWet = addClubPoints({
+      predictions: predict(settings),
       players,
-      clubs: wet ? wetClubs : referee ? refereeClubs : [],
-      points: wet ? WET_POINTS : REFEREE_POINTS,
+      clubs: wet ? wetClubs : [],
+      points: WET_POINTS,
       role: 'expectedSubPoints',
     });
-    worked.set(id, predictions);
-    return predictions;
+    return addClubPoints({
+      predictions: withWet,
+      players,
+      clubs: referee ? refereeClubs : [],
+      points: REFEREE_POINTS,
+      role: 'expectedSubPoints',
+    });
   };
   const checks = getBenchChecks({ players, matches, round, margins });
   const adjustments: Record<Adjustment, (p: Prediction[]) => Prediction[]> = {
@@ -405,6 +484,17 @@ export const predictBench = ({
     ]),
   );
 };
+
+// Candidate removals are prediction-pair inputs only; their picks have no
+// table reader. Keep every prediction, but do not sort those columns for picks.
+export const getBenchPicks = (
+  predictions: Record<string, Prediction[]>,
+): Record<string, BenchPick | null> =>
+  Object.fromEntries(
+    Object.entries(predictions)
+      .filter(([key]) => !key.startsWith('candidate:'))
+      .map(([key, column]) => [key, getTopPick(column, 'supersub')]),
+  );
 
 export const BENCH_GROUPS: Group[] = [
   { key: 'bench', label: 'All bench players', role: 'sub' },

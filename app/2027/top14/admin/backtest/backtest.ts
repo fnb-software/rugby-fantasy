@@ -10,9 +10,9 @@ import {
 } from "../../team-builder/benchStarts";
 import { relieveFirstCard } from "../../team-builder/cardRelief";
 import {
-  getLineupAdjustment,
-  type LineupModel,
-} from "../../team-builder/lineupStrength";
+  getBackAdjustment,
+  type BackModel,
+} from "./backModel";
 
 export type Match = {
   clubdom: string;
@@ -151,7 +151,7 @@ export const predictRound = ({
   benchStarts,
   cardRelief,
   startsWithBench,
-  lineup,
+  backModel,
   marginSd,
   slump,
   bench = {},
@@ -206,9 +206,9 @@ export const predictRound = ({
   // experiment: a starter's average counts their bench games too (see
   // getStartsWithBench); `typical` under the starters' try cap
   startsWithBench?: { weight: number; typical: TypicalScores };
-  // unit strength for those who started (unitStrength.ts). It replaces
+  // back model for those who started (unitStrength.ts). It replaces
   // `starterAdjustment`, which stays for those the model does not cover.
-  lineup?: LineupModel;
+  backModel?: BackModel;
   // see projectPlayer
   marginSd?: number;
   // experiment: added to the starter average of the players listed, before the
@@ -243,7 +243,7 @@ export const predictRound = ({
     const projection = project({ fade, form, marginSd, cardRelief }, maxTries);
     const benchProjection = project(bench, benchMaxTries);
     const strength =
-      lineup && played.titulaire ? getLineupAdjustment(lineup, p) : null;
+      backModel && played.titulaire ? getBackAdjustment(backModel, p) : null;
     const expected = (role: Role) => {
       const isStarter = role === "starter";
       const mixes = isStarter ? blend?.starters : blend?.bench;
