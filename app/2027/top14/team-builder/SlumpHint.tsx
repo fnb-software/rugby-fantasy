@@ -1,3 +1,4 @@
+import { SLUMP_WEIGHT_TEXT } from './builderSettings';
 import { SLUMP_GAMES, type SlumpHintData } from './slump';
 
 // A top player whose latest starts fell well short of their own average, and
@@ -7,8 +8,8 @@ const SlumpHint = ({ slump }: { slump: SlumpHintData }) => (
     className="whitespace-nowrap text-xs text-amber-700"
     title={`In the best tenth of their position, but the last ${SLUMP_GAMES} starts averaged ${slump.recent.toFixed(0)} individual points against ${slump.average.toFixed(0)} over all starts. ${
       slump.included
-        ? `Included in the score: three quarters on those ${SLUMP_GAMES} starts`
-        : `The score would change by this much with three quarters on those ${SLUMP_GAMES} starts. Not included in the score`
+        ? `Included in the score: ${SLUMP_WEIGHT_TEXT.prose} on those ${SLUMP_GAMES} starts`
+        : `The score would change by this much with ${SLUMP_WEIGHT_TEXT.prose} on those ${SLUMP_GAMES} starts. Not included in the score`
     }`}
   >
     slump: {slump.points.toFixed(1)}

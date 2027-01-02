@@ -4,6 +4,10 @@ import {
   BENCH_STARTS_TOOLTIPS,
   DEFAULT_SWITCHES,
   getBenchStartsScale,
+  getSlumpWeightText,
+  SLUMP_BACKTEST_LABEL,
+  SLUMP_LABEL,
+  SLUMP_WEIGHT_TEXT,
   type BenchStartsOverride,
 } from './builderSettings.js';
 
@@ -43,5 +47,44 @@ describe('Bench starts tooltip', () => {
       BENCH_STARTS_TOOLTIPS.minutes,
       'A bench player’s average takes in their starts too, each counted for the ratio of their bench minutes over their start minutes',
     );
+  });
+});
+
+describe('slump weight wording', () => {
+  it('preserves the starter formula wording', () => {
+    assert.deepEqual(SLUMP_WEIGHT_TEXT, {
+      fraction: '3/4',
+      prose: 'three quarters',
+      complement: 'a quarter',
+    });
+  });
+
+  it('derives the checkbox and backtest labels', () => {
+    assert.equal(SLUMP_LABEL, 'Slump (3/4 on the last 2 starts)');
+    assert.equal(SLUMP_BACKTEST_LABEL, 'Slump: 3/4 last 2 starts');
+  });
+
+  it('follows a different weight', () => {
+    assert.deepEqual(getSlumpWeightText(0.5), {
+      fraction: '1/2',
+      prose: 'half',
+      complement: 'half',
+    });
+  });
+
+  it('uses reduced numeric fractions when no phrase exists', () => {
+    assert.deepEqual(getSlumpWeightText(0.6), {
+      fraction: '3/5',
+      prose: '3/5',
+      complement: '2/5',
+    });
+  });
+
+  it('preserves high-precision decimal digits', () => {
+    assert.deepEqual(getSlumpWeightText(0.9999999999999999), {
+      fraction: '9999999999999999/10000000000000000',
+      prose: '9999999999999999/10000000000000000',
+      complement: '1/10000000000000000',
+    });
   });
 });

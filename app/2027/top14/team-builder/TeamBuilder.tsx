@@ -55,6 +55,7 @@ import {
   PRICE_WEIGHT_LABELS,
   REFEREE_LABEL,
   SLUMP_LABEL,
+  SLUMP_WEIGHT_TEXT,
   STARTER_FORMULA,
   STARTER_THIN_LABEL,
   STARTERS_TITLE,
@@ -1125,7 +1126,7 @@ const TeamBuilder = ({
               SLUMP_LABEL,
               useSlump,
               setUseSlump,
-              'A starter well above the others of their position whose last 2 starts fell far short: their average counts three quarters on those 2',
+              `A starter well above the others of their position whose last 2 starts fell far short: their average counts ${SLUMP_WEIGHT_TEXT.prose} on those 2`,
             )}
             {toggle(
               STARTER_THIN_LABEL,
