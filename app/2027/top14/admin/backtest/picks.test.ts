@@ -1,5 +1,5 @@
 import { getChecklistOrder, getSupersubRank,
-  getAverageLines,
+  getAverageLines, getPickStats,
 } from './picks';
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -147,6 +147,44 @@ describe('getSupersubRank', () => {
 
   it('has no place for someone not on the bench', () => {
     assert.equal(getSupersubRank(bench, 4), null);
+  });
+});
+
+describe('getPickStats', () => {
+  const bench = [
+    makePrediction(1, { actual: 30 }),
+    makePrediction(2, { actual: 12 }),
+    makePrediction(3, { actual: 12 }),
+    makePrediction(4, {
+      actual: 50,
+      isTeamsheetStarter: true,
+      isTeamsheetSub: false,
+    }),
+  ];
+
+  it('averages points and top-10 finishes over the same picked rounds', () => {
+    assert.deepEqual(
+      getPickStats([
+        { predictions: bench, pick: { id: 1, points: 90 } },
+        { predictions: bench, pick: { id: 2, points: 36 } },
+        { predictions: bench, pick: null },
+      ]),
+      { points: 63, top10: 2, rounds: 2 },
+    );
+  });
+
+  it('keeps a zero-point pick without a bench rank in the denominator', () => {
+    assert.deepEqual(
+      getPickStats([
+        { predictions: bench, pick: { id: 2, points: 36 } },
+        { predictions: bench, pick: { id: 99, points: 0 } },
+      ]),
+      { points: 18, top10: 1, rounds: 2 },
+    );
+  });
+
+  it('has no statistics without a pick', () => {
+    assert.equal(getPickStats([{ predictions: bench, pick: null }]), null);
   });
 });
 

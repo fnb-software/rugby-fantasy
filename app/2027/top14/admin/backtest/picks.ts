@@ -15,6 +15,9 @@ export type PickRole = 'captain' | 'supersub';
 
 export type Pick = { id: number; points: number };
 
+// a supersub this high in the round's actual bench scorers counts as a top 10
+export const SUPERSUB_TOP_10 = 10;
+
 export type PickResult = {
   current: Pick | null;
   all: Pick | null;
@@ -173,6 +176,40 @@ export const getSupersubRank = (
   return {
     rank: 1 + bench.filter((p) => p.actual > player.actual).length,
     of: bench.length,
+  };
+};
+
+export type PickStats = {
+  // average real points, with the game's supersub weight already in `pick.points`
+  points: number;
+  // number finishing in the full bench's actual top 10, ties included
+  top10: number;
+  // the same rounds as the points average
+  rounds: number;
+};
+
+// Average a pick's points and top-10 frequency over exactly the rounds where it
+// has a pick. A real pick who did not come off the bench has no rank and counts
+// as not top 10, without dropping its zero-point round from the average.
+export const getPickStats = (
+  rounds: { predictions: Prediction[]; pick: Pick | null }[],
+): PickStats | null => {
+  const measured = rounds.flatMap(({ predictions, pick }) => {
+    if (!pick) return [];
+    const place = getSupersubRank(predictions, pick.id);
+    return [
+      {
+        points: pick.points,
+        top10: place !== null && place.rank <= SUPERSUB_TOP_10,
+      },
+    ];
+  });
+  if (!measured.length) return null;
+  return {
+    points:
+      measured.reduce((sum, { points }) => sum + points, 0) / measured.length,
+    top10: measured.filter(({ top10 }) => top10).length,
+    rounds: measured.length,
   };
 };
 

@@ -36,7 +36,7 @@ import { getVenueModel } from "../../team-builder/venueModifier";
 // the decimals of a correlation and of its gain: the gains are thousandths
 const DIGITS = 3;
 
-const THIS_SEASON = "2026/27";
+export const THIS_SEASON = "2026/27";
 
 // "Team builder" against "Plain", one section per ticked margin source
 const FormulaComparisonSections = ({
@@ -173,24 +173,7 @@ const FormulaComparisonSections = ({
                 '"One change at a time" is "Team builder" without one of its modifiers, or with one it leaves out (a setting a modifier already has takes its place). "Against Team builder" is its correlation minus the formula\'s: above zero, the change ranks better.',
               ]}
             />
-            {(missing.weather.length > 0 || missing.referees.length > 0) && (
-              <div role="status" className="max-w-2xl text-amber-800">
-                {missing.weather.length > 0 && (
-                  <p>
-                    Observed weather is missing for round{" "}
-                    {missing.weather.join(", ")}: a match without saved weather
-                    counts as dry there.
-                  </p>
-                )}
-                {missing.referees.length > 0 && (
-                  <p>
-                    Referees are missing for round {missing.referees.join(", ")}
-                    : a match without one counts as another referee&apos;s
-                    there.
-                  </p>
-                )}
-              </div>
-            )}
+            <MissingInputNotes missing={missing} />
             <TableScroll>
               <table className="text-right">
                 <thead>
@@ -253,6 +236,69 @@ export default FormulaComparisonSections;
 
 // --- helpers ---
 
+// The rounds whose saved weather or referees are not all there
+export const MissingInputNotes = ({
+  missing,
+}: {
+  missing: ReturnType<typeof getMissingRounds>;
+}) =>
+  (missing.weather.length > 0 || missing.referees.length > 0) && (
+    <div role="status" className="max-w-2xl text-amber-800">
+      {missing.weather.length > 0 && (
+        <p>
+          Observed weather is missing for round {missing.weather.join(", ")}: a
+          match without saved weather counts as dry there.
+        </p>
+      )}
+      {missing.referees.length > 0 && (
+        <p>
+          Referees are missing for round {missing.referees.join(", ")}: a match
+          without one counts as another referee&apos;s there.
+        </p>
+      )}
+    </div>
+  );
+
+// A formula's correlation and error, under "Correlation" to "Error"
+export const FormulaCells = ({
+  accuracy: { correlation, error },
+}: {
+  accuracy: NonNullable<ReturnType<typeof compareAccuracy>>["left"];
+}) => (
+  <>
+    <td>{correlation?.toFixed(DIGITS) ?? "-"}</td>
+    <td></td>
+    <td></td>
+    <td>{error.toFixed(2)}</td>
+  </>
+);
+
+// One formula minus the other, under the same headings
+export const GainCells = ({
+  comparison: { left, right, gain, ranges },
+}: {
+  comparison: NonNullable<ReturnType<typeof compareAccuracy>>;
+}) => (
+  <>
+    <td></td>
+    {ranges ? (
+      <>
+        <GapCell gap={ranges} digits={DIGITS} />
+        <td>
+          [{formatDifference(ranges.wide.low, DIGITS)},{" "}
+          {formatDifference(ranges.wide.high, DIGITS)}]
+        </td>
+      </>
+    ) : (
+      <>
+        <td>{show(gain, DIGITS)}</td>
+        <td>-</td>
+      </>
+    )}
+    <td>{formatDifference(left.error - right.error, 2)}</td>
+  </>
+);
+
 // A period's rows: each formula, then the difference. No points for last season.
 const PeriodRows = ({
   title,
@@ -281,7 +327,6 @@ const PeriodRows = ({
     </tr>
   );
   if (!accuracy) return heading;
-  const { builder, plain, gain, ranges } = accuracy;
   const pointCells = (column: "builder" | "plain") => {
     if (!points) return <NoPoints />;
     const own = points[column];
@@ -307,7 +352,7 @@ const PeriodRows = ({
     <>
       {heading}
       {(["builder", "plain"] as const).map((column) => {
-        const own = column === "builder" ? builder : plain;
+        const own = column === "builder" ? accuracy.left : accuracy.right;
         return (
           <tr key={column}>
             <td
@@ -317,32 +362,14 @@ const PeriodRows = ({
             >
               {column === "builder" ? REFERENCE.label : "Plain"}
             </td>
-            <td>{own.correlation?.toFixed(DIGITS) ?? "-"}</td>
-            <td></td>
-            <td></td>
-            <td>{own.error.toFixed(2)}</td>
+            <FormulaCells accuracy={own} />
             {pointCells(column)}
           </tr>
         );
       })}
       <tr>
         <td className="text-left">Team builder minus Plain</td>
-        <td></td>
-        {ranges ? (
-          <>
-            <GapCell gap={ranges} digits={DIGITS} />
-            <td>
-              [{formatDifference(ranges.wide.low, DIGITS)},{" "}
-              {formatDifference(ranges.wide.high, DIGITS)}]
-            </td>
-          </>
-        ) : (
-          <>
-            <td>{show(gain, DIGITS)}</td>
-            <td>-</td>
-          </>
-        )}
-        <td>{formatDifference(builder.error - plain.error, 2)}</td>
+        <GainCells comparison={accuracy} />
         {!points ? (
           <NoPoints />
         ) : !difference ? (
@@ -378,11 +405,23 @@ const NoPoints = () => (
   </>
 );
 
-// "Team builder" with one change a row, each season's accuracy beside the other
-const ChangeTable = ({
+type ChangeRow = {
+  label: string;
+  key: string;
+  value: ReturnType<typeof getChange>;
+  // the formula the other rows change
+  reference?: boolean;
+  // why a season has no value
+  reason?: string;
+};
+
+// A formula with one change a row, each season's accuracy beside the other
+export const ChangeTable = ({
   seasons,
+  reference = REFERENCE.label,
 }: {
-  seasons: { title: string; rows: ReturnType<typeof getChangeRows> }[];
+  seasons: { title: string; rows: ChangeRow[] }[];
+  reference?: string;
 }) => (
   <TableScroll>
     <table className="text-right">
@@ -401,24 +440,24 @@ const ChangeTable = ({
           {seasons.map(({ title }) => (
             <Fragment key={title}>
               <th className={COLUMN_GROUP}>Correlation</th>
-              <th>Against Team builder</th>
+              <th>Against {reference}</th>
               <th>Error</th>
             </Fragment>
           ))}
         </tr>
       </thead>
       <tbody>
-        {seasons[0]!.rows.map(({ label, key }, row) => (
+        {seasons[0]!.rows.map(({ label, key, reference: first }, row) => (
           <tr key={key}>
             <td
               className={`text-left ${
-                key === REFERENCE.key ? REFERENCE_COLUMN : ""
+                first ? REFERENCE_COLUMN : ""
               }`}
             >
               {label}
             </td>
             {seasons.map(({ title, rows }) => {
-              const { value } = rows[row]!;
+              const { value, reason } = rows[row]!;
               return (
                 <Fragment key={title}>
                   {value ? (
@@ -427,13 +466,13 @@ const ChangeTable = ({
                         {value.correlation?.toFixed(DIGITS) ?? "-"}
                       </td>
                       <td>
-                        {key === REFERENCE.key ? "-" : show(value.gain, DIGITS)}
+                        {first ? "-" : show(value.gain, DIGITS)}
                       </td>
                       <td>{value.error.toFixed(2)}</td>
                     </>
                   ) : (
                     <td className={COLUMN_GROUP} colSpan={3}>
-                      Not available
+                      Not available{reason && `: ${reason}`}
                     </td>
                   )}
                 </Fragment>
@@ -452,6 +491,7 @@ const getChangeRows = (rounds: ComparisonRound[]) =>
       label,
       key,
       value: getChange(rounds, key),
+      reference: key === REFERENCE.key,
     }),
   );
 
