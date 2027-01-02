@@ -94,6 +94,11 @@ const Shortlists = (
               &quot;Checklist&quot; order puts the most checks passed first.
             </p>
             <p>
+              Known shirts 18–20 are marked “Second-wave shirt”; the range was
+              chosen retrospectively from full-bench top-10 finishes, and this
+              hint changes no score, order or solver input.
+            </p>
+            <p>
               &quot;By rate&quot; is points per minute from starts and bench
               games (with {PRIOR_MINUTES} typical minutes mixed in) over the
               expected minutes, plus team points. It did not pick better than
@@ -114,7 +119,11 @@ const Shortlists = (
         {supersubs.length === 0 ? (
           <p>No candidate on the teamsheets.</p>
         ) : (
-          <SupersubTable {...props} rows={supersubs} />
+          <SupersubTable
+            {...props}
+            rows={supersubs}
+            showSecondWaveHint
+          />
         )}
       </section>
 
