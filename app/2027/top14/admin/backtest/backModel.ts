@@ -2,7 +2,7 @@
 // earlier start, and added back for the coming one. The backtest's backs
 // experiment builds the model (admin/backtest/unitStrength.ts).
 
-export type LineupModel = {
+export type BackModel = {
   // individual points of a starter per unit of margin
   rate: number;
   // player id -> margin of their earlier starts, on average (0 without a
@@ -15,7 +15,7 @@ export type LineupModel = {
   only?: Record<string, true>;
 };
 
-export type LineupAdjustment = {
+export type BackAdjustment = {
   // taken off the average of earlier starts
   past: number;
   // added for the coming match
@@ -24,10 +24,10 @@ export type LineupAdjustment = {
 
 // Null when the model has nothing for the player or the match: use the home and
 // margin modifier
-export const getLineupAdjustment = (
-  model: LineupModel,
+export const getBackAdjustment = (
+  model: BackModel,
   player: { id: number; club: string },
-): LineupAdjustment | null => {
+): BackAdjustment | null => {
   if (model.only && !model.only[player.id]) return null;
   const coming = model.next[player.club];
   if (coming === undefined) return null;

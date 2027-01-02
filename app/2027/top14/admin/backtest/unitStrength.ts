@@ -3,7 +3,7 @@
 // "Backs: pack and backline" column uses it; forwards are left to the team
 // builder's modifier. A unit's worth is the average price of those who appeared.
 import { getRoundPlayerOnlyPoints } from '../../statsUtil';
-import type { LineupModel } from '../../team-builder/lineupStrength';
+import type { BackModel } from './backModel';
 import { MAX_TRIES } from '../../team-builder/projectPlayer';
 import type { Fixtures } from '../../team-builder/venueModifier';
 
@@ -17,13 +17,13 @@ const FORWARDS = [
 const MIN_FORWARDS = 8;
 const MIN_BACKS = 6;
 
-// A model in the shape of lineupStrength.ts, in points, for backs only. From the
+// A model in the shape of backModel.ts, in points, for backs only. From the
 // starts before `round`; who played in `round` stands in for the teamsheets.
 export const getPlayedBackModel = (
   players: any[],
   fixtures: Fixtures,
   round: number,
-): LineupModel => {
+): BackModel => {
   const getGaps = makeGaps(players, fixtures);
   const backs = players.filter((p) => !FORWARDS.includes(p.position));
   const histories = backs.map((p) => {
@@ -46,7 +46,7 @@ export const getPlayedBackModel = (
   const toPoints = (gaps: number[]) =>
     gaps.reduce((sum, v, i) => sum + v * rates[i]!, 0);
 
-  const usual: LineupModel['usual'] = {};
+  const usual: BackModel['usual'] = {};
   for (const { id, played, count, known } of histories) {
     if (!played) continue;
     usual[id] = count
