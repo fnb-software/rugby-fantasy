@@ -1,11 +1,13 @@
 import { redirect } from 'next/navigation';
 import { auth } from '@/auth';
-import { getPlayerSnapshot } from '@/app/lib/players';
+import type { getPlayerSnapshot } from '@/app/lib/players';
 import { getAdminData } from '@/app/lib/adminData';
 import { getFixtures } from '@/app/lib/resultsStore';
 import { getRoundOdds } from '@/app/lib/bookmakerOddsStore';
 import type { getPlayedPriceMargins } from '../../team-builder/priceMargin';
 import type { Margins } from './backtest';
+
+export type BacktestPlayers = Parameters<typeof getPlayedPriceMargins>[0];
 
 // Authenticate before either route reads any backtest data. A null user id is
 // the existing non-admin 403; signed-out users keep their route after sign-in.
@@ -23,13 +25,10 @@ export const getBacktestPageAuth = async (
 // Only data shared by the Backtest and Margins routes belongs here. In
 // particular, the full backtest loader stays in its own page.
 export const getBacktestBaseData = async (
-  userId: string,
+  snapshot: Awaited<ReturnType<typeof getPlayerSnapshot>>,
   { includeTeamsheets = false }: { includeTeamsheets?: boolean } = {},
 ) => {
-  const snapshot = await getPlayerSnapshot(userId);
-  const players = snapshot.players as Parameters<
-    typeof getPlayedPriceMargins
-  >[0];
+  const players = snapshot.players as BacktestPlayers;
   const [fixtures, admin] = await Promise.all([getFixtures(), getAdminData()]);
   const bookMargins: Record<string, Margins> = Object.fromEntries(
     await Promise.all(
