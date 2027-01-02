@@ -79,4 +79,12 @@ describe('slump weight wording', () => {
       complement: '2/5',
     });
   });
+
+  it('preserves high-precision decimal digits', () => {
+    assert.deepEqual(getSlumpWeightText(0.9999999999999999), {
+      fraction: '9999999999999999/10000000000000000',
+      prose: '9999999999999999/10000000000000000',
+      complement: '1/10000000000000000',
+    });
+  });
 });

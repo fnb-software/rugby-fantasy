@@ -126,30 +126,34 @@ export const getStarterFade = (override: FadeOverride): Fade | undefined =>
 export type BuilderSwitches = typeof DEFAULT_SWITCHES;
 
 // Display wording only: scoring continues to read STARTER_FORMULA.slump.weight.
-type Fraction = { numerator: number; denominator: number };
+type Fraction = { numerator: bigint; denominator: bigint };
+
+const ZERO = BigInt(0);
+const ONE = BigInt(1);
+const TEN = BigInt(10);
 
 const SLUMP_PHRASES: Record<string, [string, string]> = {
   '1/2': ['half', 'half'],
   '3/4': ['three quarters', 'a quarter'],
 };
 
-const gcd = (a: number, b: number): number =>
-  b === 0 ? Math.abs(a) : gcd(b, a % b);
+const gcd = (a: bigint, b: bigint): bigint =>
+  b === ZERO ? (a < ZERO ? -a : a) : gcd(b, a % b);
 
 const toFraction = (value: number): Fraction => {
   const [coefficient, exponentText = '0'] = value.toString().split('e');
   const [whole, decimal = ''] = coefficient.split('.');
-  let numerator = Number(`${whole}${decimal}`);
-  let denominator = 10 ** decimal.length;
-  const exponent = Number(exponentText);
-  if (exponent >= 0) numerator *= 10 ** exponent;
-  else denominator *= 10 ** -exponent;
+  let numerator = BigInt(`${whole}${decimal}`);
+  let denominator = TEN ** BigInt(decimal.length);
+  const exponent = BigInt(exponentText);
+  if (exponent >= ZERO) numerator *= TEN ** exponent;
+  else denominator *= TEN ** -exponent;
   const divisor = gcd(numerator, denominator);
   return { numerator: numerator / divisor, denominator: denominator / divisor };
 };
 
 const formatFraction = ({ numerator, denominator }: Fraction) =>
-  denominator === 1 ? `${numerator}` : `${numerator}/${denominator}`;
+  denominator === ONE ? numerator.toString() : `${numerator}/${denominator}`;
 
 export const getSlumpWeightText = (weight: number) => {
   const fraction = toFraction(weight);
