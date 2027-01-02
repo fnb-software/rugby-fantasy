@@ -1,11 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BENCH_CANDIDATE,
   BENCH_COLUMNS,
   BENCH_PARAMETERS,
   BENCH_PLAIN,
   BENCH_REFERENCE,
   BENCH_SECTIONS,
+  getBenchPicks,
   predictBench,
 } from './benchExperiments.js';
 import { predictRound } from './backtest.js';
@@ -14,6 +16,9 @@ import {
   getBuilderPrediction,
   type BuilderOptions,
 } from '../../team-builder/builderPrediction.js';
+import { getPriceModels, PRICE_WEIGHT } from '../../team-builder/priceShrink.js';
+import { WET_POINTS } from '../../matchHints.js';
+import { REFEREE_POINTS } from '../../referees.js';
 
 // two clubs over five rounds, everyone changing between starting and the bench
 const makePlayers = () =>
@@ -130,10 +135,26 @@ describe('bench columns', () => {
     );
   });
 
-  it('give "Plain" the basic formula', () => {
-    assert.deepEqual(
-      benchOf(columns[BENCH_PLAIN.key]!),
-      benchOf(predictRound(makeRound())),
+  it('give "Plain" the bench price pull alone', () => {
+    const round = makeRound();
+    const plain = predictRound({
+      players: round.players,
+      matches: round.matches,
+      round: round.round,
+      margins: round.margins,
+      subPrice: {
+        models: getPriceModels(round.players, round.round, {
+          maxTries: undefined,
+          role: 'sub',
+        }),
+        weight: PRICE_WEIGHT,
+      },
+    });
+    assert.deepEqual(benchOf(columns[BENCH_PLAIN.key]!), benchOf(plain));
+    assert.deepEqual(BENCH_PLAIN.settings, { price: true });
+    assert.equal(
+      BENCH_COLUMNS.some(({ key }) => key === 'plain:price'),
+      false,
     );
   });
 
@@ -153,9 +174,44 @@ describe('bench columns', () => {
 
   it('are compared as with minus without in the first section', () => {
     for (const { alone, builder } of builderSection!.rows) {
+      if (alone) {
+        assert.equal(alone.lacking, BENCH_PLAIN.key);
+      }
       assert.deepEqual(
-        [alone.lacking, builder.having, !!builder.removal],
-        [BENCH_PLAIN.key, BENCH_REFERENCE.key, true],
+        [builder.having, !!builder.removal],
+        [BENCH_REFERENCE.key, true],
+      );
+    }
+  });
+
+  it('add each parameter to the price pull in "Plain + it"', () => {
+    for (const { alone } of builderSection!.rows) {
+      if (!alone) continue;
+      const column = BENCH_COLUMNS.find(({ key }) => key === alone.variant.key)!;
+      assert.equal(column.settings.price, true, alone.variant.key);
+    }
+  });
+
+  it('add wet and referee together exactly once in the candidate', () => {
+    const round = makeRound();
+    const predicted = predictBench({
+      ...round,
+      wetClubs: ['Pau'],
+      refereeClubs: ['Pau'],
+    });
+    const carries = new Map(
+      predicted.carries!.map((p) => [p.id, p.expectedSubPoints]),
+    );
+    for (const player of round.players) {
+      const candidate = predicted[BENCH_CANDIDATE.key]!.find(
+        (p) => p.id === player.id,
+      )!;
+      const expected =
+        carries.get(player.id)! +
+        (player.club === 'Pau' ? WET_POINTS + REFEREE_POINTS : 0);
+      assert.ok(
+        Math.abs(candidate.expectedSubPoints - expected) < 1e-9,
+        player.nom,
       );
     }
   });
@@ -196,6 +252,18 @@ describe('bench columns', () => {
         benchOf(predicted[BENCH_REFERENCE.key]!),
         key,
       );
+    }
+  });
+
+  it('omits candidate-removal picks without dropping their predictions', () => {
+    const picks = getBenchPicks(columns);
+    const expected = BENCH_COLUMNS.map(({ key }) => key).filter(
+      (key) => !key.startsWith('candidate:'),
+    );
+    assert.deepEqual(Object.keys(picks).sort(), expected.sort());
+    for (const { key } of BENCH_COLUMNS) {
+      assert.ok(columns[key], key);
+      assert.equal(key in picks, !key.startsWith('candidate:'), key);
     }
   });
 

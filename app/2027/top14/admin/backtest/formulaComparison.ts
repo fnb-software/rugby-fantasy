@@ -70,45 +70,55 @@ export const getComparisonRound = (
 export type Comparison = {
   // those with a starter to measure
   rounds: number[];
-  builder: { correlation: number | null; error: number };
-  plain: { correlation: number | null; error: number };
-  // "Team builder" minus "Plain"; no range under MIN_RANGE_ROUNDS
+  left: { correlation: number | null; error: number };
+  right: { correlation: number | null; error: number };
+  // left minus right; no range under MIN_RANGE_ROUNDS
   gain: number | null;
   ranges: ReturnType<typeof getCorrelationRanges>;
 };
 
-// Null without a round
-export const compareAccuracy = (all: ComparisonRound[]): Comparison | null => {
-  const rounds = all.filter(({ pairs }) => pairs[REFERENCE.key]?.length);
+// "Team builder" against "Plain" unless two other columns are named. Null
+// without a round.
+export const compareAccuracy = (
+  all: ComparisonRound[],
+  leftKey = REFERENCE.key,
+  rightKey = PLAIN.key,
+): Comparison | null => {
+  const rounds = all.filter(({ pairs }) => pairs[leftKey]?.length);
   if (!rounds.length) return null;
   const byRound = (key: string) => rounds.map(({ pairs }) => pairs[key] ?? []);
   const measure = (key: string) => {
     const { correlation, meanAbsError } = getAccuracy(byRound(key).flat())!;
     return { correlation, error: meanAbsError };
   };
-  const builder = measure(REFERENCE.key);
-  const plain = measure(PLAIN.key);
+  const left = measure(leftKey);
+  const right = measure(rightKey);
   return {
     rounds: rounds.map(({ round }) => round),
-    builder,
-    plain,
-    gain: subtract(builder.correlation, plain.correlation),
+    left,
+    right,
+    gain: subtract(left.correlation, right.correlation),
     ranges:
       rounds.length < MIN_RANGE_ROUNDS
         ? null
         : getCorrelationRanges(
-            byRound(REFERENCE.key),
-            byRound(PLAIN.key),
+            byRound(leftKey),
+            byRound(rightKey),
             RESAMPLES,
           ),
   };
 };
 
-// A change's accuracy over every round together, and its correlation minus
-// "Team builder"'s. Null when the rounds do not have the column.
-export const getChange = (all: ComparisonRound[], key: string) => {
+// A change's accuracy over every round together, and its correlation minus that
+// of the formula it changes, "Team builder" unless named. Null when the rounds
+// do not have the column.
+export const getChange = (
+  all: ComparisonRound[],
+  key: string,
+  referenceKey = REFERENCE.key,
+) => {
   const rounds = all.filter(
-    ({ pairs }) => pairs[REFERENCE.key]?.length && pairs[key],
+    ({ pairs }) => pairs[referenceKey]?.length && pairs[key],
   );
   const pooled = (column: string) =>
     getAccuracy(rounds.flatMap(({ pairs }) => pairs[column]!));
@@ -119,7 +129,7 @@ export const getChange = (all: ComparisonRound[], key: string) => {
       correlation: changed.correlation,
       gain: subtract(
         changed.correlation,
-        pooled(REFERENCE.key)?.correlation ?? null,
+        pooled(referenceKey)?.correlation ?? null,
       ),
     }
   );
