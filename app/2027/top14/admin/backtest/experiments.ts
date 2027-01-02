@@ -13,7 +13,11 @@ import {
   type VenueModel,
 } from '../../team-builder/venueModifier';
 import { THIN_MAX_COUNT, THIN_WEIGHT } from '../../team-builder/thinRecord';
-import { STARTER_FORMULA } from '../../team-builder/builderSettings';
+import {
+  getSlumpWeightText,
+  SLUMP_BACKTEST_LABEL,
+  STARTER_FORMULA,
+} from '../../team-builder/builderSettings';
 import { clipMargins, MARGIN_CAP } from '../../team-builder/marginCap';
 import {
   getPriceModels,
@@ -34,7 +38,10 @@ import { WET_POINTS } from '../../matchHints';
 import { MARGIN_SD } from '../../team-builder/teamPoints';
 import { REFEREE_POINTS } from '../../referees';
 import { withRest } from './rest';
-import { getSlumpModifiers } from '../../team-builder/slump';
+import {
+  getSlumpModifiers,
+  SLUMP_WEIGHT,
+} from '../../team-builder/slump';
 import type { LineupModel } from '../../team-builder/lineupStrength';
 
 // The backtest's parameters and ideas: the three parameter tables, the
@@ -130,7 +137,7 @@ export const BUILDER_PARAMETERS: {
   },
   {
     key: 'slump75',
-    name: 'Slump: 3/4 last 2 starts',
+    name: SLUMP_BACKTEST_LABEL,
     settings: { slump: STARTER_FORMULA.slump },
     alone: { version: 2 },
     without: { key: 'noSlump', label: 'No slump' },
@@ -210,7 +217,7 @@ export const IDEAS: {
   },
   {
     key: 'slump',
-    label: 'Slump: half last 2 starts',
+    label: `Slump: ${getSlumpWeightText(SLUMP_WEIGHT).prose} last 2 starts`,
     section: 'other',
     version: 2,
     settings: { slump: true },

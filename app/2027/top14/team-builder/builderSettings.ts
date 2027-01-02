@@ -62,7 +62,6 @@ export const STARTERS_TITLE = 'Starters';
 export const BENCH_TITLE = 'Bench (teamsheet bench players)';
 export const PROMISING_TITLE = 'Promising';
 
-export const SLUMP_LABEL = 'Slump (3/4 on the last 2 starts)';
 export const STARTER_THIN_LABEL = 'Blending for thin records';
 export const WET_LABEL = `Wet (${WET_POINTS})`;
 export const REFEREE_LABEL = `Referee (+${REFEREE_POINTS})`;
@@ -125,3 +124,50 @@ export const getStarterFade = (override: FadeOverride): Fade | undefined =>
   ({ default: undefined, slow: SLOW_FADE, plateau: PLATEAU_FADE })[override];
 
 export type BuilderSwitches = typeof DEFAULT_SWITCHES;
+
+// Display wording only: scoring continues to read STARTER_FORMULA.slump.weight.
+type Fraction = { numerator: number; denominator: number };
+
+const SLUMP_PHRASES: Record<string, [string, string]> = {
+  '1/2': ['half', 'half'],
+  '3/4': ['three quarters', 'a quarter'],
+};
+
+const gcd = (a: number, b: number): number =>
+  b === 0 ? Math.abs(a) : gcd(b, a % b);
+
+const toFraction = (value: number): Fraction => {
+  const [coefficient, exponentText = '0'] = value.toString().split('e');
+  const [whole, decimal = ''] = coefficient.split('.');
+  let numerator = Number(`${whole}${decimal}`);
+  let denominator = 10 ** decimal.length;
+  const exponent = Number(exponentText);
+  if (exponent >= 0) numerator *= 10 ** exponent;
+  else denominator *= 10 ** -exponent;
+  const divisor = gcd(numerator, denominator);
+  return { numerator: numerator / divisor, denominator: denominator / divisor };
+};
+
+const formatFraction = ({ numerator, denominator }: Fraction) =>
+  denominator === 1 ? `${numerator}` : `${numerator}/${denominator}`;
+
+export const getSlumpWeightText = (weight: number) => {
+  const fraction = toFraction(weight);
+  const numeric = formatFraction(fraction);
+  const complement = formatFraction({
+    numerator: fraction.denominator - fraction.numerator,
+    denominator: fraction.denominator,
+  });
+  const phrases = SLUMP_PHRASES[numeric];
+  return {
+    fraction: numeric,
+    prose: phrases?.[0] ?? numeric,
+    complement: phrases?.[1] ?? complement,
+  };
+};
+
+export const SLUMP_WEIGHT_TEXT = getSlumpWeightText(
+  STARTER_FORMULA.slump.weight,
+);
+export const SLUMP_LABEL = `Slump (${SLUMP_WEIGHT_TEXT.fraction} on the last 2 starts)`;
+export const SLUMP_BACKTEST_LABEL = `Slump: ${SLUMP_WEIGHT_TEXT.fraction} last 2 starts`;

@@ -38,7 +38,10 @@ import {
   type RoundScores as SeasonScores,
 } from './lastSeason';
 import type { Source, SourceKey } from './marginSources';
-import { STARTER_FORMULA } from '../../team-builder/builderSettings';
+import {
+  SLUMP_WEIGHT_TEXT,
+  STARTER_FORMULA,
+} from '../../team-builder/builderSettings';
 import { WET_POINTS } from '../../matchHints';
 import { REFEREE_POINTS } from '../../referees';
 
@@ -53,7 +56,7 @@ const TEXTS: Record<
       `They were adopted together, as one formula, first to be reviewed from round ${STARTER_FORMULA.reviewRound}: judged one by one, most were too small to prove.`,
       '"Price pull" pulls a starter\'s average toward what their price implies for their position, counted as 5 matches. "Plain" is this alone, so it has no "Plain + it".',
       '"Home" adjusts a starter for playing at home or away, and "Margin effect on individual points" for what the predicted margin does to their own points beyond the team points, both from their earlier starts. "Team builder" fits the two together; where only one is there ("Plain + it", or "Team builder without" the other) it is fitted on its own, and then also takes what it shares with the other, home sides winning more often.',
-      '"Slump: 3/4" changes only starters who are in the best tenth of their position by average (4 starts or more) and whose last 2 starts average 60% of it or less: their average becomes a quarter the season and three quarters those 2, before the price pull. It was chosen on matches up to round 12, so judge it from round 13, mostly on the "slumping outliers" accuracy table below.',
+      `"Slump: ${SLUMP_WEIGHT_TEXT.fraction}" changes only starters who are in the best tenth of their position by average (4 starts or more) and whose last 2 starts average 60% of it or less: their average becomes ${SLUMP_WEIGHT_TEXT.complement} the season and ${SLUMP_WEIGHT_TEXT.prose} those 2, before the price pull. It was chosen on matches up to round 12, so judge it from round 13, mostly on the "slumping outliers" accuracy table below.`,
       '"Blending for thin records" mixes the average and expected minutes of a starter with 0 or 1 earlier start with the position\'s typical ones. With the price pull on, the average is mixed this way only where there is no price, so expect small differences.',
       `"Wet" takes ${-WET_POINTS} points off the starter score of everyone in a wet match. It needs the round's weather saved from the admin page, and only wet matches can differ. Its size was measured on matches up to round 11, so judge it from round 12.`,
       `"Referee" adds ${REFEREE_POINTS} points to the starter score of everyone in a match refereed by Benoit Rousselet, whose matches produced more points than projected (more carries and tackles, fewer penalties). It needs the referees saved from the admin page, and only rounds he refereed can differ. He was picked on matches up to round 11, so judge it from round 12.`,
@@ -75,7 +78,7 @@ const TEXTS: Record<
     read: [
       '"First card forgiven": with a red or orange card earlier in the season, the first such match is left out of the player\'s average; otherwise the first yellow card\'s 10 points are given back. It was chosen on matches up to round 11, so judge it from round 12.',
       '"Bench games at half" adds a starter\'s bench games to their average, scaled up by the position\'s typical start score over its typical bench score, each counted as half a game. Only starter rows can differ. It was chosen on matches up to round 11, so judge it from round 12.',
-      '"Slump: half" replaces the "Slump: 3/4" of the team builder\'s parameters, the same players, with half the season and half those 2 starts. Judge it from round 13, on the same table.',
+      `"Slump: half" replaces the "Slump: ${SLUMP_WEIGHT_TEXT.fraction}" of the team builder's parameters, the same players, with half the season and half those 2 starts. Judge it from round 13, on the same table.`,
       '"Fade 0.9" weights each earlier start by that factor per appearance since: the latest counts 1, the one before 0.9, then 0.81. Someone who plays every week fades fast; someone who rarely plays barely does.',
       '"Last 3 flat, then halving" counts the latest three appearances almost equally (1, 0.98, 0.95), then each older one half as much: 0.48, 0.24, 0.12 for the sixth back.',
       '"Win bonus by chance of winning" averages a starter\'s team points over the likely spread of the result instead of taking them at the predicted margin.',
