@@ -1,5 +1,5 @@
 'use client';
-import { Fragment, useCallback, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useMemo, useState } from 'react';
 import {
   applyMinAppearances,
   getTestableRounds,
@@ -18,16 +18,14 @@ import {
   type SourceKey,
 } from './marginSources';
 import ComputeButton from './ComputeButton';
-import { formatReport, getCopyNotes } from './formatReport';
-import { MarginsSections } from './MarginsSections';
-import { getMarginCalls } from './margins';
+import BacktestNav from './BacktestNav';
+import { useCopyResults } from './useCopyResults';
 import { PicksSections } from './PicksSections';
 import BenchSections from './BenchSections';
 import FormulaComparisonSections from './FormulaComparisonSection';
 import { useLastSeason } from './useLastSeason';
 import type { Lineups } from './shirtNumbers';
 import { getVenueModel } from '../../team-builder/venueModifier';
-import { getPlayedPriceMargins } from '../../team-builder/priceMargin';
 import { predictPlain, predictVariant, REFERENCE } from './experiments';
 import { STARTER_FORMULA } from '../../team-builder/builderSettings';
 import { getMarginGap, getResultMargins, moveMargins } from './marginWhatIf';
@@ -96,7 +94,6 @@ const NO_CLUBS: Record<number, string[]> = {};
 const BacktestRunner = ({
   players,
   fixtures,
-  savedMargins,
   lineups = {},
   myTeams = {},
   leaders = {},
@@ -114,7 +111,6 @@ const BacktestRunner = ({
 }: {
   players: any[];
   fixtures: Record<number, Match[]>;
-  savedMargins: Record<string, Margins>;
   lineups?: Lineups;
   myTeams?: MyTeams;
   // average points of the leaders by round
@@ -155,7 +151,6 @@ const BacktestRunner = ({
   const [fromRound, setFromRound] = useState(4);
   // nothing is worked out until a section's button asks for it
   const [computed, setComputed] = useState({
-    margins: false,
     comparison: false,
     supersub: false,
     captain: false,
@@ -192,8 +187,15 @@ const BacktestRunner = ({
     (busy: boolean) => setExperimentsBusy(busy),
     [],
   );
-  const [copyStatus, setCopyStatus] = useState('');
-  const pageRef = useRef<HTMLDivElement>(null);
+  const { pageRef, copyResults, copyStatus } = useCopyResults({
+    computed: {
+      'Team builder against Plain': computed.comparison,
+      Supersub: computed.supersub,
+      Captain: computed.captain,
+    },
+    scoredWith: scores.length ? scoredWith : undefined,
+    running,
+  });
 
   const allRounds = useMemo(() => getTestableRounds(players), [players]);
   // each replay uses the margins of a ticked source, by club
@@ -279,19 +281,6 @@ const BacktestRunner = ({
         : [],
     [computed.captain, sources, allRounds, testRound],
   );
-  const marginCalls = useMemo(
-    () =>
-      computed.margins
-        ? getMarginCalls(
-            fixtures,
-            savedMargins,
-            bookMargins,
-            getPlayedPriceMargins(players, fixtures),
-          )
-        : [],
-    [computed.margins, players, fixtures, savedMargins, bookMargins],
-  );
-
   // a round needs at least as much history as the minimum asks for
   const scoredRounds = allRounds.filter(
     (round) => round >= Math.max(fromRound, minAppearances + 1),
@@ -363,39 +352,6 @@ const BacktestRunner = ({
     setRunning(false);
   };
 
-  // copies what the tables show, so it can't drift from the screen
-  const copyResults = async () => {
-    const tables = Array.from(
-      pageRef.current!.querySelectorAll('table'),
-      (table) => ({
-        title: table.closest('section')?.querySelector('h2')?.textContent ?? '',
-        rows: Array.from(table.rows, (row) =>
-          Array.from(row.cells, (cell) => ({
-            text: cell.textContent ?? '',
-            colSpan: cell.colSpan,
-          })),
-        ),
-      }),
-    );
-    const notes = getCopyNotes({
-      computed: {
-        Margins: computed.margins,
-        'Team builder against Plain': computed.comparison,
-        Supersub: computed.supersub,
-        Captain: computed.captain,
-      },
-      scoredWith: scores.length ? scoredWith : undefined,
-      running,
-    });
-    try {
-      await navigator.clipboard.writeText(formatReport(notes, tables));
-      setCopyStatus(running ? 'Copied (run not finished)' : 'Copied');
-    } catch (e) {
-      console.error('Copy failed', e);
-      setCopyStatus('Copy failed');
-    }
-  };
-
   const missingBook = allRounds.filter(
     (round) => !Object.keys(bookMargins[String(round)] ?? {}).length,
   );
@@ -412,6 +368,10 @@ const BacktestRunner = ({
       className="w-[calc(100vw-4rem)] lg:w-[calc(100vw-13rem)] p-6 flex flex-col gap-6 text-sm"
     >
       <h1 className="text-xl font-bold">Backtest</h1>
+      <BacktestNav
+        current="backtest"
+        marginsDisabled={running || solvingPast || experimentsBusy}
+      />
       <div className="max-w-2xl flex flex-col gap-2">
         <p>
           This page replays past rounds, predicting each one from earlier rounds
@@ -421,11 +381,11 @@ const BacktestRunner = ({
           under &quot;Margins&quot; below, each source on its own.
         </p>
         <p className="text-gray-600">
-          Read it from top to bottom: margins first, since they matter most,
-          then the starters and whole teams, then the two deciding picks.
-          Nothing is worked out until you press a button. Early in a season
-          there are few rounds, so treat small differences as luck and look
-          again after more rounds.
+          Read it from top to bottom: the starters and whole teams, then the
+          two deciding picks. Margin accuracy and Big margins are on the Margins
+          page. Nothing is worked out until you press a button. Early in a
+          season there are few rounds, so treat small differences as luck and
+          look again after more rounds.
         </p>
         <p className="text-gray-600">
           Limits: who started or came off the bench stands in for the
@@ -450,16 +410,6 @@ const BacktestRunner = ({
           No bookmaker odds for round {missingBook.join(', ')}. Fetch them on
           the admin page.
         </p>
-      )}
-
-      <h2 className="text-lg font-bold border-t pt-4">Margins</h2>
-      {computed.margins ? (
-        <MarginsSections calls={marginCalls} />
-      ) : (
-        <ComputeButton
-          label="Compute margins"
-          onCompute={() => show('margins')}
-        />
       )}
 
       <div className="flex flex-wrap items-center gap-x-4 border-t pt-4">

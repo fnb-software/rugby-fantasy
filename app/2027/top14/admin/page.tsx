@@ -68,6 +68,12 @@ const AdminPage = async () => {
         </a>{' '}
         the player projection against past rounds.
       </p>
+      <p className="text-sm text-gray-600">
+        <a className="underline" href="/2027/top14/admin/backtest/margins">
+          Margins
+        </a>{' '}
+        margin accuracy against past rounds.
+      </p>
       <BudgetSolverLink />
       {/* another round starts these afresh: their state is of one round */}
       <Fragment key={currentRound}>
