@@ -2,15 +2,15 @@
 // forwards: tighthead, lock, back row) beat the builder in both 2025/26 and
 // 2026/27, and the builder's first pick finished in the round's top 10 more often
 // when limited to them (2 to 4 of 10 rounds, 9 to 11 of 17). Chosen after seeing
-// the table by number, so judge it from round 12. Only the bench tables'
-// "Shirts" columns use it.
+// the table by number, so judge it from round 12. The main supersub
+// shortlist also uses these shirts for an information-only hint.
+import { SECOND_WAVE } from '../../secondWave';
 import { matchesLineupName } from '../../../../lib/allrugby';
 import { entryName, entryNumber } from '../../teamsheets';
 import type { Prediction } from './backtest';
 import type { Lineups } from './shirtNumbers';
 
-// the shirts the two columns keep
-export const SECOND_WAVE = [18, 19, 20];
+// the shirts the hooker column keeps
 export const WITH_HOOKER = [16, 18, 19, 20];
 
 // The predictions without the bench players whose shirt number is known to lie

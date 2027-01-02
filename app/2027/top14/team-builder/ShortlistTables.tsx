@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import TableScroll from '../admin/backtest/TableScroll';
 import BenchSplitBadge from '../BenchSplitBadge';
 import MarginBadge from '../MarginBadge';
+import { isSecondWaveShirt } from '../secondWave';
 import { POSITION_LABELS } from '../statsUtil';
 import ActualResult from './ActualResult';
 import LatestGames from './LatestGames';
@@ -118,8 +119,10 @@ export const SupersubTable = ({
   selectedSupersubId,
   onSetSupersub,
   onExcludeSub,
+  showSecondWaveHint,
 }: ShortlistProps & {
   rows: (ShortlistRow & { checks: SupersubCheck[] })[];
+  showSecondWaveHint?: boolean;
 }) => (
   <TableScroll>
     <table className="w-full rounded-lg bg-white">
@@ -156,6 +159,7 @@ export const SupersubTable = ({
               <PlayerCell
                 player={row.player}
                 found={breaks.get(row.player.id)}
+                showSecondWaveHint={showSecondWaveHint}
               />
               <td className="px-1 text-center">
                 <PassBadge checks={row.checks} />
@@ -204,10 +208,12 @@ export const SupersubTable = ({
 const PlayerCell = ({
   player,
   found,
+  showSecondWaveHint,
 }: {
   player: any;
   // set for a player back after a break or not seen yet
   found?: Break;
+  showSecondWaveHint?: boolean;
 }) => (
   // a violet bar, which shows whatever colour the row has
   <td
@@ -223,6 +229,13 @@ const PlayerCell = ({
       {player.shirtNumber ? `#${player.shirtNumber} · ` : ''}
       {POSITION_LABELS[player.position] ?? player.position} · {player.trgclub}{' '}
       <BenchSplitBadge split={player.benchSplit} position={player.position} />
+      {showSecondWaveHint &&
+        player.isTeamsheetSub &&
+        isSecondWaveShirt(player.shirtNumber) && (
+          <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">
+            Second-wave shirt
+          </span>
+        )}
     </div>
     {found && <div className="text-violet-700">{describeBreak(found)}</div>}
     {player.slump && (
