@@ -25,7 +25,12 @@ import {
 } from './experiments';
 import { WET_POINTS } from '../../matchHints';
 import { REFEREE_POINTS } from '../../referees';
-import { getBenchChecks, getChecklistOrder } from './picks';
+import {
+  getBenchChecks,
+  getChecklistOrder,
+  getTopPick,
+  type Pick as BenchPick,
+} from './picks';
 import { withBenchCarries } from './benchCarries';
 import { withBenchSplit } from './benchSplitColumn';
 import { WITH_HOOKER, withBenchNumbers } from './benchNumbers';
@@ -479,6 +484,17 @@ export const predictBench = ({
     ]),
   );
 };
+
+// Candidate removals are prediction-pair inputs only; their picks have no
+// table reader. Keep every prediction, but do not sort those columns for picks.
+export const getBenchPicks = (
+  predictions: Record<string, Prediction[]>,
+): Record<string, BenchPick | null> =>
+  Object.fromEntries(
+    Object.entries(predictions)
+      .filter(([key]) => !key.startsWith('candidate:'))
+      .map(([key, column]) => [key, getTopPick(column, 'supersub')]),
+  );
 
 export const BENCH_GROUPS: Group[] = [
   { key: 'bench', label: 'All bench players', role: 'sub' },

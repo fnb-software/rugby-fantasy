@@ -7,6 +7,7 @@ import {
 } from './benchLastSeason.js';
 import {
   BENCH_CANDIDATE,
+  BENCH_CANDIDATE_REMOVALS,
   BENCH_COLUMNS,
   predictBench,
 } from './benchExperiments.js';
@@ -103,6 +104,20 @@ describe('predictBenchSeason', () => {
     }
     assert.equal(isBenchPastColumn('candidate:wet'), false);
     assert.equal(isBenchPastColumn('candidate:referee'), false);
+  });
+
+  it('retains candidate-removal predictions but not their unused picks', () => {
+    for (const round of season) {
+      for (const { column } of BENCH_CANDIDATE_REMOVALS) {
+        const key = column.key;
+        if (!isBenchPastColumn(key)) continue;
+        assert.ok(round.predictions[key], key);
+        assert.equal(key in round.picks, false, key);
+      }
+      for (const key of Object.keys(round.predictions)) {
+        assert.equal(key in round.picks, !key.startsWith('candidate:'), key);
+      }
+    }
   });
 
   it('uses the line-up price margins', () => {

@@ -17,6 +17,7 @@ import {
   BENCH_REFERENCE,
   BENCH_SECTIONS,
   getBenchPairs,
+  getBenchPicks,
   predictBench,
   type BenchRow,
 } from './benchExperiments';
@@ -36,7 +37,6 @@ import {
   getChosenPick,
   getPickStats,
   getSupersubRank,
-  getTopPick,
   SUPERSUB_TOP_10,
   type Pick,
 } from './picks';
@@ -198,12 +198,7 @@ const BenchSections = ({
             wetClubs: wetClubs[round],
             refereeClubs: refereeClubs[round],
           });
-          const picks = Object.fromEntries(
-            BENCH_COLUMNS.map(({ key }) => [
-              key,
-              getTopPick(predictions[key]!, 'supersub'),
-            ]),
-          );
+          const picks = getBenchPicks(predictions);
           return [{ round, predictions, picks }];
         });
         return {

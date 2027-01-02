@@ -1,9 +1,12 @@
 // The bench columns on last season, from what lastSeason.ts reads: its own
 // snapshot, fixtures, lineups and line-up price margins. Nothing here may read
 // this season's data, and nothing is pooled with it.
-import { BENCH_COLUMNS, predictBench } from './benchExperiments';
+import {
+  BENCH_COLUMNS,
+  getBenchPicks,
+  predictBench,
+} from './benchExperiments';
 import { getUnavailable, type SeasonInputs } from './lastSeason';
-import { getTopPick } from './picks';
 
 // why the season has nothing to say about a column, else undefined
 export const getBenchUnavailable = (key: string): string | undefined =>
@@ -38,11 +41,6 @@ export const predictBenchPastRound = (
       }),
     ).filter(([key]) => isBenchPastColumn(key)),
   );
-  const picks = Object.fromEntries(
-    Object.entries(predictions).map(([key, column]) => [
-      key,
-      getTopPick(column, 'supersub'),
-    ]),
-  );
+  const picks = getBenchPicks(predictions);
   return { round, predictions, picks };
 };

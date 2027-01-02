@@ -7,6 +7,7 @@ import {
   BENCH_PLAIN,
   BENCH_REFERENCE,
   BENCH_SECTIONS,
+  getBenchPicks,
   predictBench,
 } from './benchExperiments.js';
 import { predictRound } from './backtest.js';
@@ -251,6 +252,18 @@ describe('bench columns', () => {
         benchOf(predicted[BENCH_REFERENCE.key]!),
         key,
       );
+    }
+  });
+
+  it('omits candidate-removal picks without dropping their predictions', () => {
+    const picks = getBenchPicks(columns);
+    const expected = BENCH_COLUMNS.map(({ key }) => key).filter(
+      (key) => !key.startsWith('candidate:'),
+    );
+    assert.deepEqual(Object.keys(picks).sort(), expected.sort());
+    for (const { key } of BENCH_COLUMNS) {
+      assert.ok(columns[key], key);
+      assert.equal(key in picks, !key.startsWith('candidate:'), key);
     }
   });
 
